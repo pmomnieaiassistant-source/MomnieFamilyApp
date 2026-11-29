@@ -20,12 +20,12 @@ Contacts live in the Sheet's **Households** and **Contacts** tabs. Paul and Shan
 - The iPhone can't send for you or see replies: after each one, choose Same / Moved / Skip. Same sets "last confirmed" to today; Moved opens the card to edit.
 - Households without a cell number are skipped and listed at the end.
 
-## Later: check an address by photo
-- From a household card: Check address → take a photo of a return address on an envelope you received.
-- The photo is saved on the card. Claude (through the script, with the existing API key) reads the sender block and compares it with the card.
-- Suggested changes are listed field by field (with the reason and how sure it is). Nothing changes until you tap Accept. Accepting sets "last confirmed".
-- It only suggests changes when the name matches someone on that card; a business or another family is reported as "doesn't match this card".
-- Only that one photo and that one card are sent, only when you tap Check.
+## Check an address by photo (done, app 16.38)
+- Household card → Check address → take or pick a photo of an envelope they sent. The photo is saved on the card (Photos, caption "Envelope (address check)").
+- The script sends that photo and only that household's people and address to Claude (addr_check, outside the save lock). It reads the return address and lists what differs.
+- Suggestions show current → suggested with a reason; unsure ones say "Check" or "Not sure" and low-confidence ones start unticked. Accept updates the ticked fields and sets "last confirmed"; if the address matches, "Mark as confirmed".
+- A different sender (a business, another family) or an unreadable photo is reported, and nothing is suggested.
+- If the household was already addressed in an open mailing, accepting a change warns you.
 
 ## Addresses
 - US by default. Country field for others; the Bahamas has no zip and ends with BAHAMAS on its own line.
