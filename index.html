@@ -417,7 +417,7 @@
   .envcard.in-next { animation:envInR .26s cubic-bezier(.2,.8,.2,1); } .envcard.in-back { animation:envInL .26s cubic-bezier(.2,.8,.2,1); }
   @keyframes envInR { from { transform:translateX(38%); opacity:0; } } @keyframes envInL { from { transform:translateX(-38%); opacity:0; } }
   .envstamp { position:absolute; top:16px; padding:6px 14px; border:3px solid; border-radius:10px; font-weight:800; font-size:20px; letter-spacing:1px; opacity:0; transform:rotate(-8deg); pointer-events:none; }
-  .envstamp.ok { left:16px; color:#2e9e4f; } .envstamp.skip { right:16px; color:#8a8a8a; transform:rotate(8deg); } .envstamp.edit { left:50%; top:auto; bottom:16px; transform:translateX(-50%); color:#3a6fd8; }
+  .envstamp.skip { left:50%; transform:translateX(-50%); color:#8a8a8a; } .envstamp.edit { left:50%; top:auto; bottom:16px; transform:translateX(-50%); color:#3a6fd8; }
   .envflash { position:absolute; left:50%; top:50%; width:128px; height:128px; margin:-64px 0 0 -64px; border-radius:50%; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px; color:#fff;
     font-size:13px; font-weight:700; letter-spacing:.3px; pointer-events:none; z-index:3; animation:envPop .62s ease forwards; box-shadow:0 10px 30px rgba(0,0,0,.18); }
   .envflash .ic { width:46px; height:46px; stroke-width:2.4; } .envflash.ok { background:#2e9e4f; } .envflash.skip { background:#8a8a8f; } .envflash.back { background:#3b3b40; } .envflash.edit { background:#3a6fd8; } .envflash.nope { background:#c9c9ce; }
@@ -471,7 +471,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.50 · Nov 30, 2026';
+const APP_VERSION = '16.51 · Nov 30, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -2166,9 +2166,9 @@ function envRender() {
   const body = ENV.i >= n || !h ? `<div class="envcard envend"><div class="envname">All done</div><div class="envaddr">${ENV.done} addressed · ${ENV.skipped} skipped</div><button class="btn" data-a="envClose" style="margin-top:20px">Close</button></div>`
     : `<div class="envcard" id="envcard">${(() => { const it = m && mailItem(m, h); return it && it.status === 'skipped' ? '<div class="envtag">Skipped before</div>' : ''; })()}<div class="envname">${esc(addrName(h))}</div><div class="envaddr">${addrLines(h).map(esc).join('<br>') || '<i>No address on this card. Swipe up to add it.</i>'}</div></div>`;
   const card = ENV.i < n && h, sides = card ? `<div class="envside l ${ENV.hist.length ? '' : 'dim'}">${ic('left', 18)}Back</div><div class="envside r">${ic('check', 18)}Next</div>` : '';
-  const hint = card ? `<div class="envhint"><span>${ic('check', 13)} Tap right: addressed</span><span>${ic('undo', 13)} Tap left: back</span><span>${ic('left', 13)} Swipe left: skip</span><span>${ic('up', 13)} Swipe up: edit</span></div>` : '<div class="envhint"></div>';
+  const hint = card ? `<div class="envhint"><span>${ic('check', 13)} Tap right: addressed</span><span>${ic('undo', 13)} Tap left: back</span><span>${ic('down', 13)} Swipe down: skip</span><span>${ic('up', 13)} Swipe up: edit</span></div>` : '<div class="envhint"></div>';
   x.innerHTML = `<div class="envrot">${bar}<div class="envstage">${sides}${body}</div>${hint}</div>`;
-  const c = $('envcard'); if (c) { c.insertAdjacentHTML('beforeend', '<div class="envstamp ok">ADDRESSED</div><div class="envstamp skip">SKIP</div><div class="envstamp edit">EDIT</div>'); if (ENV.anim) c.classList.add('in-' + ENV.anim); }
+  const c = $('envcard'); if (c) { c.insertAdjacentHTML('beforeend', '<div class="envstamp skip">SKIP</div><div class="envstamp edit">EDIT</div>'); if (ENV.anim) c.classList.add('in-' + ENV.anim); }
   ENV.anim = ''; envFit(); }
 // A short, low "tock" when an envelope is marked addressed, like a phone's haptic tap (iPhone web apps can't vibrate; Android also buzzes).
 // Made on the phone with Web Audio, so there's no sound file. Speaker button in the session bar turns it off. iPhone's silent switch mutes it.
@@ -2185,7 +2185,7 @@ function envTock() { if (!envSndOn()) return; try { navigator.vibrate && navigat
   const hp = ac.createBiquadFilter(), g2 = ac.createGain(); hp.type = 'highpass'; hp.frequency.value = 2500; g2.gain.value = 0.25; n.buffer = b; n.connect(hp).connect(g2).connect(ac.destination); n.start(t); }
 /** A big round badge in the middle of the envelope for each action, so you can tell what just happened without looking closely. */
 function envFlash(kind) { const st = document.querySelector('#envx .envstage'); if (!st) return;
-  const [icn, label] = { ok: ['check', 'Addressed'], skip: ['left', 'Skipped'], back: ['undo', 'Back'], edit: ['pen', 'Edit'], nope: ['undo', 'Nothing before'] }[kind];
+  const [icn, label] = { ok: ['check', 'Addressed'], skip: ['down', 'Skipped'], back: ['undo', 'Back'], edit: ['pen', 'Edit'], nope: ['undo', 'Nothing before'] }[kind];
   const b = document.createElement('div'); b.className = 'envflash ' + kind; b.innerHTML = ic(icn, 46) + label; st.appendChild(b); setTimeout(() => b.remove(), 700); }
 function envFit() { const c = $('envcard'); if (!c) return; const nm = c.querySelector('.envname'), ad = c.querySelector('.envaddr'); let f = 64;
   const fits = () => c.scrollHeight <= c.clientHeight + 1 && c.scrollWidth <= c.clientWidth + 1;
@@ -2206,10 +2206,10 @@ function envGestures(x) { let st = null;
   const user = e => { const dx = e.clientX - st.x, dy = e.clientY - st.y; return envRotOn() ? { ux: dy, uu: dx } : { ux: dx, uu: -dy }; };   // sideways: the card's "right" is the screen's down
   const stamp = (c, k, v) => { const el = c.querySelector('.envstamp.' + k); if (el) el.style.opacity = Math.max(0, Math.min(1, v)); };
   x.addEventListener('pointermove', e => { if (!st || e.pointerId !== st.id) return; const { ux, uu } = user(e), c = $('envcard'); if (!c) return;
-    const horiz = Math.abs(ux) > Math.abs(uu); c.style.transition = 'none'; c.style.transform = horiz ? `translateX(${ux}px) rotate(${ux / 30}deg)` : uu > 0 ? `translateY(${-uu}px)` : '';
-    c.style.background = horiz && ux > 40 ? '#effaf1' : horiz && ux < -40 ? '#f6f6f6' : !horiz && uu > 40 ? '#eef4ff' : '#fff';
-    stamp(c, 'ok', horiz && ux > 0 ? (ux - 20) / 60 : 0); stamp(c, 'skip', horiz && ux < 0 ? (-ux - 20) / 60 : 0); stamp(c, 'edit', !horiz && uu > 0 ? (uu - 20) / 60 : 0); });
-  const reset = c => { c.style.transition = 'transform .2s ease'; c.style.background = '#fff'; c.style.transform = ''; ['ok', 'skip', 'edit'].forEach(k => stamp(c, k, 0)); };
+    const vert = Math.abs(uu) > Math.abs(ux); c.style.transition = 'none'; c.style.transform = vert ? `translateY(${-uu}px)` : '';   // only up (edit) and down (skip) swipe
+    c.style.background = vert && uu > 40 ? '#eef4ff' : vert && uu < -40 ? '#f6f6f6' : '#fff';
+    stamp(c, 'skip', vert && uu < 0 ? (-uu - 20) / 60 : 0); stamp(c, 'edit', vert && uu > 0 ? (uu - 20) / 60 : 0); });
+  const reset = c => { c.style.transition = 'transform .2s ease'; c.style.background = '#fff'; c.style.transform = ''; ['skip', 'edit'].forEach(k => stamp(c, k, 0)); };
   const ripple = (e, k) => { const r = document.createElement('div'); r.className = 'envripple ' + k; r.style.left = e.clientX + 'px'; r.style.top = e.clientY + 'px'; document.body.appendChild(r); setTimeout(() => r.remove(), 480); };
   const end = e => { if (!st || e.pointerId !== st.id) return; const { ux, uu } = user(e), quick = Date.now() - st.t < 600; st = null; const c = $('envcard'); if (!c) return;
     if (Math.hypot(ux, uu) < 12 && quick) {   // a tap: right half = addressed and on to the next, left half = back one
@@ -2217,8 +2217,7 @@ function envGestures(x) { let st = null;
       reset(c); if (frac >= 0.5) { ripple(e, 'ok'); envMark('sent'); } else if (ENV.hist.length) { ripple(e, 'back'); A.envUndo(); envFlash('back'); } else { ripple(e, 'back'); envFlash('nope'); }
       return; }
     c.style.transition = 'transform .2s ease'; c.style.background = '#fff';
-    if (ux < -70 && -ux > Math.abs(uu)) { c.style.transform = 'translateX(-120%) rotate(-6deg)'; setTimeout(() => envMark('skipped'), 160); }
-    else if (ux > 70 && ux > Math.abs(uu)) { c.style.transform = 'translateX(120%) rotate(6deg)'; setTimeout(() => envMark('sent'), 160); }
+    if (uu < -70 && -uu > Math.abs(ux)) { c.style.transform = 'translateY(120%)'; setTimeout(() => envMark('skipped'), 160); }
     else if (uu > 70 && uu > Math.abs(ux)) { reset(c); envFlash('edit'); setTimeout(envEdit, 250); }
     else reset(c); };
   x.addEventListener('pointerup', end); x.addEventListener('pointercancel', e => { st = null; const c = $('envcard'); if (c) reset(c); });
