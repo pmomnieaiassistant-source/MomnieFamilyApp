@@ -396,6 +396,7 @@
   .envhint { text-align:center; color:#999; font-size:12px; padding:6px 0 calc(8px + env(safe-area-inset-bottom)); }
   .selbar { position:fixed; left:0; right:0; bottom:calc(64px + env(safe-area-inset-bottom)); z-index:8; display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 16px; background:var(--card); border-top:1px solid var(--line); box-shadow:0 -6px 18px rgba(15,23,42,.08); }
   .selbar span { flex:1; }
+  [data-lp] { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }   /* long press selects, instead of the iPhone's text menu */
   .confmsg { margin-top:10px; padding:12px 14px; border-radius:16px; background:var(--soft); white-space:pre-wrap; }
   .loadspin { width:28px; height:28px; border-radius:50%; border:3px solid var(--line); border-top-color:var(--accent); animation:spin .8s linear infinite; }
   .phpost { display:block; width:100%; max-height:420px; object-fit:cover; border-radius:16px; margin-top:8px; background:var(--soft); }
@@ -439,7 +440,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.40 · Nov 19, 2026';
+const APP_VERSION = '16.41 · Nov 19, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -924,7 +925,7 @@ function mailCounts(m) { const hs = mailHH(m); let sent = 0, skip = 0, changed =
 const mailWho = tags => { const tg = list(tags); return tg.length ? tg.join(', ') : 'Everyone in Contacts'; };
 let MS = { tags: [], n: '25', which: 'left' }, MFILT = 'left', ENV = null;
 // ----- Confirm addresses by text: pick households (select mode, or a tag), then text each one, one at a time -----
-let CSEL = null;   // null = not selecting; otherwise a Set of household ids
+let CSEL = null, CSELT = 'households';   // null = not selecting; otherwise a Set of household ids (or person ids in the People view)
 const CONFIRM_DEFAULT = 'Hey, are you guys still at <address>?';
 const confirmTpl = () => ((byId('Settings', 'app|confirmText') || {}).value || CONFIRM_DEFAULT);
 const hhCells = h => hhPeople(h).filter(c => c.role !== 'kid' && String(c.phone || '').replace(/\D/g, '').length >= 10);
@@ -1914,16 +1915,46 @@ function wfhHTML(p, d, b) {
 }
 A.cView = v => { CVIEW = v; render(); };
 A.cMenu = () => { CMENU = !CMENU; render(); };
-A.cViewSet = (v, el) => { CVIEW = el.dataset.k; render(); };
+A.cViewSet = (v, el) => { CVIEW = el.dataset.k; if (CSEL) { CSEL = new Set(); CSELT = CVIEW; } render(); };
 A.cTag = v => { CTAG = v || ''; render(); };
 A.cSearch = (v, el) => { CQ = el.value; clearTimeout(A.cSearch.t); A.cSearch.t = setTimeout(() => { const pos = el.selectionStart; render(); const i = $('csearch'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (e) {} } }, 200); };
 // New contact: one form for the person, their address and anyone they live with. It makes a household named for them
 // (their name is the envelope name until you pick another), with each family member in it. More can be added on the card.
-A.cSelect = () => { CSEL = CSEL ? null : new Set(); CMENU = false; if (CSEL) CVIEW = 'households'; render(); };
+A.cSelect = () => { CSEL = CSEL ? null : new Set(); CSELT = CVIEW; CMENU = false; render(); };
+// Bulk edit: long-press a household or a person to start selecting, tick more, then Edit all.
+A.bulkEdit = () => { if (!CSEL || !CSEL.size) return; const ids = [...CSEL], ppl = CSELT === 'people';
+  const hhs = (ppl ? [...new Set(ids.map(id => (byId('Contacts', id) || {}).household).filter(Boolean))] : ids).map(id => byId('Households', id)).filter(Boolean), have = [...new Set(hhs.flatMap(tagsOf))].sort();
+  const fields = [F('_add', ppl ? 'Add tags (to their households)' : 'Add tags', 'multi', () => allTags()), F('_new', 'New tag (optional)', 'text', null, { ph: 'e.g. Christmas cards 2027' }),
+    have.length ? F('_rm', 'Remove tags', 'multi', have) : null].filter(Boolean).concat(ppl
+      ? [F('_role', 'Adult or kid', 'sel', [['', 'Leave as is'], ['adult', 'Adult'], ['kid', 'Kid']])]
+      : [F('_style', 'Name on the envelope', 'sel', [['', 'Leave as is'], ['gtogether', 'First names together (Jim & Colleen Grout)'], ['gfamily', 'The Grout Family'], ['plural', 'The Grouts'], ['mrmrs', 'Mr. & Mrs. Jim Grout'], ['mrmrslast', 'Mr. & Mrs. Grout']], { hint: 'Each card uses its own names. A card that can\'t use a wording keeps its first option.' }),
+        F('_country', 'Country (leave blank to keep)', 'text'), F('_conf', 'Mark the addresses as confirmed today', 'chk')]);
+  form(`Edit ${ids.length} ${ppl ? (ids.length === 1 ? 'person' : 'people') : (ids.length === 1 ? 'household' : 'households')}`, fields, {},
+    (x, mode) => { if (mode === 'del') { const n = ppl ? ids.length : hhs.length; if (!confirm(`Delete ${n} ${ppl ? (n === 1 ? 'person' : 'people') : (n === 1 ? 'household and its people' : 'households and their people')}? This can't be undone.`)) return false;
+        const ops = ppl ? ids.map(id => ({ t: 'Contacts', del: id })) : hhs.flatMap(h => [{ t: 'Households', del: h.id }].concat(S.Contacts.filter(c => c.household === h.id).map(c => ({ t: 'Contacts', del: c.id }))).concat(S.MailItems.filter(m => m.household === h.id).map(m => ({ t: 'MailItems', del: m.id }))));
+        write(ops); CSEL = null; render(); toast(`Deleted ${n}`); return; }
+      const add = list(x._add).concat(list(x._new)), rm = list(x._rm), ops = [];
+      hhs.forEach(h => { const row = { id: h.id }; if (add.length || rm.length) { const t = [...new Set(tagsOf(h).concat(add))].filter(v => !rm.includes(v)); if (t.join(', ') !== tagsOf(h).join(', ')) row.tags = t.join(', '); }
+        if (!ppl && x._style) row.style = x._style; if (!ppl && (x._country || '').trim()) row.country = x._country.trim(); if (!ppl && x._conf === '1') row.confirmedOn = TODAY;
+        if (Object.keys(row).length > 1) ops.push({ t: 'Households', row: Object.assign(row, { updatedOn: TODAY }) }); });
+      if (ppl && x._role) ids.forEach(id => ops.push({ t: 'Contacts', row: { id, role: x._role } }));
+      if (!ops.length) return toast('Nothing to change');
+      write(ops); CSEL = null; render(); toast(`Updated ${ppl ? ids.length + (ids.length === 1 ? ' person' : ' people') : ops.length + (ops.length === 1 ? ' household' : ' households')}`); },
+    [['Save', ''], ['Delete all', 'del']]); };
+// Long press on a card in Contacts: start selecting with that one ticked (a quick tap still opens it).
+(() => { let t = 0, sx = 0, sy = 0, el = null;
+  const cancel = () => { clearTimeout(t); t = 0; el = null; };
+  document.addEventListener('pointerdown', e => { const c = e.target.closest && e.target.closest('[data-lp]'); if (!c || CSEL || (e.pointerType === 'mouse' && e.button !== 0)) return; el = c; sx = e.clientX; sy = e.clientY;
+    t = setTimeout(() => { const [kind, id] = el.dataset.lp.split('|'); cancel(); CSEL = new Set([id]); CSELT = kind; CMENU = false;
+      const stop = ev => { ev.stopPropagation(); ev.preventDefault(); }; document.addEventListener('click', stop, { capture: true, once: true }); setTimeout(() => document.removeEventListener('click', stop, { capture: true }), 600);
+      render(); toast('Selecting: tap more, then Edit all'); }, 480); });
+  document.addEventListener('pointermove', e => { if (t && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) cancel(); });
+  ['pointerup', 'pointercancel', 'scroll'].forEach(k => document.addEventListener(k, () => { if (t) cancel(); }, true));
+  document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('[data-lp]')) e.preventDefault(); }); })();
 A.cPick = v => { CSEL.has(v) ? CSEL.delete(v) : CSEL.add(v); render(); };
 A.cSelAll = () => { [...document.querySelectorAll('#view [data-a="cPick"]')].forEach(e => CSEL.add(e.dataset.v)); render(); };
 // The setup: which households (the ones selected, or by tag), skip the recently confirmed, and the message.
-A.confirmSetup = () => { CMENU = false; render(); const picked = CSEL && CSEL.size ? [...CSEL] : null;
+A.confirmSetup = () => { CMENU = false; render(); const picked = CSEL && CSEL.size ? (CSELT === 'people' ? [...new Set([...CSEL].map(id => (byId('Contacts', id) || {}).household).filter(Boolean))] : [...CSEL]) : null;
   const fields = v => { const pool = picked ? picked.map(id => byId('Households', id)).filter(Boolean) : S.Households.filter(h => !list(v.tags).length || tagsOf(h).some(x => list(v.tags).includes(x)));
     const fresh = v.skip === 'never' ? pool : pool.filter(h => !h.confirmedOn || h.confirmedOn < addDays(TODAY, -30 * +v.skip)), withCell = fresh.filter(h => hhCells(h).length);
     v._n = withCell.length; v._none = fresh.length - withCell.length;
@@ -2200,12 +2231,13 @@ function vHH() {
         <div class="small muted">${c.sent} of ${c.total} addressed${c.skip ? ' · ' + c.skip + ' skipped' : ''}${c.changed ? ` · <span class="red">${c.changed} changed</span>` : ''}</div><div class="mbar"><i style="width:${pct}%"></i></div></div><span class="chev">›</span></div></div>`; }).join('');
     let body;
     if (CVIEW === 'people') { const ppl = S.Contacts.filter(c => { const h = byId('Households', c.household) || {}; return hit(h, [c]) || (q && norm(cName(c)).includes(q) && (!CTAG || tagsOf(h).includes(CTAG))); }).sort((a, b) => (a.last || a.first).localeCompare(b.last || b.first) || a.first.localeCompare(b.first));
-      body = ppl.map(c => { const h = byId('Households', c.household); return acard(`data-a="open" data-t="Contacts" data-id="${esc(c.id)}" data-nolink`, esc(cName(c)) + (c.role === 'kid' ? ' <span class="muted small">kid</span>' : ''), [h ? esc(addrName(h)) : 'No household', [c.birthday && 'Birthday ' + bdayTxt(c.birthday), c.phone].filter(Boolean).map(esc).join(' · ')], ''); }).join('');
+      body = ppl.map(c => { const h = byId('Households', c.household); return acard((CSEL && CSELT === 'people' ? `data-a="cPick" data-v="${esc(c.id)}"` : `data-a="open" data-t="Contacts" data-id="${esc(c.id)}" data-lp="people|${esc(c.id)}"`) + ' data-nolink', (CSEL && CSELT === 'people' ? `<span class="check sq ${CSEL.has(c.id) ? 'on' : ''}" style="margin-right:8px">${CSEL.has(c.id) ? '✓' : ''}</span>` : '') + esc(cName(c)) + (c.role === 'kid' ? ' <span class="muted small">kid</span>' : ''), [h ? esc(addrName(h)) : 'No household', [c.birthday && 'Birthday ' + bdayTxt(c.birthday), c.phone].filter(Boolean).map(esc).join(' · ')], ''); }).join('');
       body = `<div class="pad small muted" style="padding-top:2px">${ppl.length} ${ppl.length === 1 ? 'person' : 'people'}${CTAG ? ' · ' + esc(CTAG) : ''}</div>` + body; }
     else { const hs = S.Households.filter(h => hit(h, hhPeople(h))).sort((a, b) => (hhPeople(a)[0] || {}).last > (hhPeople(b)[0] || {}).last ? 1 : -1);
       body = `<div class="pad small muted" style="padding-top:2px">${hs.length} household${hs.length === 1 ? '' : 's'}${CTAG ? ' · ' + esc(CTAG) : ''}</div>` + hs.map(h => { const ppl = hhPeople(h), kidsL = ppl.filter(c => c.role === 'kid');
-        return acard((CSEL ? `data-a="cPick" data-v="${esc(h.id)}"` : `data-a="open" data-t="Households" data-id="${esc(h.id)}"`) + ' data-nolink', (CSEL ? `<span class="check sq ${CSEL.has(h.id) ? 'on' : ''}" style="margin-right:8px">${CSEL.has(h.id) ? '✓' : ''}</span>` : '') + esc(addrName(h)), [esc(addrLines(h).join(', ')) || '<span class="red">No address</span>', kidsL.length ? 'Kids: ' + kidsL.map(c => esc(c.first) + (c.birthday ? ' (' + esc(bdayTxt(c.birthday)) + ')' : '')).join(', ') : '', tagsOf(h).length ? esc(tagsOf(h).join(' · ')) : ''], ''); }).join(''); }
-    const selBar = CSEL ? `<div class="selbar"><span><b>${CSEL.size}</b> selected</span><button class="lnk" data-a="cSelAll">Select all shown</button><button class="btn sm" data-a="confirmSetup" ${CSEL.size ? '' : 'disabled'}>${ic('msg', 16)}Confirm by text</button><button class="lnk" data-a="cSelect">Cancel</button></div>` : '';
+        return acard((CSEL && CSELT === 'households' ? `data-a="cPick" data-v="${esc(h.id)}"` : `data-a="open" data-t="Households" data-id="${esc(h.id)}" data-lp="households|${esc(h.id)}"`) + ' data-nolink', (CSEL && CSELT === 'households' ? `<span class="check sq ${CSEL.has(h.id) ? 'on' : ''}" style="margin-right:8px">${CSEL.has(h.id) ? '✓' : ''}</span>` : '') + esc(addrName(h)), [esc(addrLines(h).join(', ')) || '<span class="red">No address</span>', kidsL.length ? 'Kids: ' + kidsL.map(c => esc(c.first) + (c.birthday ? ' (' + esc(bdayTxt(c.birthday)) + ')' : '')).join(', ') : '', tagsOf(h).length ? esc(tagsOf(h).join(' · ')) : ''], ''); }).join(''); }
+    const selBar = CSEL ? `<div class="selbar"><span><b>${CSEL.size}</b> selected</span><button class="lnk" data-a="cSelAll">Select all shown</button><button class="lnk" data-a="cSelect">Cancel</button>
+      <div class="row" style="gap:8px;width:100%"><button class="btn sm" data-a="bulkEdit" ${CSEL.size ? '' : 'disabled'}>${ic('pen', 16)}Edit all</button><button class="btn gray sm" data-a="confirmSetup" ${CSEL.size ? '' : 'disabled'}>${ic('msg', 16)}Confirm by text</button></div></div>` : '';
     return back + top + (CSEL ? '' : pins) + (body || '<div class="empty">No contacts match.</div>') + `<div style="height:90px"></div>` + (CSEL ? selBar : plusMenu([['New contact', 'users', 'cAddContact'], ['New mailing', 'mail', 'cAddMailing']], 'Add a contact or a mailing')); }
   if (HH === 'vacations') { const vs = S.Vacations.slice().sort((a, b) => b.from.localeCompare(a.from)), now = vs.filter(v => (v.to || v.from) >= TODAY).reverse(), past = vs.filter(v => (v.to || v.from) < TODAY),
       card = v => acard(`data-a="open" data-t="Vacations" data-id="${esc(v.id)}"`, esc(v.name || 'Vacation'), [esc((v.where ? v.where + ' · ' : '') + fmtDate(v.from) + (v.to && v.to !== v.from ? ' – ' + fmtDate(v.to) : '') + ' ' + v.from.slice(0, 4)), esc(joinNames(vacWho(v)))], v.from <= TODAY && (v.to || v.from) >= TODAY ? 'Away now' : '');
