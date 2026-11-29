@@ -34,5 +34,10 @@ Contacts live in the Sheet's **Households** and **Contacts** tabs. Paul and Shan
 - The phone matches each one to an existing household (same first and last name, or the same house number, street and zip). The preview shows **Update** (old → new for each changed field, cells compared by digits) or **New**; untick any you don't want, then Save. Anyone already up to date is left alone.
 - Updating an address in an open mailing you already addressed warns you.
 
+## A to Z (done, app 16.43)
+- Households and People are sorted by last name (names starting with a number or symbol go last under #), with a thin divider for each letter.
+- A slim A–Z rail on the left lights up the letter you're scrolling through. Tap a letter, or hold and slide, to jump; a big letter shows while you hold. Letters with nobody are dimmed and jump to the next one.
+- The rail and dividers show only when the list has 15 or more cards (not on a short search).
+
 ## Addresses
 - US by default. Country field for others; the Bahamas has no zip and ends with BAHAMAS on its own line.
