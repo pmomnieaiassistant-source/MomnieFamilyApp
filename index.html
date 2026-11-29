@@ -454,7 +454,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.47 · Nov 30, 2026';
+const APP_VERSION = '16.48 · Nov 30, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -1893,15 +1893,19 @@ function stepsHTML(r) {
 }
 function photosHTML(t, id) {
   if (t === 'GCal' || t === 'Photos') return '';
-  const ps = photosOf(t, id), cv = coverOf(t, id), fs = filesOf(t, id);
+  const inCmt = cmtPhotoIds(t, id), ps = photosOf(t, id).filter(p => !inCmt.has(p.id)), cv = coverOf(t, id), fs = filesOf(t, id);   // photos shown as comments aren't repeated here
   return `<h3>${t === 'gifts' ? 'Photos' : 'Photos and files'}</h3>${ps.length ? `<div class="phgrid">${ps.map(p => `<button data-a="photoView" data-v="${p.id}" aria-label="Open photo"><img src="${esc(photoSrc(p.fileId, 400))}" alt="" loading="lazy">${t === 'Recipes' && ps.length > 1 && cv && cv.id === p.id ? '<span class="cv">COVER</span>' : ''}</button>`).join('')}</div>` : ''}${fs.map(fileChip).join('')}
     <div class="actions" style="margin-top:8px">${t === 'gifts' ? `<button class="btn gray sm" data-a="photoPick">${ic('camera', 16)}Add photo</button>` : `<button class="btn gray sm" data-a="photoPick" data-v="any">${ic('clip', 16)}Add photo or file</button>`}</div>`;
 }
+/** A photo posted as a comment ("<photo id> <words>"), e.g. the flier the Assistant made this from. Tap to open it. */
+const photoCmt = c => { const sp = String(c.text || '').indexOf(' '), pid = sp < 0 ? c.text : c.text.slice(0, sp), words = sp < 0 ? '' : c.text.slice(sp + 1), p = byId('Photos', pid);
+  return `<div class="cm">${nameLink(c.who)} <span class="small">${esc(words)}</span> <span class="muted small">· ${ago(c.time)}</span>${p ? `<button data-a="photoView" data-v="${esc(p.id)}" aria-label="Open photo" style="display:block;margin-top:6px;padding:0;border:0;background:none"><img src="${esc(photoSrc(p.fileId, 600))}" alt="" loading="lazy" style="max-width:100%;max-height:260px;border-radius:12px;display:block"></button>` : '<div class="small muted">(photo removed)</div>'}</div>`; };
+const cmtPhotoIds = (t, id) => new Set(cmts(t, id).filter(c => c.system === 'photo').map(c => String(c.text || '').split(' ')[0]));
 function socialHTML(t, id) {
   const rs = rxs(t, id), cs = cmts(t, id), lk = linksOf(t, id);
   return photosHTML(t, id) + (lk.length ? `<h3>Linked</h3><div class="actions" style="margin-top:4px">${lk.map(([lt, lid, linkId]) => titleOf(lt, lid) ? `<button class="chip" data-a="open" data-t="${lt}" data-id="${esc(lid)}">${esc(titleOf(lt, lid))}</button>` : '').join('')}</div>` : '') +
     `<h3>Comments</h3><div class="pfoot" style="margin-top:2px">${rxButton(t, id)}</div>${rxPicker(t, id)}
-    <div style="margin-top:10px">${cs.map(c => c.system === '1' ? `<div class="cm sys">${esc(c.who)} ${esc(c.text)} · ${ago(c.time)}</div>` : `<div class="cm">${nameLink(c.who)} ${withMentions(c.text)} <span class="muted small">· ${ago(c.time)}</span></div>`).join('')}</div>
+    <div style="margin-top:10px">${cs.map(c => c.system === 'photo' ? photoCmt(c) : c.system === '1' ? `<div class="cm sys">${esc(c.who)} ${esc(c.text)} · ${ago(c.time)}</div>` : `<div class="cm">${nameLink(c.who)} ${withMentions(c.text)} <span class="muted small">· ${ago(c.time)}</span></div>`).join('')}</div>
     <div class="row" style="margin-top:8px"><input class="cin" placeholder="Add a comment"><button class="btn sm" data-a="comment">Send</button></div><label class="check-row small" style="margin-top:8px"><input type="checkbox" class="cnotify"> Notify the other person</label>`;
 }
 // ----- Person pages: a home screen for each family member, with its own tabs -----
@@ -2116,7 +2120,7 @@ A.caiSave = async (v, el) => { const d = el.closest('dialog'), ops = [], pics = 
   if (!ops.length && !pics.length) { d.close(); return toast('Nothing to save'); }
   if (ops.length) await write(ops);
   // Keep the photo it was read from on each household's card, for future reference (Photos, "Contact photo").
-  pics.forEach(p => call('photo_add', { table: 'Households', ref: p.hid, data: p.data, mime: 'image/jpeg', name: 'contact.jpg', caption: 'Contact photo (added with the assistant)' }).catch(e => toast(e.message)));
+  pics.forEach(p => call('photo_add', { table: 'Households', ref: p.hid, data: p.data, mime: 'image/jpeg', name: 'contact.jpg', caption: 'Contact photo (added with the assistant)', comment: 'added this photo when updating the contact' }).catch(e => toast(e.message)));
   d.close(); toast([nNew && `Added ${nNew} household${nNew === 1 ? '' : 's'}`, nUp && `updated ${nUp}`].filter(Boolean).join(', ').replace(/^u/, 'U'));
   const hid = first, h = byId('Households', hid); if (h) { const hit = S.Mailings.filter(m => m.status !== 'done' && mailChanged(mailItem(m, h), h)); if (hit.length) setTimeout(() => toast(`Heads up: you already addressed ${hit.map(m => m.title).join(', ')} with the old details`), 2700); }
   if (nNew + nUp === 1) setTimeout(() => openCard('Households', hid), 300); };
@@ -3068,6 +3072,7 @@ async function assistApply(plan, meta, req) {
     catch (e) { errs.push(e.message); }
     ASSIST = null;
   }
+  meta.made = made;
   const summary = [plan.summary, errs.length ? 'Could not save: ' + errs.join(' ') : '', plan.dropped && !made.length && !plan.question ? 'Some details were unclear.' : ''].filter(Boolean).join(' ');
   const status = plan.question ? 'question' : !made.length && errs.length ? 'error' : 'done';
   if (req) { const refs = jl(req.refs); made.forEach(m => { if (!refs.some(r => r[0] === m[0] && r[1] === m[1])) refs.push(m); });
@@ -3096,7 +3101,10 @@ A.askSend = async src => { const text = ASK_DRAFT.trim(), pics = ASK_PICS.slice(
   ASK_BUSY = 'new'; refresh();
   try { const r = await api('ai_do', { text, photos: pics, source: src, today: TODAY, now: nowHM() }), plan = r.plan || {};
     if (plan.error) toast(plan.error); else { const said = text || (pics.length === 1 ? '(sent a photo)' : '(sent ' + pics.length + ' photos)');
-      await assistApply(plan, { text: said, source: src }); ASK_DRAFT = ''; ASK_PICS = []; aiConvoSoon();
+      const meta = { text: said, source: src }; await assistApply(plan, meta); ASK_DRAFT = ''; ASK_PICS = []; aiConvoSoon();
+      // The photos it worked from go on everything it made, as a comment (a photo a contact came from goes on that household instead).
+      const forContacts = new Set((plan.contacts || []).map(c => (c.photo || 0) - 1).filter(i => i >= 0)), rest = pics.filter((p, i) => !forContacts.has(i));
+      (meta.made || []).forEach(([t, id]) => { if (t !== 'Overrides') rest.forEach(data => call('photo_add', { table: t, ref: id, data, mime: 'image/jpeg', name: 'assistant.jpg', caption: 'Sent to the assistant', comment: 'sent this to the assistant, which made this from it' }).catch(e => toast(e.message))); });
       // Contact changes are never saved straight away: they open the same check-and-tick preview as Contacts, Add / update.
       if ((plan.contacts || []).length) { CAI = { text, photos: pics, busy: false, err: '', fromAsk: true, res: null };
         CAI.res = { note: plan.summary || '', plan: plan.contacts.map(p => caiMatch(p)) }; const d = sheet(caiHTML); d.addEventListener('close', () => { CAI = null; }); } } }

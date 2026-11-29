@@ -40,6 +40,7 @@ Contacts live in the Sheet's **Households** and **Contacts** tabs. Paul and Shan
 - The Assistant recognises contact changes ("the Grouts moved to…", "Corey's new cell is…", a holiday card) and returns them separately; they are never saved straight away. They open the same preview as Add / update contacts, with a tick box per change. Events and other items in the same request are made as usual.
 - Matching stays on the phone (the address book is never sent). A full name or the same street settles it. A family name only ("the Grouts"), a first name only, or a new person with no address offers the households it could be: one is picked for you with **Not them?** to change it; several ask **Which Grouts?** with each household's people and current address, plus **Someone new**. Save waits until it is answered or skipped.
 - A new household with only a family name is named "The Baker Family".
+- Photos sent to the Assistant are kept as a comment on everything it made from them ("… sent this to the assistant, which made this from it", with the photo; tap to open). A photo a contact came from goes on that household the same way (app 16.48, script 3.60: photo_add takes `comment`). Photos shown in comments aren't repeated under Photos and files.
 
 ## A to Z (done, app 16.43)
 - Households and People are sorted by last name (names starting with a number or symbol go last under #), with a thin divider for each letter.
