@@ -471,7 +471,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.49 · Nov 30, 2026';
+const APP_VERSION = '16.50 · Nov 30, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -713,6 +713,8 @@ const ICONS = {
   tag: '<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8" r="1.3"/>',
   quote: '<path d="M7 7h4v5c0 3-1.5 5-4 5.5M14 7h4v5c0 3-1.5 5-4 5.5"/>',
   bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20.5a2 2 0 0 0 4 0"/>',
+  sound: '<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11"/>',
+  mute: '<path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M16 10l4 4M20 10l-4 4"/>',
   book: '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5zM4 19.5A1.5 1.5 0 0 0 5.5 21H20"/>',
   link: '<path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',
@@ -2160,7 +2162,7 @@ function envRender() {
   if (!x) { x = document.createElement('div'); x.id = 'envx'; x.dataset.nolink = '1'; document.body.appendChild(x); envGestures(x); }   // no tappable address links on the envelope: it is for swiping
   x.className = 'envx' + (ENV.rot ? ' rot' : '');
   const h = byId('Households', ENV.q[ENV.i]), m = byId('Mailings', ENV.m), n = ENV.q.length;
-  const bar = `<div class="envbar"><button data-a="envClose">${ic('x', 18)} Done</button><span>${Math.min(ENV.i + 1, n)} of ${n}</span><button data-a="envUndo" ${ENV.hist.length ? '' : 'disabled'}>${ic('undo', 18)} Undo</button><button data-a="envRot" aria-label="Turn sideways or upright">${ic('refresh', 18)}</button></div>`;
+  const bar = `<div class="envbar"><button data-a="envClose">${ic('x', 18)} Done</button><span>${Math.min(ENV.i + 1, n)} of ${n}</span><button data-a="envUndo" ${ENV.hist.length ? '' : 'disabled'}>${ic('undo', 18)} Undo</button><button data-a="envSnd" aria-label="${envSndOn() ? 'Sound on' : 'Sound off'}">${ic(envSndOn() ? 'sound' : 'mute', 18)}</button><button data-a="envRot" aria-label="Turn sideways or upright">${ic('refresh', 18)}</button></div>`;
   const body = ENV.i >= n || !h ? `<div class="envcard envend"><div class="envname">All done</div><div class="envaddr">${ENV.done} addressed · ${ENV.skipped} skipped</div><button class="btn" data-a="envClose" style="margin-top:20px">Close</button></div>`
     : `<div class="envcard" id="envcard">${(() => { const it = m && mailItem(m, h); return it && it.status === 'skipped' ? '<div class="envtag">Skipped before</div>' : ''; })()}<div class="envname">${esc(addrName(h))}</div><div class="envaddr">${addrLines(h).map(esc).join('<br>') || '<i>No address on this card. Swipe up to add it.</i>'}</div></div>`;
   const card = ENV.i < n && h, sides = card ? `<div class="envside l ${ENV.hist.length ? '' : 'dim'}">${ic('left', 18)}Back</div><div class="envside r">${ic('check', 18)}Next</div>` : '';
@@ -2168,6 +2170,19 @@ function envRender() {
   x.innerHTML = `<div class="envrot">${bar}<div class="envstage">${sides}${body}</div>${hint}</div>`;
   const c = $('envcard'); if (c) { c.insertAdjacentHTML('beforeend', '<div class="envstamp ok">ADDRESSED</div><div class="envstamp skip">SKIP</div><div class="envstamp edit">EDIT</div>'); if (ENV.anim) c.classList.add('in-' + ENV.anim); }
   ENV.anim = ''; envFit(); }
+// A short, low "tock" when an envelope is marked addressed, like a phone's haptic tap (iPhone web apps can't vibrate; Android also buzzes).
+// Made on the phone with Web Audio, so there's no sound file. Speaker button in the session bar turns it off. iPhone's silent switch mutes it.
+let ENVAC = null;
+const envSndOn = () => store.get('envSnd') !== '0';
+A.envSnd = () => { store.set('envSnd', envSndOn() ? '0' : '1'); envRender(); if (envSndOn()) envTock(); };
+function envAudio() { try { const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return null; ENVAC = ENVAC || new AC(); if (ENVAC.state === 'suspended') ENVAC.resume(); return ENVAC; } catch (e) { return null; } }
+function envTock() { if (!envSndOn()) return; try { navigator.vibrate && navigator.vibrate(12); } catch (e) {}
+  const ac = envAudio(); if (!ac) return; const t = ac.currentTime;
+  const o = ac.createOscillator(), g = ac.createGain(); o.type = 'sine'; o.frequency.setValueAtTime(190, t); o.frequency.exponentialRampToValueAtTime(70, t + 0.07);   // the thump
+  g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.9, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.09); o.connect(g).connect(ac.destination); o.start(t); o.stop(t + 0.1);
+  const n = ac.createBufferSource(), b = ac.createBuffer(1, Math.round(ac.sampleRate * 0.012), ac.sampleRate), d = b.getChannelData(0);   // the crisp edge on top
+  for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / d.length, 3);
+  const hp = ac.createBiquadFilter(), g2 = ac.createGain(); hp.type = 'highpass'; hp.frequency.value = 2500; g2.gain.value = 0.25; n.buffer = b; n.connect(hp).connect(g2).connect(ac.destination); n.start(t); }
 /** A big round badge in the middle of the envelope for each action, so you can tell what just happened without looking closely. */
 function envFlash(kind) { const st = document.querySelector('#envx .envstage'); if (!st) return;
   const [icn, label] = { ok: ['check', 'Addressed'], skip: ['left', 'Skipped'], back: ['undo', 'Back'], edit: ['pen', 'Edit'], nope: ['undo', 'Nothing before'] }[kind];
@@ -2178,7 +2193,7 @@ function envFit() { const c = $('envcard'); if (!c) return; const nm = c.querySe
 function envMark(status) { const m = byId('Mailings', ENV.m), h = byId('Households', ENV.q[ENV.i]); if (!m || !h) return;
   const prev = mailItem(m, h), row = { id: prev ? prev.id : nid(), mailing: m.id, household: h.id, status, at: TODAY, snap: status === 'sent' ? mailSnap(h) : (prev && prev.snap) || '' };
   ENV.hist.push({ i: ENV.i, prev: prev ? Object.assign({}, prev) : null, id: row.id }); write({ t: 'MailItems', row });
-  if (status === 'sent') ENV.done++; else ENV.skipped++; ENV.i++; ENV.anim = 'next'; envRender(); envFlash(status === 'sent' ? 'ok' : 'skip'); }
+  if (status === 'sent') { ENV.done++; envTock(); } else ENV.skipped++; ENV.i++; ENV.anim = 'next'; envRender(); envFlash(status === 'sent' ? 'ok' : 'skip'); }
 A.envUndo = () => { const u = ENV && ENV.hist.pop(); if (!u) return; write(u.prev ? { t: 'MailItems', row: u.prev } : { t: 'MailItems', del: u.id });   // back to how it was before this session touched it
   ENV.i = u.i; envRecount(); ENV.anim = 'back'; envRender(); };
 function envRecount() { ENV.done = ENV.hist.filter(u => { const it = S.MailItems.find(x => x.id === u.id); return it && it.status === 'sent'; }).length;
@@ -2187,7 +2202,7 @@ A.envClose = () => { try { ENV && ENV.lock && ENV.lock.release(); } catch (e) {}
 A.envRot = () => { ENV.rot = !ENV.rot; store.set('envRot', ENV.rot ? '1' : '0'); envRender(); };
 function envEdit() { const h = byId('Households', ENV.q[ENV.i]); if (!h) return; const d = editForm('Households', h); if (d) d.addEventListener('close', () => setTimeout(envRender, 350)); envRender(); }
 function envGestures(x) { let st = null;
-  x.addEventListener('pointerdown', e => { if (e.target.closest('button') || !$('envcard')) return; st = { x: e.clientX, y: e.clientY, id: e.pointerId, t: Date.now() }; try { x.setPointerCapture(e.pointerId); } catch (er) {} });
+  x.addEventListener('pointerdown', e => { if (envSndOn()) envAudio(); if (e.target.closest('button') || !$('envcard')) return; st = { x: e.clientX, y: e.clientY, id: e.pointerId, t: Date.now() }; try { x.setPointerCapture(e.pointerId); } catch (er) {} });
   const user = e => { const dx = e.clientX - st.x, dy = e.clientY - st.y; return envRotOn() ? { ux: dy, uu: dx } : { ux: dx, uu: -dy }; };   // sideways: the card's "right" is the screen's down
   const stamp = (c, k, v) => { const el = c.querySelector('.envstamp.' + k); if (el) el.style.opacity = Math.max(0, Math.min(1, v)); };
   x.addEventListener('pointermove', e => { if (!st || e.pointerId !== st.id) return; const { ux, uu } = user(e), c = $('envcard'); if (!c) return;
