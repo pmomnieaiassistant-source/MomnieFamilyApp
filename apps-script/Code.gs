@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.60 (2026-11-30)
+ * Version 3.61 (2026-11-30)
+ *   3.61: An open mailing adds an "Address envelopes" to-do for each spouse, kept current and ticked off when done (mailTodos_).
  *   3.60: photo_add can also post the photo as a comment on the card (comment).
  *   3.59: The Assistant button takes photos (a flier, an invitation, a card) and recognises contact changes (contacts, matched on the phone).
  *   3.58: contact_parse also says which photo each household came from (the app saves that photo on the card).
@@ -452,6 +453,7 @@ function write_(b, me) {
     }
     if (op.log) log_(me, op.log, op.t, r ? r.id : '');
   });
+  if ((b.ops || []).some(function (op) { return op.t === 'Mailings' || op.t === 'MailItems'; })) mailTodos_();
   if (b.log) log_(me, b.log);
   return {};
 }
@@ -1037,6 +1039,7 @@ function jobs_(fromTrigger) {
   if (once_('daily', t)) daily_(t);
   if (once_('groceries', t)) groceryRoll_(t);
   if (once_('upkeep', t)) upkeep_(t);
+  mailTodos_();   // catches up when households are added or tagged after a mailing was made
   if (once_('pay', t)) payCare_(t);
   weeklyPay_(t);   // each weekly caretaker once, on their pay day
   if (dow === setting_('app|draftDay', 'Mon') && once_('draft', t)) weekAdd_(addDays_(monday_(t), 7));
@@ -1089,6 +1092,28 @@ function groceryRoll_(t) {
     if (!open) put_('GroceryList', { groceryId: c.id, name: c.name, status: 'open', source: 'recurring', house: c.house, addedBy: 'App' });
     put_('Groceries', { id: c.id, nextAdd: addDays_(t, n) });
   });
+}
+/** While a mailing still has envelopes to address (to go or skipped), each spouse has an open to-do "Address envelopes: <title> (N to go)".
+ *  It is kept up to date as envelopes are addressed, ticked off by the app when none are left (or the mailing is finished), brought back if
+ *  more envelopes appear, and removed if the mailing is deleted. A to-do someone ticked off themselves is left alone while envelopes remain. */
+function mailTodos_() {
+  var t = today_(), mailings = rows_('Mailings'), todos = rows_('Todos'), hhs = rows_('Households'), items = rows_('MailItems'), byM = {}, ids = {};
+  items.forEach(function (i) { (byM[i.mailing] = byM[i.mailing] || {})[i.household] = i; });
+  mailings.forEach(function (m) {
+    ids[m.id] = 1;
+    var tg = list_(m.tags), mine = hhs.filter(function (h) { return !tg.length || list_(h.tags).some(function (x) { return tg.indexOf(x) >= 0; }); }), left = 0;
+    mine.forEach(function (h) { var it = (byM[m.id] || {})[h.id]; if (!it || it.status !== 'sent') left++; });
+    var outstanding = m.status !== 'done' && left > 0, title = 'Address envelopes: ' + m.title + ' (' + left + ' to go)';
+    ADULTS.forEach(function (who) {
+      var src = 'mailing:' + m.id + ':' + who, cur = todos.filter(function (x) { return x.source === src; }).sort(function (a, b) { return String(b.created).localeCompare(String(a.created)); })[0];
+      if (outstanding) {
+        if (!cur) put_('Todos', { created: t, type: 'task', title: title, due: addDays_(m.created && m.created > t ? m.created : t, 7), status: 'Open', assignee: who, addedBy: 'App', source: src, notes: 'Open the mailing and tap Start a session. Skipped ones can wait for later.' });
+        else if (cur.status === 'Done' && cur.doneBy === 'App') put_('Todos', { id: cur.id, status: 'Open', doneOn: '', doneBy: '', title: title });   // more to address again
+        else if (cur.status !== 'Done' && cur.title !== title) put_('Todos', { id: cur.id, title: title });
+      } else if (cur && cur.status !== 'Done') put_('Todos', { id: cur.id, status: 'Done', doneOn: t, doneBy: 'App', title: 'Address envelopes: ' + m.title });
+    });
+  });
+  todos.forEach(function (x) { if (String(x.source || '').indexOf('mailing:') === 0 && !ids[x.source.split(':')[1]] && x.status !== 'Done') del_('Todos', x.id); });   // the mailing was deleted
 }
 function typeAssignee_(typeId) { var ty = get_('TodoTypes', typeId); return ty ? ty.assignee : ''; }
 function upkeep_(t) {
