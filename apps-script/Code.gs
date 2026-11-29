@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.61 (2026-11-30)
+ * Version 3.62 (2026-11-30)
+ *   3.62: Envelope sessions reserve their envelopes (mail_claim; MailItems by/claimed) so two people never address the same one.
  *   3.61: An open mailing adds an "Address envelopes" to-do for each spouse, kept current and ticked off when done (mailTodos_).
  *   3.60: photo_add can also post the photo as a comment on the card (comment).
  *   3.59: The Assistant button takes photos (a flier, an invitation, a card) and recognises contact changes (contacts, matched on the phone).
@@ -123,7 +124,8 @@ var T = {
   Households: 'id,style,addressee,family,together,formal,superformal,street,street2,city,state,zip,country,company,tags,notes,confirmedOn,askedOn,updatedOn,anniversary',   // contacts by address; style picks the envelope name (family / together / formal / superformal / custom = addressee). Never sent to the assistant.
   Contacts: 'id,household,title,first,last,role,phone,email,birthday,notes',
   Mailings: 'id,title,tags,created,status,notes',   // a mailing (e.g. Christmas cards 2027) goes to every household with any of its tags (blank = everyone); status active or done
-  MailItems: 'id,mailing,household,status,at,snap',   // one household in a mailing: status sent or skipped; snap = envelope name and address as written, to flag later edits   // people in a household (role adult or kid); birthday YYYY-MM-DD, or MM-DD when the year is unknown   // people away from..to (blank people = the whole family): their usual school, work, activities and dinners are skipped   // checklists: items is JSON [{t: text, d: 1 when ticked, by}]
+  MailItems: 'id,mailing,household,status,at,snap,by,claimed',   // by/claimed: who has it in an envelope session right now (a claim lasts 20 minutes from their last activity)
+    // one household in a mailing: status sent or skipped; snap = envelope name and address as written, to flag later edits   // people in a household (role adult or kid); birthday YYYY-MM-DD, or MM-DD when the year is unknown   // people away from..to (blank people = the whole family): their usual school, work, activities and dinners are skipped   // checklists: items is JSON [{t: text, d: 1 when ticked, by}]
   Annuals: 'id,name,from,to,when,where,link,notes,years,remind',   // annual traditions: things we like to do each year (month and day repeat); years = the years we went
   Todos: 'id,created,type,title,amount,where,due,status,assignee,addedBy,doneOn,doneBy,notes,house,kid,repeat,link,source',
   TodoTypes: 'id,name,emoji,assignee,builtin,fields',
@@ -377,6 +379,7 @@ function route_(b, me) {
       if (!isDate_(b.week)) return { ok: false, error: 'Bad week' };
       weekAdd_(b.week); if (b.log) log_(me, b.log, 'Weeks', b.week); return {};
     case 'photo_add': return photoAdd_(b, me);
+    case 'mail_claim': return mailClaim_(b, me);
     case 'dinner_swap': swap_(b.id); if (b.log) log_(me, b.log, 'Menus', b.id); return {};
     case 'gcal_hide': gcalHide_(String(b.gcalId || ''), b.series === '1', String(b.title || ''), me); calDrop_(); return { cal: calCached_(addDays_(today_(), -7), 56) };
     case 'gcal_unhide': gcalUnhide_(String(b.id || '')); calDrop_(); return {};
@@ -1114,6 +1117,29 @@ function mailTodos_() {
     });
   });
   todos.forEach(function (x) { if (String(x.source || '').indexOf('mailing:') === 0 && !ids[x.source.split(':')[1]] && x.status !== 'Done') del_('Todos', x.id); });   // the mailing was deleted
+}
+/** Envelope sessions reserve their envelopes, so two people can address the same mailing at once without doing anyone twice.
+ *  ids: the households wanted, in order; n: how many (or 'all'). Ones already addressed, or held by someone else in the last
+ *  20 minutes, are passed over. Starting a session first lets go of your earlier holds. refresh: keep yours alive. release: let go. */
+var CLAIM_MIN = 20;
+function mailClaim_(b, me) {
+  var m = get_('Mailings', String(b.mailing || '')); if (!m) return { ok: false, error: 'That mailing is gone.' };
+  var now = now_(), cut = Utilities.formatDate(new Date(Date.now() - CLAIM_MIN * 60000), tz_(), "yyyy-MM-dd'T'HH:mm:ss");
+  var items = rows_('MailItems').filter(function (i) { return i.mailing === m.id; }), byH = {};
+  items.forEach(function (i) { byH[i.household] = i; });
+  if (b.refresh) { items.forEach(function (i) { if (i.by === me && i.claimed && i.status !== 'sent') put_('MailItems', { id: i.id, claimed: now }); }); return {}; }
+  items.forEach(function (i) { if (i.by === me && i.claimed && i.status !== 'sent') put_('MailItems', { id: i.id, by: '', claimed: '' }); });
+  if (b.release) return {};
+  var want = b.n === 'all' ? 100000 : Math.max(1, parseInt(b.n, 10) || 25), got = [], held = {};
+  (b.ids || []).forEach(function (hid) {
+    hid = String(hid); if (got.length >= want || !get_('Households', hid)) return;
+    var it = byH[hid];
+    if (it && it.status === 'sent') return;
+    if (it && it.by && it.by !== me && it.claimed && it.claimed > cut) { held[it.by] = (held[it.by] || 0) + 1; return; }
+    put_('MailItems', it ? { id: it.id, by: me, claimed: now } : { mailing: m.id, household: hid, status: '', at: '', snap: '', by: me, claimed: now });
+    got.push(hid);
+  });
+  return { claim: got, held: held };
 }
 function typeAssignee_(typeId) { var ty = get_('TodoTypes', typeId); return ty ? ty.assignee : ''; }
 function upkeep_(t) {
