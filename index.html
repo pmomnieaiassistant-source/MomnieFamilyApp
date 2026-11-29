@@ -421,7 +421,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.32 · Nov 19, 2026';
+const APP_VERSION = '16.33 · Nov 19, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -857,12 +857,22 @@ const hhPeople = h => S.Contacts.filter(c => c.household === h.id).sort((a, b) =
 const cName = c => [c.first, c.last].filter(Boolean).join(' ');
 /** Envelope name choices for a household, built from its people (an import may supply its own wording). */
 function addrPresets(h) {
-  const ad = hhPeople(h).filter(c => c.role !== 'kid'), lasts = [...new Set(ad.map(c => c.last).filter(Boolean))], t = c => (c.title ? c.title + ' ' : '');
-  const together = h.together || (ad.length === 2 ? (lasts.length === 1 ? `${ad[0].first} & ${ad[1].first} ${lasts[0]}` : `${cName(ad[0])} & ${cName(ad[1])}`) : ad[0] ? cName(ad[0]) : '');
-  const formal = h.formal || (ad.length === 2 ? (lasts.length === 1 && !ad[0].title && !ad[1].title ? `Mr. & Mrs. ${ad[0].first} ${lasts[0]}` : `${t(ad[0])}${cName(ad[0])} & ${t(ad[1])}${cName(ad[1])}`) : ad[0] ? t(ad[0]) + cName(ad[0]) : '');
-  const family = h.family || (lasts.length ? `The ${lasts.join('-')} Family` : '');
-  const seen = new Set();   // the same wording twice (e.g. formal = together) shows once
-  return [['together', together], ['formal', formal], ['superformal', h.superformal], ['family', family]].filter(x => x[1] && !seen.has(x[1]) && seen.add(x[1])).concat([['custom', 'Something else…']]);
+  const ppl = hhPeople(h), ad = ppl.filter(c => c.role !== 'kid'), kidsL = ppl.filter(c => c.role === 'kid'), lasts = [...new Set(ad.map(c => c.last).filter(Boolean))];
+  const L = lasts.join('-') || (ad[0] && ad[0].first) || '', t = c => (c.title ? c.title + ' ' : ''), fn = c => c.first || '', two = ad.length >= 2, same = lasts.length <= 1;
+  const plural = w => /(s|x|z|ch|sh)$/i.test(w) ? w + 'es' : w + 's';
+  const o = [
+    ['together', h.together || (two ? (same ? `${fn(ad[0])} & ${fn(ad[1])} ${L}` : `${cName(ad[0])} & ${cName(ad[1])}`) : ad[0] ? cName(ad[0]) : '')],
+    ['family', h.family || (L ? `The ${L} Family` : '')],
+    ['plural', same && lasts[0] ? `The ${plural(lasts[0])}` : ''],
+    ['mrmrs', two && same && lasts[0] ? `Mr. & Mrs. ${fn(ad[0])} ${lasts[0]}` : ''],
+    ['mrmrslast', two && same && lasts[0] ? `Mr. & Mrs. ${lasts[0]}` : ''],
+    ['formal', h.formal || (two && (ad[0].title || ad[1].title) ? `${t(ad[0])}${cName(ad[0])} & ${t(ad[1])}${cName(ad[1])}` : !two && ad[0] && ad[0].title ? t(ad[0]) + cName(ad[0]) : '')],
+    ['superformal', h.superformal],
+    ['andfamily', kidsL.length && ad[0] ? (two && same ? `${fn(ad[0])} & ${fn(ad[1])} ${L} and family` : `${cName(ad[0])} & Family`) : ''],
+    ['withkids', kidsL.length && ad.length ? `${[...ad, ...kidsL].map(fn).join(', ').replace(/, ([^,]*)$/, ' & $1')} ${same ? L : ''}`.trim() : ''],
+    ['firsts', two ? `${fn(ad[0])} & ${fn(ad[1])}` : '']];
+  const seen = new Set();   // the same wording twice shows once
+  return o.filter(x => x[1] && !seen.has(x[1].replace(/\s+/g, ' ')) && seen.add(x[1].replace(/\s+/g, ' '))).concat([['custom', 'Write my own…']]);
 }
 const addrName = h => h.style === 'custom' && h.addressee ? h.addressee : ((addrPresets(h).find(x => x[0] === (h.style || 'together')) || addrPresets(h)[0] || [])[1] || 'Household');
 const isUS = h => !h.country || /^(us|usa|united states)/i.test(h.country);
@@ -877,7 +887,7 @@ function bdayParse(v) { v = String(v || '').trim(); if (!v) return '';
   m = v.match(/^([A-Za-z]{3,})\.?\s+(\d{1,2})(?:,?\s*(\d{4}))?$/); const mi = m ? ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'].indexOf(m[1].slice(0, 3).toLowerCase()) : -1;
   if (mi >= 0) return (m[3] ? m[3] + '-' : '') + pad(mi + 1) + '-' + pad(+m[2]);
   throw new Error('Birthday: try a date like June 21, 6/21 or 6/21/2015.'); }
-let CVIEW = 'households', CQ = '', CTAG = '';
+let CVIEW = 'households', CQ = '', CTAG = '', CMENU = false;
 // ----- Vacations: while someone is away, their usual school, work, activities, rides and dinners are skipped -----
 const vacsOn = d => S.Vacations.filter(v => v.from && d >= v.from && d <= (v.to || v.from));
 const vacWho = v => list(v.people).length ? list(v.people) : S.People.map(p => p.name);
@@ -1433,7 +1443,7 @@ const FORMS = {
   Vacations: [F('name', 'Vacation', 'text', null, { ph: 'e.g. Ski trip' }), F('where', 'Where'), F('from', 'Leaving', 'date'), F('to', 'Back', 'date'),
     F('people', "Who's going", 'multi', () => S.People.map(p => p.name), { hint: 'While they are away, their usual school, work, activities, rides and dinners are skipped. Only vacation events still show.' }), F('notes', 'Notes', 'area')],
   Households: v => [F('style', 'Name on the envelope', 'sel', () => addrPresets(v).map(x => [x[0], x[0] === 'custom' ? x[1] : x[1]]), { re: 1 }),
-    F('addressee', 'Your wording', 'text', null, { show: x => x.style === 'custom', ph: 'e.g. Grandma and Grandpa Smith' }),
+    F('addressee', 'Your wording', 'text', null, { show: x => x.style === 'custom', ph: 'e.g. Grandma and Grandpa Smith', hint: 'Or pick one of the ready-made wordings above, built from the people on this card.' }),
     F('street', 'Street'), F('street2', 'Apt, unit or PO box'), F('city', 'City or town'), F('state', 'State'), F('zip', 'Zip'), F('country', 'Country', 'text', null, { ph: 'United States' }),
     F('tags', 'Tags (comma separated)', 'text', null, { ph: 'e.g. Christmas cards, BC Friends' }), F('confirmedOn', 'Address last confirmed', 'date'), F('notes', 'Notes', 'area')],
   Contacts: [F('first', 'First name'), F('last', 'Last name'), F('title', 'Title (optional)', 'text', null, { ph: 'e.g. Dr.' }), F('role', 'Adult or kid', 'sel', [['adult', 'Adult'], ['kid', 'Kid']]),
@@ -1846,7 +1856,9 @@ function wfhHTML(p, d, b) {
   return `<div class="wseg" role="group" aria-label="Where are you working ${fmtDay(d)}"><button class="${b.home ? '' : 'on'}" data-a="wfhSet" data-v="${d}|office">${ic('building', 13)}Office</button><button class="${b.home ? 'on' : ''}" data-a="wfhSet" data-v="${d}|home">${ic('house', 13)}Home</button></div>`;
 }
 A.cView = v => { CVIEW = v; render(); };
-A.cTag = v => { CTAG = CTAG === v ? '' : v; render(); };
+A.cMenu = () => { CMENU = !CMENU; render(); };
+A.cViewSet = (v, el) => { CVIEW = el.dataset.k; render(); };
+A.cTag = v => { CTAG = v || ''; render(); };
 A.cSearch = (v, el) => { CQ = el.value; clearTimeout(A.cSearch.t); A.cSearch.t = setTimeout(() => { const pos = el.selectionStart; render(); const i = $('csearch'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (e) {} } }, 200); };
 A.hhAddPerson = (v, el) => { const h = byId('Households', ctx(el).id); if (!h) return; editForm('Contacts', null, { household: h.id, last: (hhPeople(h)[0] || {}).last || '', role: 'adult' }); };
 A.vacEvent = (v, el) => { const r = byId('Vacations', ctx(el).id); if (!r) return; editForm('Events', null, { date: r.from >= TODAY ? r.from : (r.to || r.from) >= TODAY ? TODAY : r.from, vacation: '1', category: 'Family', people: vacWho(r).join(', '), allDay: '1' }); };
@@ -1975,15 +1987,19 @@ function vHH() {
     return back + `<div class="pad small muted">Every update we have shown, newest first.</div>` + (us.map(u => `<div class="box" style="padding:16px"><div class="small muted b">${u.label ? esc(String(u.label).toUpperCase()) : "WHAT'S NEW"}${u.date ? ' · ' + esc(fmtDate(u.date)) + ' ' + esc(String(u.date).slice(0, 4)) : ''}</div><h3 style="margin:6px 0">${esc(u.title)}</h3><div>${md(u.message)}</div></div>`).join('') || '<div class="empty">Nothing yet.</div>'); }
   if (HH === 'contacts') { const q = norm(CQ), tags = [...new Set(S.Households.flatMap(tagsOf))].sort();
     const hit = (h, ppl) => (!CTAG || tagsOf(h).includes(CTAG)) && (!q || norm([addrName(h), h.street, h.city, h.state, h.tags, ...ppl.map(cName)].join(' ')).includes(q));
-    const top = `<div class="pad" style="display:flex;flex-direction:column;gap:8px"><input id="csearch" type="search" placeholder="Search names, towns, streets" value="${esc(CQ)}" oninput="A.cSearch(this.value, this)" aria-label="Search contacts">
-      <div class="row" style="gap:6px;flex-wrap:wrap"><button class="chip ${CVIEW === 'households' ? 'on' : ''}" data-a="cView" data-v="households">Households</button><button class="chip ${CVIEW === 'people' ? 'on' : ''}" data-a="cView" data-v="people">People</button>
-      ${tags.map(t => `<button class="chip ${CTAG === t ? 'on' : ''}" data-a="cTag" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div></div>`;
+    const nF = (CVIEW === 'people' ? 1 : 0) + (CTAG ? 1 : 0), nShown = CVIEW === 'people' ? S.Contacts.length : S.Households.length;
+    const top = `<div class="rbar" style="padding:6px 8px 2px 16px"><div class="row" style="gap:8px"><input id="csearch" type="search" placeholder="Search ${CVIEW === 'people' ? 'people' : 'households'}" value="${esc(CQ)}" oninput="A.cSearch(this.value, this)" aria-label="Search contacts" style="flex:1;margin:0">
+      <button class="rmbtn ${nF ? 'on' : ''}" data-a="cMenu" aria-label="View and filter" aria-expanded="${CMENU}">${ic('menu', 22)}${nF ? `<i>${nF}</i>` : ''}</button></div>
+      ${CMENU ? `<div class="rshade" data-a="cMenu"></div><div class="rmenu" role="dialog" aria-label="Contacts view and filter" style="top:56px;right:8px"><div class="lbl" style="margin-top:0">Show</div>
+        ${[['households', 'Households'], ['people', 'People']].map(([k, l]) => `<label class="check-row" style="margin-top:8px"><input type="radio" name="cview" data-c="cViewSet" data-k="${k}" ${CVIEW === k ? 'checked' : ''}>${l}</label>`).join('')}
+        ${tags.length ? `<div class="lbl">Tag</div><div class="chips" style="flex-wrap:wrap;padding:4px 0 0"><button class="chip ${CTAG ? '' : 'on'}" data-a="cTag" data-v="">All</button>${tags.map(t => `<button class="chip ${CTAG === t ? 'on' : ''}" data-a="cTag" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
+        <div class="actions"><button class="btn sm" data-a="cMenu">Done</button></div></div>` : ''}</div>`;
     let body;
     if (CVIEW === 'people') { const ppl = S.Contacts.filter(c => { const h = byId('Households', c.household) || {}; return hit(h, [c]) || (q && norm(cName(c)).includes(q) && (!CTAG || tagsOf(h).includes(CTAG))); }).sort((a, b) => (a.last || a.first).localeCompare(b.last || b.first) || a.first.localeCompare(b.first));
       body = ppl.map(c => { const h = byId('Households', c.household); return acard(`data-a="open" data-t="Contacts" data-id="${esc(c.id)}"`, esc(cName(c)) + (c.role === 'kid' ? ' <span class="muted small">kid</span>' : ''), [h ? esc(addrName(h)) : 'No household', [c.birthday && 'Birthday ' + bdayTxt(c.birthday), c.phone].filter(Boolean).map(esc).join(' · ')], ''); }).join('');
-      body = `<div class="pad small muted">${ppl.length} ${ppl.length === 1 ? 'person' : 'people'}</div>` + body; }
+      body = `<div class="pad small muted" style="padding-top:2px">${ppl.length} ${ppl.length === 1 ? 'person' : 'people'}${CTAG ? ' · ' + esc(CTAG) : ''}</div>` + body; }
     else { const hs = S.Households.filter(h => hit(h, hhPeople(h))).sort((a, b) => (hhPeople(a)[0] || {}).last > (hhPeople(b)[0] || {}).last ? 1 : -1);
-      body = `<div class="pad small muted">${hs.length} household${hs.length === 1 ? '' : 's'}</div>` + hs.map(h => { const ppl = hhPeople(h), kidsL = ppl.filter(c => c.role === 'kid');
+      body = `<div class="pad small muted" style="padding-top:2px">${hs.length} household${hs.length === 1 ? '' : 's'}${CTAG ? ' · ' + esc(CTAG) : ''}</div>` + hs.map(h => { const ppl = hhPeople(h), kidsL = ppl.filter(c => c.role === 'kid');
         return acard(`data-a="open" data-t="Households" data-id="${esc(h.id)}"`, esc(addrName(h)), [esc(addrLines(h).join(', ')) || '<span class="red">No address</span>', kidsL.length ? 'Kids: ' + kidsL.map(c => esc(c.first) + (c.birthday ? ' (' + esc(bdayTxt(c.birthday)) + ')' : '')).join(', ') : '', tagsOf(h).length ? esc(tagsOf(h).join(' · ')) : ''], ''); }).join(''); }
     return back + top + (body || '<div class="empty">No contacts match.</div>') + `<div style="height:90px"></div><button class="fab" data-a="add" data-v="${CVIEW === 'people' ? 'Contacts' : 'Households'}" aria-label="Add">${ic('plus', 20)}${CVIEW === 'people' ? 'Person' : 'Household'}</button>`; }
   if (HH === 'vacations') { const vs = S.Vacations.slice().sort((a, b) => b.from.localeCompare(a.from)), now = vs.filter(v => (v.to || v.from) >= TODAY).reverse(), past = vs.filter(v => (v.to || v.from) < TODAY),
