@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.58 (2026-11-29)
+ * Version 3.59 (2026-11-30)
+ *   3.59: The Assistant button takes photos (a flier, an invitation, a card) and recognises contact changes (contacts, matched on the phone).
  *   3.58: contact_parse also says which photo each household came from (the app saves that photo on the card).
  *   3.57: Add or update contacts from typed text or a photo (contact_parse); the app matches and saves.
  *   3.56: Check an address from a photo of an envelope (addr_check): Claude compares the return address with that one card and suggests changes.
@@ -693,6 +694,23 @@ function photoAdd_(b, me) {
 // Check address. It reads the sender's (return) address and says what differs. Nothing is changed here: the app shows the
 // suggestions and the person accepts or ignores each one.
 var ADDR_FIELDS = ['street', 'street2', 'city', 'state', 'zip', 'country'];
+// Shared by Add / update contacts (contact_parse) and the Assistant button (ai_do): the shape of contacts Claude returns,
+// its rules, and the clean-up. Claude never sees the address book; the app matches these against it on the phone.
+function CONTACT_HH_() { var S = { type: 'string' }, o = function (props) { return { type: 'object', additionalProperties: false, required: Object.keys(props), properties: props }; };
+  var person = o({ title: S, first: S, last: S, role: { type: 'string', enum: ['adult', 'kid'] }, phone: S, email: S, birthday: S });
+  return { type: 'array', items: o({ people: { type: 'array', items: person }, street: S, street2: S, city: S, state: S, zip: S, country: S, notes: S, photo: { type: 'integer' } }) }; }
+var CONTACT_RULES_ = 'Group people who live together into one household (a couple and their kids). One entry per person: first and last name (a kid without a last name shares the parents\'), title only if written (Dr., Rev.), role kid for children. ' +
+  'If only a family name is given ("the Grouts moved"), make one entry with first "" and that last name (without the s). ' +
+  'phone: a mobile number as (617) 555-0101 if US; email; birthday as YYYY-MM-DD, or MM-DD when no year is given. Address split into street, street2 (apt, unit, PO box line), city, state (2 letters for the US), zip (5 digits), country ("" for the US). ' +
+  'Use "" for anything not given. Never invent details. If the photo is an envelope, the household is the SENDER (return address), not the recipient. notes: anything else worth keeping, short. ' +
+  'photo: which photo (1 = the first one sent) this household was read from, or 0 if it came only from the text. ';
+function contactClean_(list, nPics) {
+  var clip = function (v, n) { return String(v || '').trim().slice(0, n || 120); };
+  return (list || []).slice(0, 20).map(function (h) { return { street: clip(h.street), street2: clip(h.street2), city: clip(h.city, 60), state: clip(h.state, 30), zip: clip(h.zip, 12), country: clip(h.country, 40), notes: clip(h.notes, 300),
+    photo: Math.max(0, Math.min(nPics || 0, parseInt(h.photo, 10) || 0)),
+    people: (h.people || []).slice(0, 12).filter(function (p) { return clip(p.first) || clip(p.last); }).map(function (p) { return { title: clip(p.title, 20), first: clip(p.first, 60), last: clip(p.last, 60), role: p.role === 'kid' ? 'kid' : 'adult', phone: clip(p.phone, 30), email: clip(p.email, 80), birthday: /^(\d{4}-)?\d{2}-\d{2}$/.test(clip(p.birthday)) ? clip(p.birthday) : '' }; }) }; })
+    .filter(function (h) { return h.people.length || h.street; });
+}
 // ---------- Add or update contacts from text or a photo ----------
 // Only what the person typed or photographed is sent (not the existing contacts): Claude turns it into households and
 // people. The app then matches them against the contacts on the phone and shows what it will add or update.
@@ -700,13 +718,8 @@ function contactParse_(b) {
   var text = String(b.text || '').slice(0, 6000), pics = (b.photos || []).slice(0, 3).map(function (d) { return String(d || '').replace(/^data:[^;,]*(;[^,]*)?,/, ''); }).filter(Boolean);
   if (!text.trim() && !pics.length) return { ok: false, error: 'Type something or add a photo first.' };
   if (pics.some(function (d) { return d.length > 8000000; })) return { ok: false, error: 'That photo is too big.' };
-  var S = { type: 'string' }, o = function (props) { return { type: 'object', additionalProperties: false, required: Object.keys(props), properties: props }; };
-  var person = o({ title: S, first: S, last: S, role: { type: 'string', enum: ['adult', 'kid'] }, phone: S, email: S, birthday: S });
-  var schema = o({ households: { type: 'array', items: o({ people: { type: 'array', items: person }, street: S, street2: S, city: S, state: S, zip: S, country: S, notes: S, photo: { type: 'integer' } }) }, note: S });
-  var system = 'You turn what a family typed or photographed (a note, a text message, a contact card, an envelope, a screenshot, a holiday card) into contacts for their address book. ' +
-    'Group people who live together into one household (a couple and their kids). One entry per person: first and last name (a kid without a last name shares the parents\'), title only if written (Dr., Rev.), role kid for children. ' +
-    'phone: a mobile number as (617) 555-0101 if US; email; birthday as YYYY-MM-DD, or MM-DD when no year is given. Address split into street, street2 (apt, unit, PO box line), city, state (2 letters for the US), zip (5 digits), country ("" for the US). ' +
-    'Use "" for anything not given. Never invent details. If the photo is an envelope, the household is the SENDER (return address), not the recipient. notes: anything else worth keeping, short. photo: which photo (1 = the first one sent) this household was read from, or 0 if it came only from the text. ' +
+  var schema = { type: 'object', additionalProperties: false, required: ['households', 'note'], properties: { households: CONTACT_HH_(), note: { type: 'string' } } };
+  var system = 'You turn what a family typed or photographed (a note, a text message, a contact card, an envelope, a screenshot, a holiday card) into contacts for their address book. ' + CONTACT_RULES_ +
     'note: one short plain sentence for the person about what you found or could not read. No emoji.';
   var content = pics.map(function (d) { return { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d } }; });
   content.push({ type: 'text', text: text.trim() ? 'What they gave you:\n' + text : 'Read the photo.' });
@@ -714,11 +727,7 @@ function contactParse_(b) {
   if (r.nokey) return { ok: false, error: 'The assistant needs its API key first (Apps Script, Script properties, ANTHROPIC_API_KEY).' };
   if (r.error) return { ok: false, error: r.error };
   if (r.refused || !r.data) return { ok: false, error: 'Claude could not read that. Try again or use the form.' };
-  var clip = function (v, n) { return String(v || '').trim().slice(0, n || 120); };
-  var hh = (r.data.households || []).slice(0, 20).map(function (h) { return { street: clip(h.street), street2: clip(h.street2), city: clip(h.city, 60), state: clip(h.state, 30), zip: clip(h.zip, 12), country: clip(h.country, 40), notes: clip(h.notes, 300), photo: Math.max(0, Math.min(pics.length, parseInt(h.photo, 10) || 0)),
-    people: (h.people || []).slice(0, 12).filter(function (p) { return clip(p.first); }).map(function (p) { return { title: clip(p.title, 20), first: clip(p.first, 60), last: clip(p.last, 60), role: p.role === 'kid' ? 'kid' : 'adult', phone: clip(p.phone, 30), email: clip(p.email, 80), birthday: /^(\d{4}-)?\d{2}-\d{2}$/.test(clip(p.birthday)) ? clip(p.birthday) : '' }; }) }; })
-    .filter(function (h) { return h.people.length || h.street; });
-  return { result: { households: hh, note: clip(r.data.note, 240) } };
+  return { result: { households: contactClean_(r.data.households, pics.length), note: String(r.data.note || '').trim().slice(0, 240) } };
 }
 function addrCheck_(b) {
   var h = get_('Households', b.household), p = get_('Photos', b.photo);
@@ -1667,17 +1676,19 @@ function aiDo_(b, me) {
       { slots: { type: 'array', items: obj({ day: { type: 'string', enum: DAYS }, start: S, end: S }) } })) },
     caretaker: { type: 'array', items: obj(str(['task', 'place', 'kids', 'date', 'start', 'end', 'roster', 'notes'])) },
     schooldays: { type: 'array', items: obj(str(['schoolId', 'title', 'kind', 'date', 'endDate', 'start', 'end', 'notes'])) },
-    housecards: { type: 'array', items: obj(str(['house', 'kind', 'title', 'body', 'everyMonths', 'nextDue'])) } });
+    housecards: { type: 'array', items: obj(str(['house', 'kind', 'title', 'body', 'everyMonths', 'nextDue'])) }, contacts: CONTACT_HH_() });
   var fam = rows_('People').map(function (p) { var sc = p.schoolId ? get_('Schools', p.schoolId) : null; return p.name + (p.kind === 'kid' ? ' (kid' + (sc ? ', ' + (sc.short || sc.name) : '') + ')' : ''); });
   var setup = 'Family: ' + fam.join(', ') + '. Caretakers: ' + (rows_('Caretakers').map(function (c) { return c.name; }).join(', ') || 'none') + '. Ride options: ' + rides_().join(', ') + '.\n' +
     'Schools (schoolId: name): ' + (rows_('Schools').map(function (x) { return x.id + ': ' + x.name; }).join('; ') || 'none') + '. To-do types (type id: name): ' + rows_('TodoTypes').map(function (x) { return x.id + ': ' + x.name; }).join('; ') + '. Houses: Boston, Cape.\n' +
     'The person asking is ' + me + ' ("I", "me", "my"). Today is ' + nice_(t) + ' (' + t + ')' + (now ? ', time ' + now : '') + '. They asked from: ' + txt_(b.source || 'the app', 60) + '.\n';
   var rules = 'What each list is for: events = one-time plans; activities = things that repeat weekly (lessons, sports, clubs), with a slot per day; todos = tasks and bills (type "bill" needs an amount; repeat is like "1 month" or "6 months"); ' +
-    'caretaker = asking a babysitter or caretaker to babysit, pick up or bring kids somewhere (task: babysit, pick up or bring to; roster: Boston or Cape); schooldays = school calendar entries (kind: off = no school, half = half day with end = dismissal time, event = school is on); housecards = house info or upkeep that repeats every N months.\n' +
+    'caretaker = asking a babysitter or caretaker to babysit, pick up or bring kids somewhere (task: babysit, pick up or bring to; roster: Boston or Cape); schooldays = school calendar entries (kind: off = no school, half = half day with end = dismissal time, event = school is on); housecards = house info or upkeep that repeats every N months; ' +
+    'contacts = the family\'s address book: someone moved, a new or changed cell or email, a birthday, a new family to add, a holiday card or envelope with a return address. You do not see the address book: just report who and what was said, and the app will match it and let them check. ' + CONTACT_RULES_ + '\n' +
+    'Photos may be attached (a flier, an invitation, a schedule, a card or envelope): read them like typed text and make the items they describe.\n' +
     'Dates are YYYY-MM-DD, times 24-hour HH:MM. Work out relative dates from today. Use only names from the lists above. Fill only what is said or clearly implied; use "" for anything else. Never invent details.\n' +
     'For kids\' events and activities, "I\'ll take them" means dropoff is the person asking. ' +
     'If something important is missing (a time, which kid, which school), still make the item with what you know when you can, and ask ONE short, specific question in "question", written to the person asking; otherwise question is "". If you cannot make the item at all without the answer, leave it out and ask.\n' +
-    'summary: one short past-tense sentence saying what you did, e.g. "Added Clara\'s piano lessons, Mondays at 8 AM." If the request is not something you can create, make nothing and say in summary what you can do.';
+    'summary: one short past-tense sentence saying what you did, e.g. "Added Clara\'s piano lessons, Mondays at 8 AM." For contacts, the summary says what you found for them to check, e.g. "Found a new address for the Grouts." If the request is not something you can create, make nothing and say in summary what you can do.';
   var content, system;
   if (b.action === 'ai_answer') {
     var req = get_('ai_requests', String(b.id || ''));
@@ -1689,9 +1700,12 @@ function aiDo_(b, me) {
     content = 'Their request: ' + req.text + '\nWhat you made (JSON): ' + JSON.stringify(current) + '\nYour question: ' + req.question + '\nTheir answer: ' + txt_(b.answer, 1000);
   } else {
     system = 'You are the Assistant inside a family\'s home app. Someone typed a request; turn it into things to create in the app.\n' + setup + rules + '\nFor new items, ref is "".';
-    content = txt_(b.text, 2000);
+    var pics = (b.photos || []).slice(0, 3).map(function (d) { return String(d || '').replace(/^data:[^;,]*(;[^,]*)?,/, ''); }).filter(function (d) { return d && d.length < 8000000; });
+    content = pics.map(function (d) { return { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d } }; });
+    content.push({ type: 'text', text: (pics.length ? (pics.length === 1 ? 'A photo is attached. ' : pics.length + ' photos are attached. ') : '') + 'Their request: ' + (txt_(b.text, 2000) || 'Add what the photo shows.') });
+    if (!pics.length) content = txt_(b.text, 2000);
   }
-  var r = claude_(system, content, schema, 'low', 8000);
+  var r = claude_(system, content, schema, (b.photos || []).length ? 'medium' : 'low', 8000);
   if (r.error) return { error: r.nokey ? r.error : 'The assistant is not available right now. ' + r.error };
   if (r.refused || !r.data) return { error: 'The assistant could not help with that.' };
   var d = r.data, items = [], dropped = 0, allowed = {};
@@ -1705,7 +1719,8 @@ function aiDo_(b, me) {
       items.push({ t: tb, id: id, row: row });
     });
   });
-  return { summary: txt_(d.summary, 300), question: txt_(d.question, 300), items: items, dropped: dropped };
+  var contacts = b.action === 'ai_answer' ? [] : contactClean_(d.contacts, (b.photos || []).length);
+  return { summary: txt_(d.summary, 300), question: txt_(d.question, 300), items: items, dropped: dropped, contacts: contacts };
 }
 // ---------- The Assistant reads conversations ----------
 function aiConvoSafe_(t, manual) { try { return aiConvo_(t, manual); } catch (e) { console.error(e); return { error: String(e && e.message || e) }; } }

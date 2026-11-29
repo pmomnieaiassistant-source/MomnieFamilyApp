@@ -35,6 +35,12 @@ Contacts live in the Sheet's **Households** and **Contacts** tabs. Paul and Shan
 - Updating an address in an open mailing you already addressed warns you.
 - The photo a household was read from is saved on its card (Photos, "Contact photo (added with the assistant)") when you save (app 16.44). Claude says which photo each household came from; with one photo and no text, it is that one. Nothing saved, no photo kept.
 
+## The Assistant button and contacts (done, app 16.47, script 3.59)
+- The Assistant box has **Add photo** (up to three): a flier, an invitation, a schedule, a holiday card. Photos go to Claude only with that request.
+- The Assistant recognises contact changes ("the Grouts moved to…", "Corey's new cell is…", a holiday card) and returns them separately; they are never saved straight away. They open the same preview as Add / update contacts, with a tick box per change. Events and other items in the same request are made as usual.
+- Matching stays on the phone (the address book is never sent). A full name or the same street settles it. A family name only ("the Grouts"), a first name only, or a new person with no address offers the households it could be: one is picked for you with **Not them?** to change it; several ask **Which Grouts?** with each household's people and current address, plus **Someone new**. Save waits until it is answered or skipped.
+- A new household with only a family name is named "The Baker Family".
+
 ## A to Z (done, app 16.43)
 - Households and People are sorted by last name (names starting with a number or symbol go last under #), with a thin divider for each letter.
 - A slim A–Z rail on the left lights up the letter you're scrolling through. Tap a letter, or hold and slide, to jump; a big letter shows while you hold. Letters with nobody are dimmed and jump to the next one.

@@ -454,7 +454,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.46 · Nov 29, 2026';
+const APP_VERSION = '16.47 · Nov 30, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -2033,7 +2033,7 @@ A.caiRead = async () => { const c = CAI; if (!c.text.trim() && !c.photos.length)
   c.busy = true; c.err = ''; refresh();
   try { const r = await api('contact_parse', { text: c.text, photos: c.photos }); if (CAI !== c) return; const hh = (r.result || {}).households || [];
     if (!hh.length) { c.err = (r.result || {}).note || "Couldn't find any contacts in that."; c.busy = false; return refresh(); }
-    c.res = { note: (r.result || {}).note || '', plan: hh.map(caiMatch) };
+    c.res = { note: (r.result || {}).note || '', plan: hh.map(p => caiMatch(p)) };
   } catch (e) { if (CAI === c) c.err = e.message; }
   if (CAI === c) { c.busy = false; refresh(); } };
 /** Which of the photos this household was read from (-1 = none): Claude says so; with a single photo and nothing said, it's that one. */
@@ -2043,16 +2043,26 @@ const digits = v => String(v || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, 
 const streetKey = v => { const m = String(v || '').toLowerCase().match(/^\s*(\d+\w*)\s+([a-z0-9]+)/); return m ? m[1] + ' ' + m[2] : ''; };
 const HHF = ['street', 'street2', 'city', 'state', 'zip', 'country'], PF = ['title', 'phone', 'email', 'birthday'];
 /** Finds the household this one already is (someone with the same first and last name, or the same street and zip), then lists what would change. */
-function caiMatch(p) { const ppl = (p.people || []).map(x => { let b = ''; try { b = bdayParse(x.birthday); } catch (e) { } return Object.assign({}, x, { birthday: b }); });
-  const byName = x => S.Contacts.find(c => nrm(c.first) === nrm(x.first) && nrm(c.last) === nrm(x.last) && nrm(x.last));
-  let h = null; for (const x of ppl) { const c = byName(x); if (c && byId('Households', c.household)) { h = byId('Households', c.household); break; } }
-  if (!h && streetKey(p.street)) h = S.Households.find(o => streetKey(o.street) === streetKey(p.street) && (!p.zip || !o.zip || o.zip.slice(0, 5) === p.zip.slice(0, 5))) || null;
-  const plan = { on: true, off: new Set(), hid: h ? h.id : '', hh: {}, people: [], p, pic: caiPic(p) };
+/** Which household this is. A full name or the same street settles it. With only a family name ("the Grouts"), only a first name,
+ *  or a new person and no address, the households it could be are offered: one is picked for you (you can change it), several ask. */
+function caiFind(p) { const ppl = p.people || [], hs = new Set(), add = c => { if (c && byId('Households', c.household)) hs.add(c.household); };
+  ppl.filter(x => x.first && x.last).forEach(x => S.Contacts.filter(c => nrm(c.first) === nrm(x.first) && nrm(c.last) === nrm(x.last)).forEach(add));
+  if (hs.size === 1) return { hid: [...hs][0] };
+  if (!hs.size && streetKey(p.street)) { const h = S.Households.find(o => streetKey(o.street) === streetKey(p.street) && (!p.zip || !o.zip || o.zip.slice(0, 5) === p.zip.slice(0, 5))); if (h) return { hid: h.id }; }
+  if (!hs.size && (ppl.some(x => !x.first) || !streetKey(p.street)))
+    ppl.forEach(x => { const l = nrm(x.last), l1 = l.replace(/s$/, ''); if (l) S.Contacts.filter(c => nrm(c.last) && (nrm(c.last) === l || nrm(c.last) === l1)).forEach(add); else if (x.first) S.Contacts.filter(c => nrm(c.first) === nrm(x.first)).forEach(add); });
+  const ids = [...hs].slice(0, 6);
+  return ids.length === 1 ? { hid: ids[0], choices: ids } : ids.length ? { ask: true, choices: ids } : { hid: '' }; }
+function caiMatch(p0, pick) { const p = Object.assign({}, p0, { people: (p0.people || []).map(x => { let b = ''; try { b = bdayParse(x.birthday); } catch (e) { } return Object.assign({}, x, { birthday: b }); }) }), ppl = p.people;
+  const f = pick === undefined ? caiFind(p) : { hid: pick === 'new' ? '' : pick, choices: [] }, h = f.hid ? byId('Households', f.hid) : null;
+  if (f.ask) return { on: true, off: new Set(), ask: true, choices: f.choices, hid: '', hh: {}, people: [], p: p0, pic: caiPic(p) };
+  const plan = { on: true, off: new Set(), hid: h ? h.id : '', hh: {}, people: [], p: p0, pic: caiPic(p), choices: f.choices || [] };
   HHF.forEach(k => { let v = p[k] || ''; if (k === 'country' && (!v || /^(us|usa|united states)/i.test(v))) v = h ? (isUS(h) ? h.country || '' : 'United States') : 'United States';
     if (!h) { if (v) plan.hh[k] = v; return; } if (v && v !== (h[k] || '') && !(k === 'country' && isUS(h) && /^united states$/i.test(v))) plan.hh[k] = v; });
   if (p.notes) plan.hh.notes = h && h.notes ? (h.notes.includes(p.notes) ? '' : h.notes + '\n' + p.notes) : p.notes; if (!plan.hh.notes) delete plan.hh.notes;
   const mine = h ? hhPeople(h) : [], last0 = (ppl.find(x => x.last) || {}).last || (mine[0] || {}).last || '';
-  ppl.forEach(x => { const c = mine.find(c => nrm(c.first) === nrm(x.first) && (!x.last || !c.last || nrm(c.last) === nrm(x.last)));
+  if (!h && !ppl.some(x => x.first) && last0) Object.assign(plan.hh, { style: 'custom', addressee: 'The ' + last0 + ' Family' });   // only a family name
+  ppl.filter(x => x.first).forEach(x => { const c = mine.find(c => nrm(c.first) === nrm(x.first) && (!x.last || !c.last || nrm(c.last) === nrm(x.last)));
     if (c) { const ch = {}; PF.forEach(k => { const v = x[k] || ''; if (v && (k === 'phone' ? digits(v) !== digits(c[k]) : v !== (c[k] || ''))) ch[k] = v; });
       if (x.role === 'kid' && c.role !== 'kid') ch.role = 'kid'; if (!c.last && x.last) ch.last = x.last; if (Object.keys(ch).length) plan.people.push({ id: c.id, ch, name: cName(c) }); }
     else plan.people.push({ id: '', ch: { title: x.title || '', first: x.first, last: x.last || last0, role: x.role === 'kid' ? 'kid' : 'adult', phone: x.phone || '', email: x.email || '', birthday: x.birthday || '' }, name: [x.first, x.last || last0].join(' ').trim() }); });
@@ -2064,25 +2074,37 @@ function caiPreview() { const r = CAI.res, todo = r.plan.filter(x => !x.hid || O
   // Every change has its own tick box, so you can carry over some and ignore the rest. The box at the top skips the whole household.
   const row = (i, k, x, html) => `<label class="cairow ${x.on ? '' : 'caioff'}"><input type="checkbox" data-c="caiItem" data-k="${i}|${k}" ${x.off.has(k) ? '' : 'checked'} ${x.on ? '' : 'disabled'}><span>${html}</span></label>`;
   const box = (x, i) => { const h = x.hid && byId('Households', x.hid);
+    if (x.ask) { const who = (x.p.people || []).find(q => q.last) || (x.p.people || [])[0] || {}, opt = (v, html) => `<label class="cairow"><input type="radio" name="caipick${i}" data-c="caiPick" data-k="${i}" value="${esc(v)}"><span>${html}</span></label>`;
+      return `<div class="box caibox"><div><span class="chip">Question</span> <b>Which ${esc(who.last ? who.last.replace(/s$/, '') + 's' : who.first || 'one')}?</b></div>
+        <div class="small muted" style="margin-top:4px">${esc(caiSaid(x.p))}</div>
+        ${x.choices.map(id => { const o = byId('Households', id); return o ? opt(id, `<b>${esc(addrName(o))}</b><div class="small muted">${esc(hhPeople(o).map(cName).join(', '))}${addrLines(o).length ? (x.p.street ? ' · previously at ' : ' · at ') + esc(addrLines(o).join(', ')) : ''}</div>`) : ''; }).join('')}
+        ${opt('new', '<b>Someone new</b><div class="small muted">Add them as a new household</div>')}
+        <label class="cairow"><input type="checkbox" data-c="caiOn" data-k="${i}" ${x.on ? '' : 'checked'} data-inv="1"><span class="small muted">Skip this one</span></label></div>`; }
     const lines = (h ? Object.keys(x.hh).map(k => row(i, 'h:' + k, x, `<b>${esc(caiL(k))}</b>: <s class="muted">${esc(h[k] || 'blank')}</s> → ${esc(k === 'notes' ? p0(x.hh[k]) : x.hh[k])}`)).join('')
         : (addrLines(x.hh).length ? row(i, 'addr', x, addrLines(x.hh).map(esc).join('<br>')) : '<div class="small muted" style="margin-top:6px">No address</div>'))
       + x.people.map((q, pi) => q.id ? Object.keys(q.ch).map(k => row(i, 'p:' + pi + ':' + k, x, `<b>${esc(q.name)}</b>: ${esc(caiL(k))} → ${esc(caiVal(k, q.ch[k]))}`)).join('')
         : row(i, 'n:' + pi, x, `${ic('plus', 13)} <b>${esc(q.name)}</b>${q.ch.role === 'kid' ? ' (kid)' : ''}${[q.ch.phone, q.ch.email, q.ch.birthday && bdayTxt(q.ch.birthday)].filter(Boolean).map(v => ' · ' + esc(v)).join('')}`)).join('');
     const pic = x.pic >= 0 && CAI.photos[x.pic] ? row(i, 'pic', x, `<span style="display:flex;gap:8px;align-items:center"><img src="${CAI.photos[x.pic]}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:8px">Save the photo on the card</span>`) : '';
     return `<div class="box caibox"><label class="cairow" style="margin:0"><input type="checkbox" data-c="caiOn" data-k="${i}" ${x.on ? 'checked' : ''}>
-      <span><span class="chip ${h ? '' : 'ok'}">${h ? 'Update' : 'New'}</span> <b>${esc(h ? addrName(h) : caiNames(x.people.filter(q => q.ch.role !== 'kid').map(q => q.ch)) || 'New household')}</b></span></label>${lines}${pic}</div>`; };
+      <span><span class="chip ${h ? '' : 'ok'}">${h ? 'Update' : 'New'}</span> <b>${esc(h ? addrName(h) : x.hh.addressee || caiNames(x.people.filter(q => q.ch.role !== 'kid').map(q => q.ch)) || 'New household')}</b></span></label>${x.choices && x.choices.length ? `<button class="lnk small" data-a="caiAgain" data-v="${i}" style="margin:4px 0 0 32px">${h ? 'Not them?' : 'Choose who'}</button>` : ''}${lines}${pic}</div>`; };
   const same = r.plan.length - todo.length;
   return `<h2>Here's what I found</h2><div class="small muted">${r.note ? esc(r.note) + ' ' : ''}Untick anything you don't want to carry over.</div>
     ${r.plan.map((x, i) => todo.includes(x) ? box(x, i) : '').join('')}
     ${same ? `<div class="small muted" style="margin-top:10px">${todo.length ? same + ' more already up to date.' : 'Everything there is already up to date.'}</div>` : ''}
-    <div class="actions">${todo.length ? `<button class="btn" data-a="caiSave">Save</button>` : ''}<button class="btn gray" data-a="caiBack">Back</button></div>`; }
+    ${r.plan.some(x => x.on && x.ask) ? '<div class="small muted" style="margin-top:10px">Answer the question above (or skip it) to save.</div>' : ''}
+    <div class="actions">${todo.length ? `<button class="btn" data-a="caiSave" ${r.plan.some(x => x.on && x.ask) ? 'disabled' : ''}>Save</button>` : ''}<button class="btn gray" data-a="caiBack">${CAI.fromAsk ? 'Close' : 'Back'}</button></div>`; }
+const caiBday = b => { try { return bdayTxt(bdayParse(b)); } catch (e) { return b; } };
+const caiSaid = p => { const ps = (p.people || []).map(q => q.first ? [q.first, q.last].filter(Boolean).join(' ') : q.last ? 'The ' + q.last.replace(/s$/, '') + 's' : '').filter(Boolean).join(', '), a = addrLines(p).join(', '), more = (p.people || []).flatMap(q => [q.phone, q.email, q.birthday && 'birthday ' + caiBday(q.birthday)]).filter(Boolean);
+  return [ps, a && 'now at ' + a, more.join(', ')].filter(Boolean).join(' · '); };
+A.caiPick = (v, el) => { const i = +el.dataset.k, old = CAI.res.plan[i], np = caiMatch(old.p, v); np.choices = old.choices; np.on = true; CAI.res.plan[i] = np; refresh(); };
+A.caiAgain = v => { const x = CAI.res.plan[+v]; CAI.res.plan[+v] = Object.assign(x, { ask: true, hid: '', hh: {}, people: [], off: new Set() }); refresh(); };
 const p0 = v => String(v || '').split('\n').pop();
-A.caiOn = (v, el) => { CAI.res.plan[+el.dataset.k].on = v === '1'; refresh(); };
+A.caiOn = (v, el) => { CAI.res.plan[+el.dataset.k].on = el.dataset.inv ? v !== '1' : v === '1'; refresh(); };
 A.caiItem = (v, el) => { const [i, k] = el.dataset.k.split(/\|(.*)/s), x = CAI.res.plan[+i]; v === '1' ? x.off.delete(k) : x.off.add(k); };
-A.caiBack = () => { CAI.res = null; refresh(); };
+A.caiBack = (v, el) => { if (CAI.fromAsk) return el.closest('dialog').close(); CAI.res = null; refresh(); };
 A.caiSave = async (v, el) => { const d = el.closest('dialog'), ops = [], pics = []; let nNew = 0, nUp = 0, first = '';
-  CAI.res.plan.filter(x => x.on).forEach(x => { const off = x.off, hh = {};
-    Object.keys(x.hh).forEach(k => { if (x.hid ? !off.has('h:' + k) : (k === 'notes' || !off.has('addr'))) hh[k] = x.hh[k]; });
+  CAI.res.plan.filter(x => x.on && !x.ask).forEach(x => { const off = x.off, hh = {};
+    Object.keys(x.hh).forEach(k => { if (x.hid ? !off.has('h:' + k) : (['notes', 'style', 'addressee'].includes(k) || !off.has('addr'))) hh[k] = x.hh[k]; });
     const ppl = x.people.map((q, pi) => { if (!q.id) return off.has('n:' + pi) ? null : q; const ch = {}; Object.keys(q.ch).forEach(k => { if (!off.has('p:' + pi + ':' + k)) ch[k] = q.ch[k]; }); return Object.keys(ch).length ? { id: q.id, ch } : null; }).filter(Boolean);
     const pic = x.pic >= 0 && CAI.photos[x.pic] && !off.has('pic');
     if (x.hid ? !Object.keys(hh).length && !ppl.length && !pic : !ppl.length && !hh.street) return;
@@ -3014,7 +3036,7 @@ const aiMade = (t, id) => { if (AIK.n !== S.ai_requests.length || AIK.v !== S.ai
 const aiMk = (t, id, cls) => t && id && aiMade(t, id) ? `<span class="aimk ${cls || ''}" title="Made by the assistant" aria-label="Made by the assistant">${ic('spark', cls ? 15 : 12)}</span>` : '';
 // The sparkle at the top of every tab: type anything ("Clara has piano every Monday at 8 AM") and the assistant works out
 // what to make. The app saves it through the same steps as a person's save (calendar copy, caretaker to-do, and so on).
-let ASSIST = null, ASK_DRAFT = '', ASK_BUSY = '';
+let ASSIST = null, ASK_DRAFT = '', ASK_BUSY = '', ASK_PICS = [];
 const ANS_DRAFT = {};
 const jl = s => { try { const a = JSON.parse(s || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
 const ASK_IC = { Events: 'planner', Todos: 'todo', Activities: 'activity', Childcare: 'care', SchoolCal: 'school', HouseCards: 'house' };
@@ -3056,19 +3078,28 @@ async function assistApply(plan, meta, req) {
 }
 A.askOpen = () => { const src = ($('title') || {}).textContent || 'the app';
   const d = sheet(() => `<h2>Assistant</h2><label>What do you need the assistant to do?</label>
-      <textarea data-askdraft rows="4" placeholder="e.g. Clara has piano every Monday at 8 AM, I'll take her">${esc(ASK_DRAFT)}</textarea>
+      <textarea data-askdraft rows="4" placeholder="e.g. Clara has piano every Monday at 8 AM, I'll take her. Or add a photo of a flier and say: add this to our planner">${esc(ASK_DRAFT)}</textarea>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">${ASK_PICS.map((p, i) => `<span style="position:relative"><img src="${p}" alt="Photo ${i + 1}" style="width:64px;height:64px;object-fit:cover;border-radius:10px"><button class="chip" data-a="askPicDrop" data-v="${i}" aria-label="Remove photo" style="position:absolute;top:-6px;right:-6px;padding:2px 7px">×</button></span>`).join('')}
+        ${ASK_PICS.length < 3 ? `<button class="btn gray sm" data-a="askPhoto">${ic('camera', 16)} Add photo</button>` : ''}</div>
       <div class="actions"><button class="btn" data-a="askSend" data-v="${esc(src)}" ${ASK_BUSY === 'new' ? 'disabled' : ''}>${ic('spark', 16)}${ASK_BUSY === 'new' ? 'Working on it…' : 'Send'}</button></div>
-      <div class="small muted">It can add events, weekly activities, to-dos and bills, caretaker requests, school calendar days and house cards. What it makes shows in the Feed, and if it needs a detail it asks you there.</div>
+      <div class="small muted">It can add events, weekly activities, to-dos and bills, caretaker requests, school calendar days and house cards, and read a photo (a flier, an invitation, a schedule). It also spots contact changes ("the Grouts moved to…", a holiday card) and shows them for you to check before anything changes. What it makes shows in the Feed, and if it needs a detail it asks you there.</div>
       <h3>Requests</h3>${S.ai_requests.slice().sort((a, b) => (b.time || '').localeCompare(a.time || '')).slice(0, 40).map(q => { const refs = jl(q.refs).filter(([t, id]) => byId(t, id));
         return `<div class="areq"><div class="small muted">${esc(q.who)} · ${ago(q.time)}${q.source ? ' · from ' + esc(q.source) : ''}</div><div class="q">“${esc(q.text)}”</div>
           <div class="small" style="margin-top:2px">${q.status === 'question' ? `<span class="amb">Question:</span> ${esc(q.question)}` : q.status === 'error' ? `<span class="amb">Couldn't do it:</span> ${esc(q.summary)}` : esc(q.summary)}${q.status === 'cleared' ? ' <span class="muted">· settled, cleared from the Feed</span>' : ''}</div>
           ${refs.length ? `<div class="stack">${refs.map(askItem).join('')}</div>` : ''}</div>`; }).join('') || '<div class="empty">Nothing asked yet.</div>'}`);
   d.addEventListener('input', e => { if (e.target.dataset.askdraft !== undefined) ASK_DRAFT = e.target.value; });
   setTimeout(() => { const ta = d.querySelector('[data-askdraft]'); if (ta) ta.focus(); }, 50); };
-A.askSend = async src => { const text = ASK_DRAFT.trim(); if (text.length < 4) return toast('Tell the assistant what you need.'); if (ASK_BUSY) return;
+A.askPhoto = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
+  inp.onchange = async () => { for (const f of [...inp.files].slice(0, 3 - ASK_PICS.length)) { try { ASK_PICS.push(await shrinkPhoto(f)); } catch (e) { toast(e.message); } } refresh(); }; inp.click(); };
+A.askPicDrop = v => { ASK_PICS.splice(+v, 1); refresh(); };
+A.askSend = async src => { const text = ASK_DRAFT.trim(), pics = ASK_PICS.slice(); if (text.length < 4 && !pics.length) return toast('Tell the assistant what you need.'); if (ASK_BUSY) return;
   ASK_BUSY = 'new'; refresh();
-  try { const r = await api('ai_do', { text, source: src, today: TODAY, now: nowHM() }), plan = r.plan || {};
-    if (plan.error) toast(plan.error); else { await assistApply(plan, { text, source: src }); ASK_DRAFT = ''; aiConvoSoon(); } }
+  try { const r = await api('ai_do', { text, photos: pics, source: src, today: TODAY, now: nowHM() }), plan = r.plan || {};
+    if (plan.error) toast(plan.error); else { const said = text || (pics.length === 1 ? '(sent a photo)' : '(sent ' + pics.length + ' photos)');
+      await assistApply(plan, { text: said, source: src }); ASK_DRAFT = ''; ASK_PICS = []; aiConvoSoon();
+      // Contact changes are never saved straight away: they open the same check-and-tick preview as Contacts, Add / update.
+      if ((plan.contacts || []).length) { CAI = { text, photos: pics, busy: false, err: '', fromAsk: true, res: null };
+        CAI.res = { note: plan.summary || '', plan: plan.contacts.map(p => caiMatch(p)) }; const d = sheet(caiHTML); d.addEventListener('close', () => { CAI = null; }); } } }
   catch (e) { toast(e.message); }
   ASK_BUSY = ''; refresh(); };
 A.askAnswer = async id => { const q = byId('ai_requests', id), answer = (ANS_DRAFT[id] || '').trim(); if (!q || ASK_BUSY) return; if (!answer) return toast('Type your answer first.');
