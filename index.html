@@ -439,7 +439,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.39 · Nov 19, 2026';
+const APP_VERSION = '16.40 · Nov 19, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -1965,6 +1965,8 @@ A.confMoved = () => { const h = byId('Households', CONF.q[CONF.i]); if (!h) retu
   const d = editForm('Households', h); if (d) d.addEventListener('close', () => setTimeout(() => { CONF.editing = false; const now = byId('Households', h.id);
     if (now && mailSnap(now) !== before) { write({ t: 'Households', row: { id: h.id, confirmedOn: TODAY } }); confNext('moved'); } else refresh(); }, 350)); };
 A.cAdd = () => sheet(`<h2>Add</h2><div class="actions" style="flex-direction:column;align-items:stretch"><button class="btn" data-a="cAddGo" data-v="contact">${ic('users', 18)}New contact</button><button class="btn gray" data-a="cAddGo" data-v="mailing">${ic('mail', 18)}New mailing</button></div>`);
+A.cAddContact = () => { fabSet(false); A.cNew(); };
+A.cAddMailing = () => { fabSet(false); editForm('Mailings', null); };
 A.cAddGo = (v, el) => { A.close(v, el); setTimeout(() => v === 'mailing' ? editForm('Mailings', null) : A.cNew(), 200); };
 A.msTag = v => { MS.tags = MS.tags.includes(v) ? MS.tags.filter(x => x !== v) : MS.tags.concat(v); render(); };
 A.msN = v => { MS.n = v; render(); }; A.msWhich = v => { MS.which = v; render(); }; A.mFilt = v => { MFILT = v; render(); };
@@ -2204,7 +2206,7 @@ function vHH() {
       body = `<div class="pad small muted" style="padding-top:2px">${hs.length} household${hs.length === 1 ? '' : 's'}${CTAG ? ' · ' + esc(CTAG) : ''}</div>` + hs.map(h => { const ppl = hhPeople(h), kidsL = ppl.filter(c => c.role === 'kid');
         return acard((CSEL ? `data-a="cPick" data-v="${esc(h.id)}"` : `data-a="open" data-t="Households" data-id="${esc(h.id)}"`) + ' data-nolink', (CSEL ? `<span class="check sq ${CSEL.has(h.id) ? 'on' : ''}" style="margin-right:8px">${CSEL.has(h.id) ? '✓' : ''}</span>` : '') + esc(addrName(h)), [esc(addrLines(h).join(', ')) || '<span class="red">No address</span>', kidsL.length ? 'Kids: ' + kidsL.map(c => esc(c.first) + (c.birthday ? ' (' + esc(bdayTxt(c.birthday)) + ')' : '')).join(', ') : '', tagsOf(h).length ? esc(tagsOf(h).join(' · ')) : ''], ''); }).join(''); }
     const selBar = CSEL ? `<div class="selbar"><span><b>${CSEL.size}</b> selected</span><button class="lnk" data-a="cSelAll">Select all shown</button><button class="btn sm" data-a="confirmSetup" ${CSEL.size ? '' : 'disabled'}>${ic('msg', 16)}Confirm by text</button><button class="lnk" data-a="cSelect">Cancel</button></div>` : '';
-    return back + top + (CSEL ? '' : pins) + (body || '<div class="empty">No contacts match.</div>') + `<div style="height:90px"></div>` + (CSEL ? selBar : `<button class="fabx" data-a="cAdd" aria-label="Add a contact or a mailing">${ic('plus', 26)}</button>`); }
+    return back + top + (CSEL ? '' : pins) + (body || '<div class="empty">No contacts match.</div>') + `<div style="height:90px"></div>` + (CSEL ? selBar : plusMenu([['New contact', 'users', 'cAddContact'], ['New mailing', 'mail', 'cAddMailing']], 'Add a contact or a mailing')); }
   if (HH === 'vacations') { const vs = S.Vacations.slice().sort((a, b) => b.from.localeCompare(a.from)), now = vs.filter(v => (v.to || v.from) >= TODAY).reverse(), past = vs.filter(v => (v.to || v.from) < TODAY),
       card = v => acard(`data-a="open" data-t="Vacations" data-id="${esc(v.id)}"`, esc(v.name || 'Vacation'), [esc((v.where ? v.where + ' · ' : '') + fmtDate(v.from) + (v.to && v.to !== v.from ? ' – ' + fmtDate(v.to) : '') + ' ' + v.from.slice(0, 4)), esc(joinNames(vacWho(v)))], v.from <= TODAY && (v.to || v.from) >= TODAY ? 'Away now' : '');
     return back + `<div class="pad small muted">Set the dates you're away. The usual school, work, activities, rides and dinners pause for the people going, and the assistant stops pointing out gaps. Events marked as vacation events still show.</div>` +
@@ -2650,9 +2652,11 @@ function vFeed() {
 // What the Feed's + button offers: [label, icon, action]. Add a line here to add an option.
 const FEED_ADD = () => [aiCanUse() && ['Ask the assistant', 'spark', 'fabAsk'], ['Grocery item', 'cart', 'fabGroc'], ['New event', 'planner', 'fabEvent'], ['New to-do', 'todo', 'fabTodo'], ['New list', 'check', 'fabList'], ['New post', 'msg', 'fabPost']].filter(Boolean);
 let FABON = false;
-const feedFab = () => `<div class="fabwrap ${FABON ? 'fabon' : ''}"><div class="fabbg" data-a="fabClose"></div>
-  <div class="fabm" role="menu" aria-hidden="${!FABON}">${FEED_ADD().map(([l, i, a]) => `<button data-a="${a}" role="menuitem" ${FABON ? '' : 'tabindex="-1"'}>${ic(i, 20)}${esc(l)}</button>`).join('')}</div>
-  <button class="fabx" data-a="fabFeed" aria-label="Add something" aria-expanded="${FABON}" aria-haspopup="menu">${ic('plus', 26)}</button></div>`;
+/** A round + that pops up its options above it (the Feed's, and the same look elsewhere, like Contacts). items: [label, icon, action] */
+const plusMenu = (items, label) => `<div class="fabwrap ${FABON ? 'fabon' : ''}"><div class="fabbg" data-a="fabClose"></div>
+  <div class="fabm" role="menu" aria-hidden="${!FABON}">${items.map(([l, i, a]) => `<button data-a="${a}" role="menuitem" ${FABON ? '' : 'tabindex="-1"'}>${ic(i, 20)}${esc(l)}</button>`).join('')}</div>
+  <button class="fabx" data-a="fabFeed" aria-label="${esc(label)}" aria-expanded="${FABON}" aria-haspopup="menu">${ic('plus', 26)}</button></div>`;
+const feedFab = () => plusMenu(FEED_ADD(), 'Add something');
 const fabSet = on => { FABON = on; const w = document.querySelector('.fabwrap'); if (!w) return;
   w.classList.toggle('fabon', on);
   w.querySelector('.fabx').setAttribute('aria-expanded', String(on)); w.querySelector('.fabm').setAttribute('aria-hidden', String(!on));
@@ -3574,7 +3578,7 @@ const PAGES = {
 ` +
       (API_URL ? '' : `<h3>Connection</h3><label>Backend URL</label><input id="sUrl" value="${esc(store.get('url'))}"><div class="actions"><button class="btn gray" data-a="connect">Save and reconnect</button></div>`); }
 };
-A.homeOpen = k => { if (!ME && k !== 'settings') return; if (HH_TITLES[k]) { HH_FROM = sheets.some(d => d._settings) ? 'settings' : ''; return goHH(k); } sheet(() => PAGES[k]()); };
+A.homeOpen = k => { FABON = false; if (!ME && k !== 'settings') return; if (HH_TITLES[k]) { HH_FROM = sheets.some(d => d._settings) ? 'settings' : ''; return goHH(k); } sheet(() => PAGES[k]()); };
 A.settings = () => sheet(ME ? () => PAGES.settings() : `<h2>Connect</h2><label>Backend URL (Apps Script web app)</label><input id="sUrl" value="${esc(store.get('url'))}" placeholder="https://script.google.com/macros/s/.../exec"><div class="actions"><button class="btn" data-a="connect">Connect</button></div>`);
 A.editH = id => editForm('Houses', byId('Houses', id));
 A.setFlag = (v, el) => setSt(el.dataset.k, v === '1' ? '1' : '0'); A.setVal = (v, el) => setSt(el.dataset.k, v);
