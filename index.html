@@ -421,7 +421,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.33 · Nov 19, 2026';
+const APP_VERSION = '16.34 · Nov 19, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -860,7 +860,10 @@ function addrPresets(h) {
   const ppl = hhPeople(h), ad = ppl.filter(c => c.role !== 'kid'), kidsL = ppl.filter(c => c.role === 'kid'), lasts = [...new Set(ad.map(c => c.last).filter(Boolean))];
   const L = lasts.join('-') || (ad[0] && ad[0].first) || '', t = c => (c.title ? c.title + ' ' : ''), fn = c => c.first || '', two = ad.length >= 2, same = lasts.length <= 1;
   const plural = w => /(s|x|z|ch|sh)$/i.test(w) ? w + 'es' : w + 's';
+  const gTogether = two ? (same ? `${fn(ad[0])} & ${fn(ad[1])} ${L}` : `${cName(ad[0])} & ${cName(ad[1])}`) : ad[0] ? cName(ad[0]) : '';
+  // Built from the people on the card first; wording that came in with an import is offered too (and kept if it was chosen).
   const o = [
+    ['gtogether', gTogether], ['gfamily', L ? `The ${L} Family` : ''],
     ['together', h.together || (two ? (same ? `${fn(ad[0])} & ${fn(ad[1])} ${L}` : `${cName(ad[0])} & ${cName(ad[1])}`) : ad[0] ? cName(ad[0]) : '')],
     ['family', h.family || (L ? `The ${L} Family` : '')],
     ['plural', same && lasts[0] ? `The ${plural(lasts[0])}` : ''],
