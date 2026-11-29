@@ -1,6 +1,6 @@
 # Contacts: plan
 
-Contacts live in the Sheet's **Households** and **Contacts** tabs. Paul and Shana both see and edit everything. Contacts are never sent to the assistant. No contact data belongs in this repository (it is public).
+Contacts live in the Sheet's **Households** and **Contacts** tabs. Paul and Shana both see and edit everything. The contacts already in the app are never sent to the assistant (only a photo or text you choose to send, below). No contact data belongs in this repository (it is public).
 
 ## Phase 1 (done, app 16.31)
 - Home → Contacts: households (default) and people views, search, tag chips.
@@ -27,6 +27,12 @@ Contacts live in the Sheet's **Households** and **Contacts** tabs. Paul and Shan
 - Suggestions show current → suggested with a reason; unsure ones say "Check" or "Not sure" and low-confidence ones start unticked. Accept updates the ticked fields and sets "last confirmed"; if the address matches, "Mark as confirmed".
 - A different sender (a business, another family) or an unreadable photo is reported, and nothing is suggested.
 - If the household was already addressed in an open mailing, accepting a change warns you.
+
+## Add or update contacts with the assistant (done, app 16.42)
+- Contacts + → **Add / update contacts** or **New mailing**. With the assistant on for you, Add / update opens a text box and up to three photos (a contact card, an envelope, a holiday card, a screenshot); otherwise it opens the New contact form. "Fill in a form instead" is always there.
+- The script (contact_parse, outside the save lock) sends only that text and those photos to Claude, which returns households with people, address, cells, emails and birthdays. Nothing already in Contacts is sent.
+- The phone matches each one to an existing household (same first and last name, or the same house number, street and zip). The preview shows **Update** (old → new for each changed field, cells compared by digits) or **New**; untick any you don't want, then Save. Anyone already up to date is left alone.
+- Updating an address in an open mailing you already addressed warns you.
 
 ## Addresses
 - US by default. Country field for others; the Bahamas has no zip and ends with BAHAMAS on its own line.
