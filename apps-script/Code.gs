@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.57 (2026-11-29)
+ * Version 3.58 (2026-11-29)
+ *   3.58: contact_parse also says which photo each household came from (the app saves that photo on the card).
  *   3.57: Add or update contacts from typed text or a photo (contact_parse); the app matches and saves.
  *   3.56: Check an address from a photo of an envelope (addr_check): Claude compares the return address with that one card and suggests changes.
  *   3.55: Mailings and MailItems tabs (envelope sessions for contacts).
@@ -701,11 +702,11 @@ function contactParse_(b) {
   if (pics.some(function (d) { return d.length > 8000000; })) return { ok: false, error: 'That photo is too big.' };
   var S = { type: 'string' }, o = function (props) { return { type: 'object', additionalProperties: false, required: Object.keys(props), properties: props }; };
   var person = o({ title: S, first: S, last: S, role: { type: 'string', enum: ['adult', 'kid'] }, phone: S, email: S, birthday: S });
-  var schema = o({ households: { type: 'array', items: o({ people: { type: 'array', items: person }, street: S, street2: S, city: S, state: S, zip: S, country: S, notes: S }) }, note: S });
+  var schema = o({ households: { type: 'array', items: o({ people: { type: 'array', items: person }, street: S, street2: S, city: S, state: S, zip: S, country: S, notes: S, photo: { type: 'integer' } }) }, note: S });
   var system = 'You turn what a family typed or photographed (a note, a text message, a contact card, an envelope, a screenshot, a holiday card) into contacts for their address book. ' +
     'Group people who live together into one household (a couple and their kids). One entry per person: first and last name (a kid without a last name shares the parents\'), title only if written (Dr., Rev.), role kid for children. ' +
     'phone: a mobile number as (617) 555-0101 if US; email; birthday as YYYY-MM-DD, or MM-DD when no year is given. Address split into street, street2 (apt, unit, PO box line), city, state (2 letters for the US), zip (5 digits), country ("" for the US). ' +
-    'Use "" for anything not given. Never invent details. If the photo is an envelope, the household is the SENDER (return address), not the recipient. notes: anything else worth keeping, short. ' +
+    'Use "" for anything not given. Never invent details. If the photo is an envelope, the household is the SENDER (return address), not the recipient. notes: anything else worth keeping, short. photo: which photo (1 = the first one sent) this household was read from, or 0 if it came only from the text. ' +
     'note: one short plain sentence for the person about what you found or could not read. No emoji.';
   var content = pics.map(function (d) { return { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d } }; });
   content.push({ type: 'text', text: text.trim() ? 'What they gave you:\n' + text : 'Read the photo.' });
@@ -714,7 +715,7 @@ function contactParse_(b) {
   if (r.error) return { ok: false, error: r.error };
   if (r.refused || !r.data) return { ok: false, error: 'Claude could not read that. Try again or use the form.' };
   var clip = function (v, n) { return String(v || '').trim().slice(0, n || 120); };
-  var hh = (r.data.households || []).slice(0, 20).map(function (h) { return { street: clip(h.street), street2: clip(h.street2), city: clip(h.city, 60), state: clip(h.state, 30), zip: clip(h.zip, 12), country: clip(h.country, 40), notes: clip(h.notes, 300),
+  var hh = (r.data.households || []).slice(0, 20).map(function (h) { return { street: clip(h.street), street2: clip(h.street2), city: clip(h.city, 60), state: clip(h.state, 30), zip: clip(h.zip, 12), country: clip(h.country, 40), notes: clip(h.notes, 300), photo: Math.max(0, Math.min(pics.length, parseInt(h.photo, 10) || 0)),
     people: (h.people || []).slice(0, 12).filter(function (p) { return clip(p.first); }).map(function (p) { return { title: clip(p.title, 20), first: clip(p.first, 60), last: clip(p.last, 60), role: p.role === 'kid' ? 'kid' : 'adult', phone: clip(p.phone, 30), email: clip(p.email, 80), birthday: /^(\d{4}-)?\d{2}-\d{2}$/.test(clip(p.birthday)) ? clip(p.birthday) : '' }; }) }; })
     .filter(function (h) { return h.people.length || h.street; });
   return { result: { households: hh, note: clip(r.data.note, 240) } };

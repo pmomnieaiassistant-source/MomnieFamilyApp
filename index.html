@@ -451,7 +451,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.43 · Nov 29, 2026';
+const APP_VERSION = '16.44 · Nov 29, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -2033,6 +2033,8 @@ A.caiRead = async () => { const c = CAI; if (!c.text.trim() && !c.photos.length)
     c.res = { note: (r.result || {}).note || '', plan: hh.map(caiMatch) };
   } catch (e) { if (CAI === c) c.err = e.message; }
   if (CAI === c) { c.busy = false; refresh(); } };
+/** Which of the photos this household was read from (-1 = none): Claude says so; with a single photo and nothing said, it's that one. */
+const caiPic = p => { const n = CAI ? CAI.photos.length : 0; if (!n) return -1; if (p.photo >= 1 && p.photo <= n) return p.photo - 1; return n === 1 && !(CAI.text || '').trim() ? 0 : -1; };
 const nrm = v => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, '');
 const digits = v => String(v || '').replace(/\D/g, '').replace(/^1(?=\d{10}$)/, '');
 const streetKey = v => { const m = String(v || '').toLowerCase().match(/^\s*(\d+\w*)\s+([a-z0-9]+)/); return m ? m[1] + ' ' + m[2] : ''; };
@@ -2042,7 +2044,7 @@ function caiMatch(p) { const ppl = (p.people || []).map(x => { let b = ''; try {
   const byName = x => S.Contacts.find(c => nrm(c.first) === nrm(x.first) && nrm(c.last) === nrm(x.last) && nrm(x.last));
   let h = null; for (const x of ppl) { const c = byName(x); if (c && byId('Households', c.household)) { h = byId('Households', c.household); break; } }
   if (!h && streetKey(p.street)) h = S.Households.find(o => streetKey(o.street) === streetKey(p.street) && (!p.zip || !o.zip || o.zip.slice(0, 5) === p.zip.slice(0, 5))) || null;
-  const plan = { on: true, hid: h ? h.id : '', hh: {}, people: [], p };
+  const plan = { on: true, hid: h ? h.id : '', hh: {}, people: [], p, pic: caiPic(p) };
   HHF.forEach(k => { let v = p[k] || ''; if (k === 'country' && (!v || /^(us|usa|united states)/i.test(v))) v = h ? (isUS(h) ? h.country || '' : 'United States') : 'United States';
     if (!h) { if (v) plan.hh[k] = v; return; } if (v && v !== (h[k] || '') && !(k === 'country' && isUS(h) && /^united states$/i.test(v))) plan.hh[k] = v; });
   if (p.notes) plan.hh.notes = h && h.notes ? (h.notes.includes(p.notes) ? '' : h.notes + '\n' + p.notes) : p.notes; if (!plan.hh.notes) delete plan.hh.notes;
@@ -2061,8 +2063,9 @@ function caiPreview() { const r = CAI.res, todo = r.plan.filter(x => !x.hid || O
         : `<div class="small">${addrLines(x.hh).map(esc).join('<br>') || '<span class="muted">No address</span>'}</div>`)
       + up.map(q => `<div class="small"><b>${esc(q.name)}</b>: ${Object.keys(q.ch).map(k => `${esc(caiL(k))} → ${esc(caiVal(k, q.ch[k]))}`).join(', ')}</div>`).join('')
       + nw.map(q => `<div class="small">${ic('plus', 13)} <b>${esc(q.name)}</b>${q.ch.role === 'kid' ? ' (kid)' : ''}${[q.ch.phone, q.ch.email, q.ch.birthday && bdayTxt(q.ch.birthday)].filter(Boolean).map(v => ' · ' + esc(v)).join('')}</div>`).join('');
+    const pic = x.pic >= 0 && CAI.photos[x.pic] ? `<div class="small muted" style="display:flex;gap:8px;align-items:center;margin-top:6px"><img src="${CAI.photos[x.pic]}" alt="" style="width:40px;height:40px;object-fit:cover;border-radius:8px">The photo will be saved on the card</div>` : '';
     return `<label class="box" style="display:flex;gap:10px;align-items:flex-start;margin:10px 0 0;padding:12px 14px;color:var(--text);font-size:15px;font-weight:400"><input type="checkbox" data-c="caiOn" data-k="${i}" ${x.on ? 'checked' : ''} style="width:22px;height:22px;flex:0 0 22px;margin:2px 0 0">
-      <span style="flex:1"><span class="chip ${h ? '' : 'ok'}" style="margin-bottom:4px">${h ? 'Update' : 'New'}</span> <b>${esc(h ? addrName(h) : caiNames(x.people.filter(q => q.ch.role !== 'kid').map(q => q.ch)) || 'New household')}</b>${lines}</span></label>`; };
+      <span style="flex:1"><span class="chip ${h ? '' : 'ok'}" style="margin-bottom:4px">${h ? 'Update' : 'New'}</span> <b>${esc(h ? addrName(h) : caiNames(x.people.filter(q => q.ch.role !== 'kid').map(q => q.ch)) || 'New household')}</b>${lines}${pic}</span></label>`; };
   const same = r.plan.length - todo.length;
   return `<h2>Here's what I found</h2>${r.note ? `<div class="small muted">${esc(r.note)}</div>` : ''}
     ${r.plan.map((x, i) => todo.includes(x) ? box(x, i) : '').join('')}
@@ -2070,14 +2073,17 @@ function caiPreview() { const r = CAI.res, todo = r.plan.filter(x => !x.hid || O
     <div class="actions">${todo.length ? `<button class="btn" data-a="caiSave">Save</button>` : ''}<button class="btn gray" data-a="caiBack">Back</button></div>`; }
 A.caiOn = (v, el) => { CAI.res.plan[+el.dataset.k].on = v === '1'; };
 A.caiBack = () => { CAI.res = null; refresh(); };
-A.caiSave = async (v, el) => { const d = el.closest('dialog'), ops = []; let nNew = 0, nUp = 0, first = '';
+A.caiSave = async (v, el) => { const d = el.closest('dialog'), ops = [], pics = []; let nNew = 0, nUp = 0, first = '';
   CAI.res.plan.filter(x => x.on && (!x.hid || Object.keys(x.hh).length || x.people.length)).forEach(x => { const hid = x.hid || nid();
     if (x.hid) { if (Object.keys(x.hh).length) ops.push({ t: 'Households', row: Object.assign({ id: hid, updatedOn: TODAY }, x.hh) }); nUp++; }
     else { ops.push({ t: 'Households', row: Object.assign({ id: hid, style: 'gtogether', country: 'United States', tags: '', updatedOn: TODAY }, x.hh) }); nNew++; }
-    first = first || hid;
+    first = first || hid; if (x.pic >= 0 && CAI.photos[x.pic]) pics.push({ hid, data: CAI.photos[x.pic] });
     x.people.forEach(q => ops.push({ t: 'Contacts', row: q.id ? Object.assign({ id: q.id }, q.ch) : Object.assign({ id: nid(), household: hid }, q.ch) })); });
   if (!ops.length) return d.close();
-  await write(ops); d.close(); toast([nNew && `Added ${nNew} household${nNew === 1 ? '' : 's'}`, nUp && `updated ${nUp}`].filter(Boolean).join(', ').replace(/^u/, 'U'));
+  await write(ops);
+  // Keep the photo it was read from on each household's card, for future reference (Photos, "Contact photo").
+  pics.forEach(p => call('photo_add', { table: 'Households', ref: p.hid, data: p.data, mime: 'image/jpeg', name: 'contact.jpg', caption: 'Contact photo (added with the assistant)' }).catch(e => toast(e.message)));
+  d.close(); toast([nNew && `Added ${nNew} household${nNew === 1 ? '' : 's'}`, nUp && `updated ${nUp}`].filter(Boolean).join(', ').replace(/^u/, 'U'));
   const hid = first, h = byId('Households', hid); if (h) { const hit = S.Mailings.filter(m => m.status !== 'done' && mailChanged(mailItem(m, h), h)); if (hit.length) setTimeout(() => toast(`Heads up: you already addressed ${hit.map(m => m.title).join(', ')} with the old details`), 2700); }
   if (nNew + nUp === 1) setTimeout(() => openCard('Households', hid), 300); };
 A.cAddMailing = () => { fabSet(false); editForm('Mailings', null); };

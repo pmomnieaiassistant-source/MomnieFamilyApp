@@ -33,6 +33,7 @@ Contacts live in the Sheet's **Households** and **Contacts** tabs. Paul and Shan
 - The script (contact_parse, outside the save lock) sends only that text and those photos to Claude, which returns households with people, address, cells, emails and birthdays. Nothing already in Contacts is sent.
 - The phone matches each one to an existing household (same first and last name, or the same house number, street and zip). The preview shows **Update** (old → new for each changed field, cells compared by digits) or **New**; untick any you don't want, then Save. Anyone already up to date is left alone.
 - Updating an address in an open mailing you already addressed warns you.
+- The photo a household was read from is saved on its card (Photos, "Contact photo (added with the assistant)") when you save (app 16.44). Claude says which photo each household came from; with one photo and no text, it is that one. Nothing saved, no photo kept.
 
 ## A to Z (done, app 16.43)
 - Households and People are sorted by last name (names starting with a number or symbol go last under #), with a thin divider for each letter.
