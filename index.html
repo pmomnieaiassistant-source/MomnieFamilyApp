@@ -454,7 +454,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.45 · Nov 29, 2026';
+const APP_VERSION = '16.46 · Nov 29, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -571,7 +571,7 @@ function autoLink(root) {
   if (!root || !root.querySelectorAll) return;
   root.querySelectorAll('.kv > span:first-child').forEach(l => {   // "Where: CHS" → the whole value opens Maps
     if (!/^(Where|Location|Address|Place)$/i.test(l.textContent.trim()) || l.parentNode.querySelector('a')) return;
-    const nodes = [...l.parentNode.childNodes].filter(x => x !== l), v = nodes.map(x => x.textContent).join('').trim();
+    const nodes = [...l.parentNode.childNodes].filter(x => x !== l), v = nodes.map(x => x.nodeName === 'BR' ? ', ' : x.textContent).join('').replace(/\s*,\s*(,\s*)+/g, ', ').trim();   // a line break becomes ", "
     if (!v || v.length > 120 || l.closest(LINK_SKIP)) return;
     const a = document.createElement('a'); a.className = 'alink'; a.href = mapsHref(v); a.target = '_blank'; a.rel = 'noopener'; a.textContent = v;
     nodes.forEach(x => x.remove()); l.after(a); });
