@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.56 (2026-11-29)
+ * Version 3.57 (2026-11-29)
+ *   3.57: Add or update contacts from typed text or a photo (contact_parse); the app matches and saves.
  *   3.56: Check an address from a photo of an envelope (addr_check): Claude compares the return address with that one card and suggests changes.
  *   3.55: Mailings and MailItems tabs (envelope sessions for contacts).
  *   3.54: Contacts (Households and Contacts tabs), kept out of everything sent to the assistant.
@@ -326,6 +327,7 @@ function doPost(e) {
   if (b.action === 'ping') return json_({ ok: true, me: me, tables: {}, seen: seenAll_() });
   if (b.action === 'cal') return json_({ ok: true, me: me, tables: {}, seen: seenAll_(), cal: calCached_(b.start, b.days), calStart: b.start });
   if (b.action === 'boot') return json_(boot_(b, me));
+  if (b.action === 'contact_parse') { var cp; try { cp = contactParse_(b); } catch (err) { cp = { ok: false, error: String(err && err.message || err) }; } if (cp.ok !== false) cp.ok = true; return json_(cp); }   // reads only (the app matches and saves)
   if (b.action === 'addr_check') { var ac; try { ac = addrCheck_(b); } catch (err) { ac = { ok: false, error: String(err && err.message || err) }; } if (ac.ok !== false) ac.ok = true; return json_(ac); }   // reads only; the Claude call can take a while, so it runs outside the lock
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);
@@ -690,6 +692,33 @@ function photoAdd_(b, me) {
 // Check address. It reads the sender's (return) address and says what differs. Nothing is changed here: the app shows the
 // suggestions and the person accepts or ignores each one.
 var ADDR_FIELDS = ['street', 'street2', 'city', 'state', 'zip', 'country'];
+// ---------- Add or update contacts from text or a photo ----------
+// Only what the person typed or photographed is sent (not the existing contacts): Claude turns it into households and
+// people. The app then matches them against the contacts on the phone and shows what it will add or update.
+function contactParse_(b) {
+  var text = String(b.text || '').slice(0, 6000), pics = (b.photos || []).slice(0, 3).map(function (d) { return String(d || '').replace(/^data:[^;,]*(;[^,]*)?,/, ''); }).filter(Boolean);
+  if (!text.trim() && !pics.length) return { ok: false, error: 'Type something or add a photo first.' };
+  if (pics.some(function (d) { return d.length > 8000000; })) return { ok: false, error: 'That photo is too big.' };
+  var S = { type: 'string' }, o = function (props) { return { type: 'object', additionalProperties: false, required: Object.keys(props), properties: props }; };
+  var person = o({ title: S, first: S, last: S, role: { type: 'string', enum: ['adult', 'kid'] }, phone: S, email: S, birthday: S });
+  var schema = o({ households: { type: 'array', items: o({ people: { type: 'array', items: person }, street: S, street2: S, city: S, state: S, zip: S, country: S, notes: S }) }, note: S });
+  var system = 'You turn what a family typed or photographed (a note, a text message, a contact card, an envelope, a screenshot, a holiday card) into contacts for their address book. ' +
+    'Group people who live together into one household (a couple and their kids). One entry per person: first and last name (a kid without a last name shares the parents\'), title only if written (Dr., Rev.), role kid for children. ' +
+    'phone: a mobile number as (617) 555-0101 if US; email; birthday as YYYY-MM-DD, or MM-DD when no year is given. Address split into street, street2 (apt, unit, PO box line), city, state (2 letters for the US), zip (5 digits), country ("" for the US). ' +
+    'Use "" for anything not given. Never invent details. If the photo is an envelope, the household is the SENDER (return address), not the recipient. notes: anything else worth keeping, short. ' +
+    'note: one short plain sentence for the person about what you found or could not read. No emoji.';
+  var content = pics.map(function (d) { return { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: d } }; });
+  content.push({ type: 'text', text: text.trim() ? 'What they gave you:\n' + text : 'Read the photo.' });
+  var r = claude_(system, content, schema, 'medium', 3000);
+  if (r.nokey) return { ok: false, error: 'The assistant needs its API key first (Apps Script, Script properties, ANTHROPIC_API_KEY).' };
+  if (r.error) return { ok: false, error: r.error };
+  if (r.refused || !r.data) return { ok: false, error: 'Claude could not read that. Try again or use the form.' };
+  var clip = function (v, n) { return String(v || '').trim().slice(0, n || 120); };
+  var hh = (r.data.households || []).slice(0, 20).map(function (h) { return { street: clip(h.street), street2: clip(h.street2), city: clip(h.city, 60), state: clip(h.state, 30), zip: clip(h.zip, 12), country: clip(h.country, 40), notes: clip(h.notes, 300),
+    people: (h.people || []).slice(0, 12).filter(function (p) { return clip(p.first); }).map(function (p) { return { title: clip(p.title, 20), first: clip(p.first, 60), last: clip(p.last, 60), role: p.role === 'kid' ? 'kid' : 'adult', phone: clip(p.phone, 30), email: clip(p.email, 80), birthday: /^(\d{4}-)?\d{2}-\d{2}$/.test(clip(p.birthday)) ? clip(p.birthday) : '' }; }) }; })
+    .filter(function (h) { return h.people.length || h.street; });
+  return { result: { households: hh, note: clip(r.data.note, 240) } };
+}
 function addrCheck_(b) {
   var h = get_('Households', b.household), p = get_('Photos', b.photo);
   if (!h) return { ok: false, error: 'That household is gone.' };
