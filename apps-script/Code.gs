@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.59 (2026-11-30)
+ * Version 3.60 (2026-11-30)
+ *   3.60: photo_add can also post the photo as a comment on the card (comment).
  *   3.59: The Assistant button takes photos (a flier, an invitation, a card) and recognises contact changes (contacts, matched on the phone).
  *   3.58: contact_parse also says which photo each household came from (the app saves that photo on the card).
  *   3.57: Add or update contacts from typed text or a photo (contact_parse); the app matches and saves.
@@ -687,6 +688,8 @@ function photoAdd_(b, me) {
   var r = put_('Photos', { time: now_(), who: me, table: b.table, ref: String(b.ref), fileId: file.getId(), caption: b.caption || '', cover: first ? '1' : '',
     name: orig, mime: pic && mime === 'image/jpeg' ? '' : mime });
   if (b.log) log_(me, b.log, 'Photos', r.id);
+  // comment: the photo also shows as a comment on the card ("<photo id> <words>"), e.g. the flier the Assistant made an event from
+  if (b.comment && pic) put_('Comments', { time: now_(), who: me, table: b.table, ref: String(b.ref), text: r.id + ' ' + String(b.comment).slice(0, 200), system: 'photo' });
   return { photo: r.id };
 }
 // ---------- Check an address from a photo of an envelope ----------
