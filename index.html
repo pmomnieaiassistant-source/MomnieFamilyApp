@@ -471,7 +471,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.51 · Nov 30, 2026';
+const APP_VERSION = '16.52 · Nov 30, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -2146,13 +2146,17 @@ A.caiSave = async (v, el) => { const d = el.closest('dialog'), ops = [], pics = 
 A.cAddMailing = () => { fabSet(false); editForm('Mailings', null); };
 A.cAddGo = (v, el) => { A.close(v, el); setTimeout(() => v === 'mailing' ? editForm('Mailings', null) : A.cNew(), 200); };
 A.msTag = v => { MS.tags = MS.tags.includes(v) ? MS.tags.filter(x => x !== v) : MS.tags.concat(v); render(); };
-A.msN = v => { MS.n = v; render(); }; A.msWhich = v => { MS.which = v; render(); }; A.mFilt = v => { MFILT = v; render(); };
+A.msN = v => { MS.n = v; render(); }; A.msWhich = v => { MS.which = v; render(); }; A.msWhichSet = v => { MS.which = v; render(); }; A.mFilt = v => { MFILT = v; render(); };
 A.mEdit = v => editForm('Mailings', byId('Mailings', v));
 A.mDone = v => { const m = byId('Mailings', v); if (m) write({ t: 'Mailings', row: { id: m.id, status: m.status === 'done' ? 'active' : 'done' } }); };
 A.mDel = async v => { const m = byId('Mailings', v); if (!m || !confirm(`Delete “${m.title}” and its progress? The contacts stay.`)) return;
   await write([{ t: 'Mailings', del: m.id }].concat(S.MailItems.filter(x => x.mailing === m.id).map(x => ({ t: 'MailItems', del: x.id })))); A.hhBack(); };
 // ----- Envelope session: full-screen white cards, black text, sideways. Right = addressed, left = skip, up = edit (then back here).
-A.mStart = v => { const m = byId('Mailings', v); if (!m) return; const q = mailQueue(m).map(h => h.id); if (!q.length) return toast('Nothing to address with these choices');
+A.mStart = v => { const m = byId('Mailings', v); if (!m) return; const q = mailQueue(m).map(h => h.id); if (!q.length) return toast('Nothing to address with these choices'); envBegin(m, q); };
+/** The skipped ones for a mailing (e.g. "check with my spouse first"), all of them, ignoring the tag and how-many choices. */
+const skippedIds = m => mailHH(m).filter(h => (mailItem(m, h) || {}).status === 'skipped').sort((a, b) => addrName(a).localeCompare(addrName(b))).map(h => h.id);
+A.mSkipped = v => { const m = byId('Mailings', v), q = m ? skippedIds(m) : []; if (!q.length) return toast('Nothing skipped'); if (ENV) { try { ENV.lock && ENV.lock.release(); } catch (e) {} ENV = null; } envBegin(m, q); };
+function envBegin(m, q) {
   ENV = { m: m.id, q, i: 0, hist: [], done: 0, skipped: 0, rot: store.get('envRot') !== '0' };
   try { navigator.wakeLock && navigator.wakeLock.request('screen').then(l => { if (ENV) ENV.lock = l; }).catch(() => {}); } catch (e) {}
   envRender(); };
@@ -2163,7 +2167,7 @@ function envRender() {
   x.className = 'envx' + (ENV.rot ? ' rot' : '');
   const h = byId('Households', ENV.q[ENV.i]), m = byId('Mailings', ENV.m), n = ENV.q.length;
   const bar = `<div class="envbar"><button data-a="envClose">${ic('x', 18)} Done</button><span>${Math.min(ENV.i + 1, n)} of ${n}</span><button data-a="envUndo" ${ENV.hist.length ? '' : 'disabled'}>${ic('undo', 18)} Undo</button><button data-a="envSnd" aria-label="${envSndOn() ? 'Sound on' : 'Sound off'}">${ic(envSndOn() ? 'sound' : 'mute', 18)}</button><button data-a="envRot" aria-label="Turn sideways or upright">${ic('refresh', 18)}</button></div>`;
-  const body = ENV.i >= n || !h ? `<div class="envcard envend"><div class="envname">All done</div><div class="envaddr">${ENV.done} addressed · ${ENV.skipped} skipped</div><button class="btn" data-a="envClose" style="margin-top:20px">Close</button></div>`
+  const body = ENV.i >= n || !h ? `<div class="envcard envend"><div class="envname">All done</div><div class="envaddr">${ENV.done} addressed · ${ENV.skipped} skipped</div>${m && skippedIds(m).length ? `<button class="btn" data-a="mSkipped" data-v="${esc(m.id)}" style="margin-top:20px">${ic('undo', 16)}Go through the ${skippedIds(m).length} skipped now</button><div style="font-size:12px;color:#888;margin-top:6px">Or come back to them later from this mailing.</div>` : ''}<button class="btn ${m && skippedIds(m).length ? 'gray' : ''}" data-a="envClose" style="margin-top:14px">Close</button></div>`
     : `<div class="envcard" id="envcard">${(() => { const it = m && mailItem(m, h); return it && it.status === 'skipped' ? '<div class="envtag">Skipped before</div>' : ''; })()}<div class="envname">${esc(addrName(h))}</div><div class="envaddr">${addrLines(h).map(esc).join('<br>') || '<i>No address on this card. Swipe up to add it.</i>'}</div></div>`;
   const card = ENV.i < n && h, sides = card ? `<div class="envside l ${ENV.hist.length ? '' : 'dim'}">${ic('left', 18)}Back</div><div class="envside r">${ic('check', 18)}Next</div>` : '';
   const hint = card ? `<div class="envhint"><span>${ic('check', 13)} Tap right: addressed</span><span>${ic('undo', 13)} Tap left: back</span><span>${ic('down', 13)} Swipe down: skip</span><span>${ic('up', 13)} Swipe up: edit</span></div>` : '<div class="envhint"></div>';
@@ -2475,7 +2479,7 @@ const hrowP = (time, title, sub, tap) => `<div class="prow" ${tap || ''}><span>$
 // Days ahead that have something for this page, as planner blocks.
 function hhDays(n, rowsFor, max) { const out = []; for (let i = 0; i < n && out.length < (max || 8); i++) { const d = addDays(TODAY, i), rows = rowsFor(d); if (rows.length) out.push(`<div class="box pbox pdaybox ${d === TODAY ? 'today' : ''}"><div class="boxh row"><span>${d === TODAY ? 'Today · ' : d === addDays(TODAY, 1) ? 'Tomorrow · ' : ''}${fmtDay(d)}</span></div>${rows.join('')}</div>`); }
   return out.join('') || '<div class="pad small muted">Nothing coming up.</div>'; }
-function mailQueue(m) { const hs = mailHH(m).filter(h => (!MS.tags.length || tagsOf(h).some(x => MS.tags.includes(x))) && (MS.which === 'skipped' ? (mailItem(m, h) || {}).status === 'skipped' : !mailItem(m, h) || !mailItem(m, h).status))
+function mailQueue(m) { const hs = mailHH(m).filter(h => (!MS.tags.length || tagsOf(h).some(x => MS.tags.includes(x))) && (MS.which === 'skipped' ? (mailItem(m, h) || {}).status === 'skipped' : MS.which === 'both' ? !(mailItem(m, h) || {}).status || mailItem(m, h).status === 'skipped' : !mailItem(m, h) || !mailItem(m, h).status))
     .sort((a, b) => addrName(a).localeCompare(addrName(b)));
   return MS.n === 'all' ? hs : hs.slice(0, +MS.n); }
 function mailPage(id, back) {
@@ -2487,12 +2491,14 @@ function mailPage(id, back) {
   return back + `<div class="box pbox" style="padding:16px"><div class="htitle" style="font-size:20px">${esc(m.title)}</div><div class="small muted">${esc(mailWho(m.tags))} · ${c.total} envelope${c.total === 1 ? '' : 's'}${m.status === 'done' ? ' · finished' : ''}</div>
       <div class="mbar" style="margin-top:10px"><i style="width:${pct}%"></i></div><div class="small" style="margin-top:6px"><b>${c.sent}</b> addressed · <b>${c.skip}</b> skipped · <b>${c.left}</b> to go${c.changed ? ` · <span class="red"><b>${c.changed}</b> changed after you addressed them</span>` : ''}</div></div>
     <div class="box pbox" style="padding:16px"><div class="b">Start a session</div>
-      <div class="small muted" style="margin-top:2px">Full-screen envelopes, one at a time. Swipe right when it's addressed, left to skip, up to edit.</div>
+      <div class="small muted" style="margin-top:2px">Full-screen envelopes, one at a time. Tap the right side when it's addressed, the left to go back, swipe down to skip, up to edit. Skipped ones are kept for later.</div>
       ${mtags.length > 1 ? `<div class="lbl" style="margin-top:10px">Tags (optional)</div><div class="chips" style="flex-wrap:wrap;padding:4px 0 0">${mtags.map(x => `<button class="chip ${MS.tags.includes(x) ? 'on' : ''}" data-a="msTag" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
-      <div class="two" style="margin-top:10px"><div><label>How many</label><select data-c="msN">${[['10', '10'], ['25', '25'], ['50', '50'], ['all', 'All']].map(([k, l]) => `<option value="${k}" ${MS.n === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-        <div><label>Which</label><select data-c="msWhich"><option value="left" ${MS.which === 'left' ? 'selected' : ''}>Not done yet</option><option value="skipped" ${MS.which === 'skipped' ? 'selected' : ''}>Skipped ones</option></select></div></div>
+      <div class="lbl" style="margin-top:12px">Which envelopes</div>
+      <div class="chips" style="flex-wrap:wrap;padding:4px 0 0">${[['left', 'Not done yet', c.left], ['skipped', 'Skipped', c.skip], ['both', 'Both', c.left + c.skip]].map(([k, l, n]) => `<button class="chip ${MS.which === k ? 'on' : ''}" data-a="msWhichSet" data-v="${k}" ${k === 'skipped' && !n ? 'disabled style="opacity:.45"' : ''}>${l} · ${n}</button>`).join('')}</div>
+      <div class="two" style="margin-top:10px"><div><label>How many</label><select data-c="msN">${[['10', '10'], ['25', '25'], ['50', '50'], ['all', 'All']].map(([k, l]) => `<option value="${k}" ${MS.n === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div><div></div></div>
       <div class="actions"><button class="btn" data-a="mStart" data-v="${esc(m.id)}" ${q.length ? '' : 'disabled'}>${ic('mail', 16)}Start · ${q.length} envelope${q.length === 1 ? '' : 's'}</button></div></div>
     <div class="pad row" style="gap:6px;flex-wrap:wrap">${[['left', 'To go', c.left], ['skipped', 'Skipped', c.skip], ['sent', 'Addressed', c.sent], ['changed', 'Changed', c.changed], ['all', 'All', c.total]].filter(x => x[0] !== 'changed' || x[2]).map(([k, l, n]) => `<button class="chip ${MFILT === k ? 'on' : ''}" data-a="mFilt" data-v="${k}">${l} ${n}</button>`).join('')}</div>` +
+    (MFILT === 'skipped' && c.skip ? `<div class="actions pad" style="margin-top:0"><button class="btn sm" data-a="mSkipped" data-v="${esc(m.id)}">${ic('mail', 16)}Go through the ${c.skip} skipped</button></div>` : '') +
     (shown.map(h => acard(`data-a="open" data-t="Households" data-id="${esc(h.id)}" data-nolink`, esc(addrName(h)), [esc(addrLines(h).join(', ')) || '<span class="red">No address</span>', st(h) === 'changed' ? 'Changed since you addressed it' : ''], chipFor(h))).join('') || '<div class="empty">Nothing here.</div>') +
     `<div class="actions pad"><button class="btn gray sm" data-a="mEdit" data-v="${esc(m.id)}">${ic('pen', 16)}Edit</button><button class="btn gray sm" data-a="mDone" data-v="${esc(m.id)}">${m.status === 'done' ? 'Reopen' : 'Mark finished'}</button><button class="btn danger sm" data-a="mDel" data-v="${esc(m.id)}">${ic('trash', 16)}Delete</button></div>`;
 }
