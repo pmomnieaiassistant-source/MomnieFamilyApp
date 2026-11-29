@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.54 (2026-11-29)
+ * Version 3.55 (2026-11-29)
+ *   3.55: Mailings and MailItems tabs (envelope sessions for contacts).
  *   3.54: Contacts (Households and Contacts tabs), kept out of everything sent to the assistant.
  *   3.53: Vacations (Vacations tab; Events gets a vacation column): people away skip school runs, rides, work, home weather reminders, the morning summary and the assistant's gap-spotting; vacation events still count.
  *   3.52: Lists: ticks and new items are merged into the newest copy, so two people ticking at once never lose a tick.
@@ -114,7 +115,9 @@ var T = {
   Lists: 'id,time,by,title,items',
   Vacations: 'id,name,where,from,to,people,notes',
   Households: 'id,style,addressee,family,together,formal,superformal,street,street2,city,state,zip,country,company,tags,notes,confirmedOn,askedOn,updatedOn,anniversary',   // contacts by address; style picks the envelope name (family / together / formal / superformal / custom = addressee). Never sent to the assistant.
-  Contacts: 'id,household,title,first,last,role,phone,email,birthday,notes',   // people in a household (role adult or kid); birthday YYYY-MM-DD, or MM-DD when the year is unknown   // people away from..to (blank people = the whole family): their usual school, work, activities and dinners are skipped   // checklists: items is JSON [{t: text, d: 1 when ticked, by}]
+  Contacts: 'id,household,title,first,last,role,phone,email,birthday,notes',
+  Mailings: 'id,title,tags,created,status,notes',   // a mailing (e.g. Christmas cards 2027) goes to every household with any of its tags (blank = everyone); status active or done
+  MailItems: 'id,mailing,household,status,at,snap',   // one household in a mailing: status sent or skipped; snap = envelope name and address as written, to flag later edits   // people in a household (role adult or kid); birthday YYYY-MM-DD, or MM-DD when the year is unknown   // people away from..to (blank people = the whole family): their usual school, work, activities and dinners are skipped   // checklists: items is JSON [{t: text, d: 1 when ticked, by}]
   Annuals: 'id,name,from,to,when,where,link,notes,years,remind',   // annual traditions: things we like to do each year (month and day repeat); years = the years we went
   Todos: 'id,created,type,title,amount,where,due,status,assignee,addedBy,doneOn,doneBy,notes,house,kid,repeat,link,source',
   TodoTypes: 'id,name,emoji,assignee,builtin,fields',
