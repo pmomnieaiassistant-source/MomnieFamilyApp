@@ -421,7 +421,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.35 · Nov 19, 2026';
+const APP_VERSION = '16.36 · Nov 19, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -1731,7 +1731,7 @@ const CARD = {
     return `<h2>${esc(addrName(h))}</h2>` + kvh('Address', addrLines(h).map(esc).join('<br>') || '<span class="muted">No address yet</span>') +
       kv('Tags', tagsOf(h).join(', ')) + kv('Last confirmed', h.confirmedOn ? fmtDate(h.confirmedOn) + ', ' + h.confirmedOn.slice(0, 4) : 'Not yet') + kv('Company', h.company) + kv('Notes', h.notes) +
       `<h3>People</h3>` + (ppl.map(c => rowLi('Contacts', c.id, cName(c) + (c.role === 'kid' ? ' (kid)' : ''), [c.birthday && 'Birthday ' + bdayTxt(c.birthday), c.phone, c.email].filter(Boolean).join(' · '))).join('') || '<div class="small muted">No one yet.</div>') +
-      `<div class="actions"><button class="btn sm" data-a="hhAddPerson">${ic('plus', 16)}Person</button></div>` + std(); },
+      `<div class="actions"><button class="btn sm" data-a="hhAddPerson">${ic('plus', 16)}Add family member</button></div>` + std(); },
   Contacts(c) { const h = byId('Households', c.household);
     return `<h2>${esc(cName(c))}</h2>` + kv('Title', c.title) + kv('Kind', c.role === 'kid' ? 'Kid' : 'Adult') + kv('Cell', c.phone) + kv('Email', c.email) + kv('Birthday', bdayTxt(c.birthday)) + kv('Notes', c.notes) +
       (h ? `<h3>Household</h3>` + rowLi('Households', h.id, addrName(h), addrLines(h).join(', ')) : '') + std(); },
@@ -1863,6 +1863,21 @@ A.cMenu = () => { CMENU = !CMENU; render(); };
 A.cViewSet = (v, el) => { CVIEW = el.dataset.k; render(); };
 A.cTag = v => { CTAG = v || ''; render(); };
 A.cSearch = (v, el) => { CQ = el.value; clearTimeout(A.cSearch.t); A.cSearch.t = setTimeout(() => { const pos = el.selectionStart; render(); const i = $('csearch'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (e) {} } }, 200); };
+// New contact: one form for the person, their address and anyone they live with. It makes a household named for them
+// (their name is the envelope name until you pick another), with each family member in it. More can be added on the card.
+A.cNew = () => form('New contact', [F('first', 'First name'), F('last', 'Last name'),
+    F('street', 'Street'), F('street2', 'Apt, unit or PO box'), F('city', 'City or town'), F('state', 'State'), F('zip', 'Zip'), F('country', 'Country', 'text', null, { ph: 'United States' }),
+    F('phone', 'Cell phone', 'tel'), F('email', 'Email'), F('birthday', 'Birthday', 'text', null, { ph: 'e.g. June 21, or 6/21/1985' }),
+    F('_family', 'Family members (optional)', 'rows', null, { add: 'Add family member', init: () => [], noDur: 1,
+      cols: [{ c: 'first', ph: 'First name', cls: 'n' }, { c: 'last', ph: 'Last name', cls: 'n' }, { c: 'role', t: 'sel', o: ['Adult', 'Kid'], cls: 'u' }, { c: 'birthday', ph: 'Birthday', cls: 'a' }],
+      hint: 'Leave a last name blank to use the same one. Birthdays can be like 6/21 or 6/21/2015.' }),
+    F('tags', 'Tags (comma separated)', 'text', null, { ph: 'e.g. Christmas cards, BC Friends' })],
+  { country: 'United States', _family: [] },
+  async x => { need((x.first || '').trim(), 'First name is required.'); const hid = nid(), last = (x.last || '').trim();
+    const fam = (x._family || []).filter(r => (r.first || '').trim()).map(r => ({ id: nid(), household: hid, first: r.first.trim(), last: (r.last || '').trim() || last, role: r.role === 'Kid' ? 'kid' : 'adult', birthday: bdayParse(r.birthday) }));
+    const ops = [{ t: 'Households', row: { id: hid, style: 'gtogether', street: x.street || '', street2: x.street2 || '', city: x.city || '', state: x.state || '', zip: x.zip || '', country: x.country || 'United States', tags: x.tags || '', updatedOn: TODAY } },
+      { t: 'Contacts', row: { id: nid(), household: hid, first: x.first.trim(), last, role: 'adult', phone: x.phone || '', email: x.email || '', birthday: bdayParse(x.birthday) } }].concat(fam.map(row => ({ t: 'Contacts', row })));
+    await write(ops); setTimeout(() => openCard('Households', hid), 300); });
 A.hhAddPerson = (v, el) => { const h = byId('Households', ctx(el).id); if (!h) return; editForm('Contacts', null, { household: h.id, last: (hhPeople(h)[0] || {}).last || '', role: 'adult' }); };
 A.vacEvent = (v, el) => { const r = byId('Vacations', ctx(el).id); if (!r) return; editForm('Events', null, { date: r.from >= TODAY ? r.from : (r.to || r.from) >= TODAY ? TODAY : r.from, vacation: '1', category: 'Family', people: vacWho(r).join(', '), allDay: '1' }); };
 A.workWk = v => { WORKWK = addDays(WORKWK || mondayOf(TODAY), +v); render(); };
@@ -2004,7 +2019,7 @@ function vHH() {
     else { const hs = S.Households.filter(h => hit(h, hhPeople(h))).sort((a, b) => (hhPeople(a)[0] || {}).last > (hhPeople(b)[0] || {}).last ? 1 : -1);
       body = `<div class="pad small muted" style="padding-top:2px">${hs.length} household${hs.length === 1 ? '' : 's'}${CTAG ? ' · ' + esc(CTAG) : ''}</div>` + hs.map(h => { const ppl = hhPeople(h), kidsL = ppl.filter(c => c.role === 'kid');
         return acard(`data-a="open" data-t="Households" data-id="${esc(h.id)}"`, esc(addrName(h)), [esc(addrLines(h).join(', ')) || '<span class="red">No address</span>', kidsL.length ? 'Kids: ' + kidsL.map(c => esc(c.first) + (c.birthday ? ' (' + esc(bdayTxt(c.birthday)) + ')' : '')).join(', ') : '', tagsOf(h).length ? esc(tagsOf(h).join(' · ')) : ''], ''); }).join(''); }
-    return back + top + (body || '<div class="empty">No contacts match.</div>') + `<div style="height:90px"></div><button class="fabx" data-a="add" data-v="Households" aria-label="Add a household">${ic('plus', 26)}</button>`; }
+    return back + top + (body || '<div class="empty">No contacts match.</div>') + `<div style="height:90px"></div><button class="fabx" data-a="cNew" aria-label="New contact">${ic('plus', 26)}</button>`; }
   if (HH === 'vacations') { const vs = S.Vacations.slice().sort((a, b) => b.from.localeCompare(a.from)), now = vs.filter(v => (v.to || v.from) >= TODAY).reverse(), past = vs.filter(v => (v.to || v.from) < TODAY),
       card = v => acard(`data-a="open" data-t="Vacations" data-id="${esc(v.id)}"`, esc(v.name || 'Vacation'), [esc((v.where ? v.where + ' · ' : '') + fmtDate(v.from) + (v.to && v.to !== v.from ? ' – ' + fmtDate(v.to) : '') + ' ' + v.from.slice(0, 4)), esc(joinNames(vacWho(v)))], v.from <= TODAY && (v.to || v.from) >= TODAY ? 'Away now' : '');
     return back + `<div class="pad small muted">Set the dates you're away. The usual school, work, activities, rides and dinners pause for the people going, and the assistant stops pointing out gaps. Events marked as vacation events still show.</div>` +
