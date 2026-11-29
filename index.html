@@ -471,7 +471,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.54 · Nov 30, 2026';
+const APP_VERSION = '16.55 · Nov 30, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -955,6 +955,9 @@ const mailChanged = (it, h) => !!(it && it.status === 'sent' && it.snap && it.sn
 function mailCounts(m) { const hs = mailHH(m); let sent = 0, skip = 0, changed = 0;
   hs.forEach(h => { const it = mailItem(m, h); if (it && it.status === 'sent') { sent++; if (mailChanged(it, h)) changed++; } else if (it && it.status === 'skipped') skip++; });
   return { total: hs.length, sent, skip, left: hs.length - sent - skip, changed }; }
+/** Who has this envelope in a session right now (not you), or ''. Holds last 20 minutes from their last activity. */
+const minsAgo = n => { const d = new Date(Date.now() - n * 60000); return ymd(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); };
+const mailHeld = (m, h) => { const it = mailItem(m, h); return it && it.by && it.by !== ME && it.claimed && it.status !== 'sent' && it.claimed > minsAgo(20) ? it.by : ''; };
 const mailWho = tags => { const tg = list(tags); return tg.length ? tg.join(', ') : 'Everyone in Contacts'; };
 let MS = { tags: [], n: '25', which: 'left' }, MFILT = 'left', ENV = null;
 // ----- Confirm addresses by text: pick households (select mode, or a tag), then text each one, one at a time -----
@@ -2153,12 +2156,22 @@ A.mDone = v => { const m = byId('Mailings', v); if (m) write({ t: 'Mailings', ro
 A.mDel = async v => { const m = byId('Mailings', v); if (!m || !confirm(`Delete “${m.title}” and its progress? The contacts stay.`)) return;
   await write([{ t: 'Mailings', del: m.id }].concat(S.MailItems.filter(x => x.mailing === m.id).map(x => ({ t: 'MailItems', del: x.id })))); A.hhBack(); };
 // ----- Envelope session: full-screen white cards, black text, sideways. Right = addressed, left = skip, up = edit (then back here).
-A.mStart = v => { const m = byId('Mailings', v); if (!m) return; const q = mailQueue(m).map(h => h.id); if (!q.length) return toast('Nothing to address with these choices'); envBegin(m, q); };
+A.mStart = v => { const m = byId('Mailings', v); if (!m) return; const ids = mailQueue(m, true).map(h => h.id); if (!ids.length) return toast('Nothing to address with these choices'); envClaim(m, ids, MS.n); };
+/** Reserves the envelopes on the server (so the other person's session skips them), then starts. Offline: starts anyway, unreserved. */
+async function envClaim(m, ids, n) { if (ENV_BUSY) return; ENV_BUSY = true; toast('Getting your envelopes…');
+  try { const r = await api('mail_claim', { mailing: m.id, ids, n }), q = r.claim || [], who = Object.keys(r.held || {});
+    if (!q.length) { toast(who.length ? `${joinNames(who)} ${who.length === 1 ? 'is' : 'are'} addressing those right now` : 'Nothing left to address with these choices'); return; }
+    envBegin(m, q, true); if (who.length) setTimeout(() => toast(`Skipping ${Object.values(r.held).reduce((a, b) => a + b, 0)} that ${joinNames(who)} ${who.length === 1 ? 'has' : 'have'} right now`), 900); }
+  catch (e) { toast("Couldn't reserve them, so you might overlap with someone else. Starting anyway."); envBegin(m, n === 'all' ? ids : ids.slice(0, +n || ids.length), false); }
+  finally { ENV_BUSY = false; } }
+let ENV_BUSY = false;
+document.addEventListener('visibilitychange', () => { if (!document.hidden && ENV && ENV.held) api('mail_claim', { mailing: ENV.m, refresh: 1 }).catch(() => {}); });   // back from a locked screen: hold them again
 /** The skipped ones for a mailing (e.g. "check with my spouse first"), all of them, ignoring the tag and how-many choices. */
 const skippedIds = m => mailHH(m).filter(h => (mailItem(m, h) || {}).status === 'skipped').sort((a, b) => addrName(a).localeCompare(addrName(b))).map(h => h.id);
-A.mSkipped = v => { const m = byId('Mailings', v), q = m ? skippedIds(m) : []; if (!q.length) return toast('Nothing skipped'); if (ENV) { try { ENV.lock && ENV.lock.release(); } catch (e) {} ENV = null; } envBegin(m, q); };
-function envBegin(m, q) {
-  ENV = { m: m.id, q, i: 0, hist: [], done: 0, skipped: 0, rot: store.get('envRot') !== '0' };
+A.mSkipped = v => { const m = byId('Mailings', v), q = m ? skippedIds(m).filter(id => !mailHeld(m, byId('Households', id))) : []; if (!q.length) return toast('Nothing skipped (or someone else has them right now)'); if (ENV) { envStop(); ENV = null; } envClaim(m, q, 'all'); };
+function envBegin(m, q, held) {
+  ENV = { m: m.id, q, i: 0, hist: [], done: 0, skipped: 0, rot: store.get('envRot') !== '0', held };
+  if (held) ENV.beat = setInterval(() => api('mail_claim', { mailing: m.id, refresh: 1 }).catch(() => {}), 5 * 60000);   // keep holding them while the session is open
   try { navigator.wakeLock && navigator.wakeLock.request('screen').then(l => { if (ENV) ENV.lock = l; }).catch(() => {}); } catch (e) {}
   envRender(); };
 const envRotOn = () => ENV && ENV.rot && matchMedia('(orientation: portrait)').matches;
@@ -2203,7 +2216,9 @@ A.envUndo = () => { const u = ENV && ENV.hist.pop(); if (!u) return; write(u.pre
   ENV.i = u.i; envRecount(); ENV.anim = 'back'; envRender(); };
 function envRecount() { ENV.done = ENV.hist.filter(u => { const it = S.MailItems.find(x => x.id === u.id); return it && it.status === 'sent'; }).length;
   ENV.skipped = ENV.hist.filter(u => { const it = S.MailItems.find(x => x.id === u.id); return it && it.status === 'skipped'; }).length; }
-A.envClose = () => { try { ENV && ENV.lock && ENV.lock.release(); } catch (e) {} ENV = null; envRender(); render(); };
+/** Ends the session's side effects: screen lock, the keep-alive, and lets go of the envelopes it was holding. */
+function envStop() { if (!ENV) return; try { ENV.lock && ENV.lock.release(); } catch (e) {} clearInterval(ENV.beat); if (ENV.held) api('mail_claim', { mailing: ENV.m, release: 1 }).catch(() => {}); }
+A.envClose = () => { envStop(); ENV = null; envRender(); render(); };
 A.envRot = () => { ENV.rot = !ENV.rot; store.set('envRot', ENV.rot ? '1' : '0'); envRender(); };
 function envEdit() { const h = byId('Households', ENV.q[ENV.i]); if (!h) return; const d = editForm('Households', h); if (d) d.addEventListener('close', () => setTimeout(envRender, 350)); envRender(); }
 function envGestures(x) { let st = null;
@@ -2480,9 +2495,9 @@ const hrowP = (time, title, sub, tap) => `<div class="prow" ${tap || ''}><span>$
 // Days ahead that have something for this page, as planner blocks.
 function hhDays(n, rowsFor, max) { const out = []; for (let i = 0; i < n && out.length < (max || 8); i++) { const d = addDays(TODAY, i), rows = rowsFor(d); if (rows.length) out.push(`<div class="box pbox pdaybox ${d === TODAY ? 'today' : ''}"><div class="boxh row"><span>${d === TODAY ? 'Today · ' : d === addDays(TODAY, 1) ? 'Tomorrow · ' : ''}${fmtDay(d)}</span></div>${rows.join('')}</div>`); }
   return out.join('') || '<div class="pad small muted">Nothing coming up.</div>'; }
-function mailQueue(m) { const hs = mailHH(m).filter(h => (!MS.tags.length || tagsOf(h).some(x => MS.tags.includes(x))) && (MS.which === 'skipped' ? (mailItem(m, h) || {}).status === 'skipped' : MS.which === 'both' ? !(mailItem(m, h) || {}).status || mailItem(m, h).status === 'skipped' : !mailItem(m, h) || !mailItem(m, h).status))
+function mailQueue(m, every) { const hs = mailHH(m).filter(h => !mailHeld(m, h) && (!MS.tags.length || tagsOf(h).some(x => MS.tags.includes(x))) && (MS.which === 'skipped' ? (mailItem(m, h) || {}).status === 'skipped' : MS.which === 'both' ? !(mailItem(m, h) || {}).status || mailItem(m, h).status === 'skipped' : !mailItem(m, h) || !mailItem(m, h).status))
     .sort((a, b) => addrName(a).localeCompare(addrName(b)));
-  return MS.n === 'all' ? hs : hs.slice(0, +MS.n); }
+  return MS.n === 'all' || every ? hs : hs.slice(0, +MS.n); }
 function mailPage(id, back) {
   const m = byId('Mailings', id); if (!m) return back + '<div class="empty">That mailing is gone.</div>';
   const c = mailCounts(m), hs = mailHH(m), pct = c.total ? Math.round(c.sent / c.total * 100) : 0, mtags = [...new Set(hs.flatMap(tagsOf))].sort(), q = mailQueue(m);
@@ -2494,6 +2509,8 @@ function mailPage(id, back) {
     <div class="box pbox" style="padding:16px"><div class="b">Start a session</div>
       <div class="small muted" style="margin-top:2px">Full-screen envelopes, one at a time. Tap the right side when it's addressed, the left to go back, swipe down to skip, up to edit. Skipped ones are kept for later.</div>
       ${mtags.length > 1 ? `<div class="lbl" style="margin-top:10px">Tags (optional)</div><div class="chips" style="flex-wrap:wrap;padding:4px 0 0">${mtags.map(x => `<button class="chip ${MS.tags.includes(x) ? 'on' : ''}" data-a="msTag" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
+      ${(() => { const by = {}; hs.forEach(h => { const w = mailHeld(m, h); if (w) by[w] = (by[w] || 0) + 1; }); const ws = Object.keys(by);
+        return ws.length ? `<div class="alert plain" style="margin-top:10px">${ic('users', 16)}<span class="grow">${ws.map(w => `<b>${esc(w)}</b> is addressing ${by[w]} right now`).join(' · ')}. Your session will leave those out.</span></div>` : ''; })()}
       <div class="lbl" style="margin-top:12px">Which envelopes</div>
       <div class="chips" style="flex-wrap:wrap;padding:4px 0 0">${[['both', 'All', c.left + c.skip], ['left', 'New', c.left], ['skipped', 'Skipped', c.skip]].map(([k, l, n]) => `<button class="chip ${MS.which === k ? 'on' : ''}" data-a="msWhichSet" data-v="${k}" ${k === 'skipped' && !n ? 'disabled style="opacity:.45"' : ''}>${l} · ${n}</button>`).join('')}</div>
       <div class="two" style="margin-top:10px"><div><label>How many</label><select data-c="msN">${[['10', '10'], ['25', '25'], ['50', '50'], ['all', 'All']].map(([k, l]) => `<option value="${k}" ${MS.n === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div><div></div></div>
