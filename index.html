@@ -421,7 +421,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.31 · Nov 19, 2026';
+const APP_VERSION = '16.32 · Nov 19, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -1122,7 +1122,11 @@ function sheet(content, cls) {
   d._render = typeof content === 'function' ? content : null;
   const h = d._render ? d._render(d) : content;
   d.innerHTML = xFor(d) + (h || '');
-  d.addEventListener('close', () => { sheets.splice(sheets.indexOf(d), 1); d.remove(); });
+  // Keep the page where it was: remember the scroll position when a card opens and put it back when it closes, so a long
+  // list (Contacts, Birthdays) doesn't jump to the top. The iPhone otherwise scrolls to whatever had focus before.
+  const at = { view, HH, y: viewY() }; if (document.activeElement && document.activeElement !== document.body && !sheets.length) document.activeElement.blur();
+  d.addEventListener('close', () => { sheets.splice(sheets.indexOf(d), 1); d.remove();
+    if (!sheets.length && view === at.view && HH === at.HH) { const back = () => { if (Math.abs(viewY() - at.y) > 2) scrollToY(at.y); }; requestAnimationFrame(back); setTimeout(back, 120); setTimeout(back, 400); } });
   d.addEventListener('click', e => { if (e.target !== d) return; const r = d.getBoundingClientRect(); if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) closeSheet(d); });
   d.addEventListener('cancel', e => { if (d._dirty && d._ask) { e.preventDefault(); d._ask(); } });   // Esc key
   sheets.push(d); d.showModal(); return d;
