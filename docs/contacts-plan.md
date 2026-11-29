@@ -14,11 +14,12 @@ Contacts live in the Sheet's **Households** and **Contacts** tabs. Paul and Shan
 - Session: full-screen white card, black text, sideways on an upright phone. Swipe right = addressed (saves what was written), left = skip, up = edit the card and come straight back. Undo; the screen stays awake.
 - Editing a household after it was addressed in an open mailing warns you and marks it "Changed since you addressed it".
 
-## Next: confirm addresses by text
-- Select several households (or a tag), then Confirm.
-- One by one, open Messages with the text filled in: default "Hey, are you guys still at <address>?". The template is editable in Settings, with <first name>, <last name>, <town>, <address>, <household>.
-- The iPhone can't send for you or see replies: after each one, choose Same / Moved / Skip. Same sets "last confirmed" to today; Moved opens the card to edit.
-- Households without a cell number are skipped and listed at the end.
+## Confirm addresses by text (done, app 16.39)
+- Contacts three-bar menu: **Select households** (tap cards to tick them, "Select all shown" works with search and tag filters) or **Confirm addresses by text…** (pick tags, or everyone).
+- Setup: skip ones confirmed in the last 6 months / year / 2 years (or none); shows how many have a cell and how many don't; the message is editable and saved (Settings `app|confirmText`), with <first name>, <last name>, <town>, <address>, <household>. Default: "Hey, are you guys still at <address>?".
+- Session, one household at a time: pick who to text when there are two cells, see the message, **Open Messages** (an `sms:` link, which sets "asked"), then **Same address** (sets last confirmed), **Moved** (edit the card; a changed address also counts as confirmed) or **Skip**.
+- Summary at the end, with the households that have no cell number (tap to add one).
+- List cards no longer turn addresses and phone numbers into links, so a tap opens (or selects) the card.
 
 ## Check an address by photo (done, app 16.38)
 - Household card → Check address → take or pick a photo of an envelope they sent. The photo is saved on the card (Photos, caption "Envelope (address check)").

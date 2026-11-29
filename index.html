@@ -394,6 +394,9 @@
   .envname { font-weight:700; line-height:1.15; margin-bottom:.5em; } .envaddr { line-height:1.3; } .envend { align-items:center; text-align:center; }
   .envtag { align-self:flex-start; font-size:13px; color:#a15c00; background:#fff4e0; border-radius:8px; padding:2px 8px; margin-bottom:8px; }
   .envhint { text-align:center; color:#999; font-size:12px; padding:6px 0 calc(8px + env(safe-area-inset-bottom)); }
+  .selbar { position:fixed; left:0; right:0; bottom:calc(64px + env(safe-area-inset-bottom)); z-index:8; display:flex; align-items:center; gap:10px; flex-wrap:wrap; padding:10px 16px; background:var(--card); border-top:1px solid var(--line); box-shadow:0 -6px 18px rgba(15,23,42,.08); }
+  .selbar span { flex:1; }
+  .confmsg { margin-top:10px; padding:12px 14px; border-radius:16px; background:var(--soft); white-space:pre-wrap; }
   .loadspin { width:28px; height:28px; border-radius:50%; border:3px solid var(--line); border-top-color:var(--accent); animation:spin .8s linear infinite; }
   .phpost { display:block; width:100%; max-height:420px; object-fit:cover; border-radius:16px; margin-top:8px; background:var(--soft); }
   #view input, #view select, #view textarea { background:var(--card); border:1px solid var(--line); }
@@ -436,7 +439,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.38 · Nov 19, 2026';
+const APP_VERSION = '16.39 · Nov 19, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -920,6 +923,17 @@ function mailCounts(m) { const hs = mailHH(m); let sent = 0, skip = 0, changed =
   return { total: hs.length, sent, skip, left: hs.length - sent - skip, changed }; }
 const mailWho = tags => { const tg = list(tags); return tg.length ? tg.join(', ') : 'Everyone in Contacts'; };
 let MS = { tags: [], n: '25', which: 'left' }, MFILT = 'left', ENV = null;
+// ----- Confirm addresses by text: pick households (select mode, or a tag), then text each one, one at a time -----
+let CSEL = null;   // null = not selecting; otherwise a Set of household ids
+const CONFIRM_DEFAULT = 'Hey, are you guys still at <address>?';
+const confirmTpl = () => ((byId('Settings', 'app|confirmText') || {}).value || CONFIRM_DEFAULT);
+const hhCells = h => hhPeople(h).filter(c => c.role !== 'kid' && String(c.phone || '').replace(/\D/g, '').length >= 10);
+/** Fills <first name>, <last name>, <town>, <address>, <household> for the person being texted. */
+function confirmMsg(tpl, h, c) { const street = [h.street, h.street2].filter(Boolean).join(' ');
+  const v = { 'first name': (c && c.first) || '', 'last name': (c && c.last) || '', town: h.city || '', address: [street, h.city].filter(Boolean).join(', '), household: addrName(h) };
+  return String(tpl).replace(/<\s*(first name|last name|town|address|household)\s*>/gi, (m, k) => v[k.toLowerCase()]).replace(/\s+([?.!,])/g, '$1').trim(); }
+const smsHref = (phone, body) => 'sms:' + String(phone).replace(/[^\d+]/g, '') + '&body=' + encodeURIComponent(body);   // iPhone Messages reads "&body="
+let CONF = null;
 // ----- Vacations: while someone is away, their usual school, work, activities, rides and dinners are skipped -----
 const vacsOn = d => S.Vacations.filter(v => v.from && d >= v.from && d <= (v.to || v.from));
 const vacWho = v => list(v.people).length ? list(v.people) : S.People.map(p => p.name);
@@ -1905,6 +1919,51 @@ A.cTag = v => { CTAG = v || ''; render(); };
 A.cSearch = (v, el) => { CQ = el.value; clearTimeout(A.cSearch.t); A.cSearch.t = setTimeout(() => { const pos = el.selectionStart; render(); const i = $('csearch'); if (i) { i.focus(); try { i.setSelectionRange(pos, pos); } catch (e) {} } }, 200); };
 // New contact: one form for the person, their address and anyone they live with. It makes a household named for them
 // (their name is the envelope name until you pick another), with each family member in it. More can be added on the card.
+A.cSelect = () => { CSEL = CSEL ? null : new Set(); CMENU = false; if (CSEL) CVIEW = 'households'; render(); };
+A.cPick = v => { CSEL.has(v) ? CSEL.delete(v) : CSEL.add(v); render(); };
+A.cSelAll = () => { [...document.querySelectorAll('#view [data-a="cPick"]')].forEach(e => CSEL.add(e.dataset.v)); render(); };
+// The setup: which households (the ones selected, or by tag), skip the recently confirmed, and the message.
+A.confirmSetup = () => { CMENU = false; render(); const picked = CSEL && CSEL.size ? [...CSEL] : null;
+  const fields = v => { const pool = picked ? picked.map(id => byId('Households', id)).filter(Boolean) : S.Households.filter(h => !list(v.tags).length || tagsOf(h).some(x => list(v.tags).includes(x)));
+    const fresh = v.skip === 'never' ? pool : pool.filter(h => !h.confirmedOn || h.confirmedOn < addDays(TODAY, -30 * +v.skip)), withCell = fresh.filter(h => hhCells(h).length);
+    v._n = withCell.length; v._none = fresh.length - withCell.length;
+    return (picked ? [] : [F('tags', 'Who (pick tags, or none for everyone)', 'multi', () => allTags(), { re: 1 })]).concat([
+      F('skip', `Skip ones confirmed in the last…`, 'sel', [['6', '6 months'], ['12', 'Year'], ['24', '2 years'], ['never', "Don't skip any"]], { re: 1 }),
+      F('tpl', `The text · ${v._n} household${v._n === 1 ? '' : 's'} to text${v._none ? ` (${v._none} with no cell number)` : ''}`, 'area', null, { hint: 'You can use <first name>, <last name>, <town>, <address> and <household>.' })]); };
+  form(picked ? `Confirm ${picked.length} address${picked.length === 1 ? '' : 'es'}` : 'Confirm addresses by text', fields, { skip: '12', tpl: confirmTpl(), tags: '' },
+    x => { need((x.tpl || '').trim(), 'Write the message first.'); if ((x.tpl || '') !== confirmTpl()) write({ t: 'Settings', row: { id: 'app|confirmText', value: x.tpl.trim() } });
+      const pool = picked ? picked.map(id => byId('Households', id)).filter(Boolean) : S.Households.filter(h => !list(x.tags).length || tagsOf(h).some(t => list(x.tags).includes(t)));
+      const fresh = x.skip === 'never' ? pool : pool.filter(h => !h.confirmedOn || h.confirmedOn < addDays(TODAY, -30 * +x.skip));
+      const q = fresh.filter(h => hhCells(h).length).sort((a, b) => addrName(a).localeCompare(addrName(b))), none = fresh.filter(h => !hhCells(h).length);
+      need(q.length, none.length ? 'None of these have a cell number on their card.' : 'Nothing to confirm with these choices.');
+      CONF = { q: q.map(h => h.id), none: none.map(h => h.id), i: 0, tpl: x.tpl.trim(), to: {}, opened: {}, res: { same: 0, moved: 0, skip: 0 } }; CSEL = null; render();
+      setTimeout(confirmOpen, 250); }, [['Start', '']]); };
+function confirmOpen() { const d = sheet(() => confirmHTML()); d._conf = true; d.addEventListener('close', () => { if (CONF && !CONF.editing) CONF = null; }); }
+function confirmHTML() { if (!CONF) return null;
+  const n = CONF.q.length, h = byId('Households', CONF.q[CONF.i]);
+  if (CONF.i >= n || !h) { const r = CONF.res, none = CONF.none.map(id => byId('Households', id)).filter(Boolean);
+    return `<h2>All done</h2><div class="small">${r.same} confirmed · ${r.moved} moved · ${r.skip} skipped</div>` +
+      (none.length ? `<h3>No cell number (${none.length})</h3><div class="small muted">Add a number on their card to text them next time.</div>` + none.map(x => rowLi('Households', x.id, addrName(x), addrLines(x).join(', '))).join('') : '') +
+      `<div class="actions"><button class="btn" data-a="close">Close</button></div>`; }
+  const cells = hhCells(h);
+  if (!cells.length) return `<div class="small muted">${CONF.i + 1} of ${n}</div><h2 style="margin-top:4px">${esc(addrName(h))}</h2><div class="small">There's no cell number on this card any more.</div>
+    <div class="actions"><button class="btn gray sm" data-a="confMoved">${ic('pen', 16)}Edit card</button><button class="btn gray sm" data-a="confSkip">Skip</button></div>`;
+  const toId = CONF.to[h.id] && cells.some(c => c.id === CONF.to[h.id]) ? CONF.to[h.id] : cells[0].id, to = cells.find(c => c.id === toId), msg = confirmMsg(CONF.tpl, h, to);
+  return `<div class="small muted">${CONF.i + 1} of ${n}</div><h2 style="margin-top:4px">${esc(addrName(h))}</h2><div class="small">${addrLines(h).map(esc).join('<br>') || '<span class="red">No address on the card</span>'}</div>
+    ${h.confirmedOn ? `<div class="small muted" style="margin-top:4px">Last confirmed ${esc(fmtDate(h.confirmedOn))} ${esc(h.confirmedOn.slice(0, 4))}</div>` : ''}
+    ${cells.length > 1 ? `<div class="lbl" style="margin-top:12px">Text</div><div class="chips" style="flex-wrap:wrap;padding:4px 0 0">${cells.map(c => `<button class="chip ${c.id === toId ? 'on' : ''}" data-a="confTo" data-v="${esc(c.id)}">${esc(c.first)}</button>`).join('')}</div>` : `<div class="small muted" style="margin-top:12px">Text ${esc(cName(to))} · ${esc(to.phone)}</div>`}
+    <div class="confmsg" data-nolink>${esc(msg)}</div>
+    <div class="actions"><a class="btn" href="${esc(smsHref(to.phone, msg))}" data-a="confSent">${ic('msg', 16)}Open Messages</a></div>
+    <div class="small muted" style="margin-top:12px">${CONF.opened[h.id] ? 'Sent? When they answer:' : 'After you text them:'}</div>
+    <div class="actions" style="margin-top:6px"><button class="btn sm" data-a="confSame">${ic('check', 16)}Same address</button><button class="btn gray sm" data-a="confMoved">${ic('pen', 16)}Moved</button><button class="btn gray sm" data-a="confSkip">Skip</button></div>`; }
+A.confTo = v => { CONF.to[CONF.q[CONF.i]] = v; refresh(); };
+A.confSent = () => { const id = CONF.q[CONF.i]; CONF.opened[id] = true; write({ t: 'Households', row: { id, askedOn: TODAY } }); setTimeout(refresh, 400); };   // the link itself opens Messages
+const confNext = k => { CONF.res[k]++; CONF.i++; refresh(); };
+A.confSame = () => { write({ t: 'Households', row: { id: CONF.q[CONF.i], confirmedOn: TODAY } }); confNext('same'); };
+A.confSkip = () => confNext('skip');
+A.confMoved = () => { const h = byId('Households', CONF.q[CONF.i]); if (!h) return; const before = mailSnap(h); CONF.editing = true;
+  const d = editForm('Households', h); if (d) d.addEventListener('close', () => setTimeout(() => { CONF.editing = false; const now = byId('Households', h.id);
+    if (now && mailSnap(now) !== before) { write({ t: 'Households', row: { id: h.id, confirmedOn: TODAY } }); confNext('moved'); } else refresh(); }, 350)); };
 A.cAdd = () => sheet(`<h2>Add</h2><div class="actions" style="flex-direction:column;align-items:stretch"><button class="btn" data-a="cAddGo" data-v="contact">${ic('users', 18)}New contact</button><button class="btn gray" data-a="cAddGo" data-v="mailing">${ic('mail', 18)}New mailing</button></div>`);
 A.cAddGo = (v, el) => { A.close(v, el); setTimeout(() => v === 'mailing' ? editForm('Mailings', null) : A.cNew(), 200); };
 A.msTag = v => { MS.tags = MS.tags.includes(v) ? MS.tags.filter(x => x !== v) : MS.tags.concat(v); render(); };
@@ -2132,18 +2191,20 @@ function vHH() {
       ${CMENU ? `<div class="rshade" data-a="cMenu"></div><div class="rmenu" role="dialog" aria-label="Contacts view and filter" style="top:56px;right:8px"><div class="lbl" style="margin-top:0">Show</div>
         ${[['households', 'Households'], ['people', 'People']].map(([k, l]) => `<label class="check-row" style="margin-top:8px"><input type="radio" name="cview" data-c="cViewSet" data-k="${k}" ${CVIEW === k ? 'checked' : ''}>${l}</label>`).join('')}
         ${tags.length ? `<div class="lbl">Tag</div><div class="chips" style="flex-wrap:wrap;padding:4px 0 0"><button class="chip ${CTAG ? '' : 'on'}" data-a="cTag" data-v="">All</button>${tags.map(t => `<button class="chip ${CTAG === t ? 'on' : ''}" data-a="cTag" data-v="${esc(t)}">${esc(t)}</button>`).join('')}</div>` : ''}
+        <div class="lbl">Addresses</div><div class="actions" style="margin-top:6px;flex-direction:column;align-items:stretch"><button class="btn gray sm" data-a="cSelect">${ic('check', 16)}Select households</button><button class="btn gray sm" data-a="confirmSetup">${ic('msg', 16)}Confirm addresses by text…</button></div>
         <div class="actions"><button class="btn sm" data-a="cMenu">Done</button></div></div>` : ''}</div>`;
     const pins = S.Mailings.filter(m => m.status !== 'done').sort((a, b) => String(b.created).localeCompare(String(a.created))).map(m => { const c = mailCounts(m), pct = c.total ? Math.round(c.sent / c.total * 100) : 0;
       return `<div class="box hcard mpin" data-a="hhGo" data-v="mail:${esc(m.id)}"><div class="row"><div class="hicon" style="--hc:#b0567a">${ic('mail', 20)}</div><div class="grow"><div class="htitle">${esc(m.title)}</div>
         <div class="small muted">${c.sent} of ${c.total} addressed${c.skip ? ' · ' + c.skip + ' skipped' : ''}${c.changed ? ` · <span class="red">${c.changed} changed</span>` : ''}</div><div class="mbar"><i style="width:${pct}%"></i></div></div><span class="chev">›</span></div></div>`; }).join('');
     let body;
     if (CVIEW === 'people') { const ppl = S.Contacts.filter(c => { const h = byId('Households', c.household) || {}; return hit(h, [c]) || (q && norm(cName(c)).includes(q) && (!CTAG || tagsOf(h).includes(CTAG))); }).sort((a, b) => (a.last || a.first).localeCompare(b.last || b.first) || a.first.localeCompare(b.first));
-      body = ppl.map(c => { const h = byId('Households', c.household); return acard(`data-a="open" data-t="Contacts" data-id="${esc(c.id)}"`, esc(cName(c)) + (c.role === 'kid' ? ' <span class="muted small">kid</span>' : ''), [h ? esc(addrName(h)) : 'No household', [c.birthday && 'Birthday ' + bdayTxt(c.birthday), c.phone].filter(Boolean).map(esc).join(' · ')], ''); }).join('');
+      body = ppl.map(c => { const h = byId('Households', c.household); return acard(`data-a="open" data-t="Contacts" data-id="${esc(c.id)}" data-nolink`, esc(cName(c)) + (c.role === 'kid' ? ' <span class="muted small">kid</span>' : ''), [h ? esc(addrName(h)) : 'No household', [c.birthday && 'Birthday ' + bdayTxt(c.birthday), c.phone].filter(Boolean).map(esc).join(' · ')], ''); }).join('');
       body = `<div class="pad small muted" style="padding-top:2px">${ppl.length} ${ppl.length === 1 ? 'person' : 'people'}${CTAG ? ' · ' + esc(CTAG) : ''}</div>` + body; }
     else { const hs = S.Households.filter(h => hit(h, hhPeople(h))).sort((a, b) => (hhPeople(a)[0] || {}).last > (hhPeople(b)[0] || {}).last ? 1 : -1);
       body = `<div class="pad small muted" style="padding-top:2px">${hs.length} household${hs.length === 1 ? '' : 's'}${CTAG ? ' · ' + esc(CTAG) : ''}</div>` + hs.map(h => { const ppl = hhPeople(h), kidsL = ppl.filter(c => c.role === 'kid');
-        return acard(`data-a="open" data-t="Households" data-id="${esc(h.id)}"`, esc(addrName(h)), [esc(addrLines(h).join(', ')) || '<span class="red">No address</span>', kidsL.length ? 'Kids: ' + kidsL.map(c => esc(c.first) + (c.birthday ? ' (' + esc(bdayTxt(c.birthday)) + ')' : '')).join(', ') : '', tagsOf(h).length ? esc(tagsOf(h).join(' · ')) : ''], ''); }).join(''); }
-    return back + top + pins + (body || '<div class="empty">No contacts match.</div>') + `<div style="height:90px"></div><button class="fabx" data-a="cAdd" aria-label="Add a contact or a mailing">${ic('plus', 26)}</button>`; }
+        return acard((CSEL ? `data-a="cPick" data-v="${esc(h.id)}"` : `data-a="open" data-t="Households" data-id="${esc(h.id)}"`) + ' data-nolink', (CSEL ? `<span class="check sq ${CSEL.has(h.id) ? 'on' : ''}" style="margin-right:8px">${CSEL.has(h.id) ? '✓' : ''}</span>` : '') + esc(addrName(h)), [esc(addrLines(h).join(', ')) || '<span class="red">No address</span>', kidsL.length ? 'Kids: ' + kidsL.map(c => esc(c.first) + (c.birthday ? ' (' + esc(bdayTxt(c.birthday)) + ')' : '')).join(', ') : '', tagsOf(h).length ? esc(tagsOf(h).join(' · ')) : ''], ''); }).join(''); }
+    const selBar = CSEL ? `<div class="selbar"><span><b>${CSEL.size}</b> selected</span><button class="lnk" data-a="cSelAll">Select all shown</button><button class="btn sm" data-a="confirmSetup" ${CSEL.size ? '' : 'disabled'}>${ic('msg', 16)}Confirm by text</button><button class="lnk" data-a="cSelect">Cancel</button></div>` : '';
+    return back + top + (CSEL ? '' : pins) + (body || '<div class="empty">No contacts match.</div>') + `<div style="height:90px"></div>` + (CSEL ? selBar : `<button class="fabx" data-a="cAdd" aria-label="Add a contact or a mailing">${ic('plus', 26)}</button>`); }
   if (HH === 'vacations') { const vs = S.Vacations.slice().sort((a, b) => b.from.localeCompare(a.from)), now = vs.filter(v => (v.to || v.from) >= TODAY).reverse(), past = vs.filter(v => (v.to || v.from) < TODAY),
       card = v => acard(`data-a="open" data-t="Vacations" data-id="${esc(v.id)}"`, esc(v.name || 'Vacation'), [esc((v.where ? v.where + ' · ' : '') + fmtDate(v.from) + (v.to && v.to !== v.from ? ' – ' + fmtDate(v.to) : '') + ' ' + v.from.slice(0, 4)), esc(joinNames(vacWho(v)))], v.from <= TODAY && (v.to || v.from) >= TODAY ? 'Away now' : '');
     return back + `<div class="pad small muted">Set the dates you're away. The usual school, work, activities, rides and dinners pause for the people going, and the assistant stops pointing out gaps. Events marked as vacation events still show.</div>` +
@@ -2221,7 +2282,7 @@ function mailPage(id, back) {
         <div><label>Which</label><select data-c="msWhich"><option value="left" ${MS.which === 'left' ? 'selected' : ''}>Not done yet</option><option value="skipped" ${MS.which === 'skipped' ? 'selected' : ''}>Skipped ones</option></select></div></div>
       <div class="actions"><button class="btn" data-a="mStart" data-v="${esc(m.id)}" ${q.length ? '' : 'disabled'}>${ic('mail', 16)}Start · ${q.length} envelope${q.length === 1 ? '' : 's'}</button></div></div>
     <div class="pad row" style="gap:6px;flex-wrap:wrap">${[['left', 'To go', c.left], ['skipped', 'Skipped', c.skip], ['sent', 'Addressed', c.sent], ['changed', 'Changed', c.changed], ['all', 'All', c.total]].filter(x => x[0] !== 'changed' || x[2]).map(([k, l, n]) => `<button class="chip ${MFILT === k ? 'on' : ''}" data-a="mFilt" data-v="${k}">${l} ${n}</button>`).join('')}</div>` +
-    (shown.map(h => acard(`data-a="open" data-t="Households" data-id="${esc(h.id)}"`, esc(addrName(h)), [esc(addrLines(h).join(', ')) || '<span class="red">No address</span>', st(h) === 'changed' ? 'Changed since you addressed it' : ''], chipFor(h))).join('') || '<div class="empty">Nothing here.</div>') +
+    (shown.map(h => acard(`data-a="open" data-t="Households" data-id="${esc(h.id)}" data-nolink`, esc(addrName(h)), [esc(addrLines(h).join(', ')) || '<span class="red">No address</span>', st(h) === 'changed' ? 'Changed since you addressed it' : ''], chipFor(h))).join('') || '<div class="empty">Nothing here.</div>') +
     `<div class="actions pad"><button class="btn gray sm" data-a="mEdit" data-v="${esc(m.id)}">${ic('pen', 16)}Edit</button><button class="btn gray sm" data-a="mDone" data-v="${esc(m.id)}">${m.status === 'done' ? 'Reopen' : 'Mark finished'}</button><button class="btn danger sm" data-a="mDel" data-v="${esc(m.id)}">${ic('trash', 16)}Delete</button></div>`;
 }
 function hhProfile() {
