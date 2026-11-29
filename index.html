@@ -394,6 +394,7 @@
   .envname { font-weight:700; line-height:1.15; margin-bottom:.5em; } .envaddr { line-height:1.3; } .envend { align-items:center; text-align:center; }
   .envtag { align-self:flex-start; font-size:13px; color:#a15c00; background:#fff4e0; border-radius:8px; padding:2px 8px; margin-bottom:8px; }
   .envhint { text-align:center; color:#999; font-size:12px; padding:6px 0 calc(8px + env(safe-area-inset-bottom)); }
+  .loadspin { width:28px; height:28px; border-radius:50%; border:3px solid var(--line); border-top-color:var(--accent); animation:spin .8s linear infinite; }
   .phpost { display:block; width:100%; max-height:420px; object-fit:cover; border-radius:16px; margin-top:8px; background:var(--soft); }
   #view input, #view select, #view textarea { background:var(--card); border:1px solid var(--line); }
   .av i[data-p="App"] { background:var(--accsoft); color:var(--accent); }
@@ -435,7 +436,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.37 · Nov 19, 2026';
+const APP_VERSION = '16.38 · Nov 19, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -1767,7 +1768,7 @@ const CARD = {
     return `<h2>${esc(addrName(h))}</h2>` + kvh('Address', addrLines(h).map(esc).join('<br>') || '<span class="muted">No address yet</span>') +
       kv('Tags', tagsOf(h).join(', ')) + kv('Last confirmed', h.confirmedOn ? fmtDate(h.confirmedOn) + ', ' + h.confirmedOn.slice(0, 4) : 'Not yet') + kv('Company', h.company) + kv('Notes', h.notes) +
       `<h3>People</h3>` + (ppl.map(c => rowLi('Contacts', c.id, cName(c) + (c.role === 'kid' ? ' (kid)' : ''), [c.birthday && 'Birthday ' + bdayTxt(c.birthday), c.phone, c.email].filter(Boolean).join(' · '))).join('') || '<div class="small muted">No one yet.</div>') +
-      `<div class="actions"><button class="btn sm" data-a="hhAddPerson">${ic('plus', 16)}Add family member</button></div>` +
+      `<div class="actions"><button class="btn sm" data-a="hhAddPerson">${ic('plus', 16)}Add family member</button><button class="btn gray sm" data-a="hhCheck">${ic('image', 16)}Check address</button></div>` +
       (() => { const ms = S.Mailings.filter(m => mailItem(m, h)); if (!ms.length) return '';
         return `<h3>Mailings</h3>` + ms.map(m => { const it = mailItem(m, h), ch = mailChanged(it, h);
           return `<div class="kv"><span>${esc(m.title)}</span>${it.status === 'sent' ? 'Addressed ' + esc(fmtDate(it.at || '')) : 'Skipped'}${ch ? ` <span class="chip bad">Changed since you addressed it</span><div class="small muted" style="white-space:normal;margin-top:4px">On the envelope: ${esc(it.snap)}</div>` : ''}</div>`; }).join(''); })() + std(); },
@@ -1955,6 +1956,35 @@ function envGestures(x) { let st = null;
     else c.style.transform = ''; };
   x.addEventListener('pointerup', end); x.addEventListener('pointercancel', e => { st = null; const c = $('envcard'); if (c) { c.style.transform = ''; c.style.background = '#fff'; } });
   addEventListener('resize', () => ENV && envFit()); }
+// ----- Check an address from a photo of an envelope they sent: the photo is saved on the card, then Claude reads the return
+// address and compares it with this card only. Nothing changes until you accept a suggestion.
+A.hhCheck = (v, el) => { const id = ctx(el).id, inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.setAttribute('capture', 'environment');
+  inp.onchange = () => inp.files[0] && addrCheck(id, inp.files[0]); inp.click(); };
+const ADDR_L = { street: 'Street', street2: 'Apt or unit', city: 'City or town', state: 'State', zip: 'Zip', country: 'Country' };
+async function addrCheck(id, file) {
+  let data; try { data = await shrinkPhoto(file); } catch (e) { return toast(e.message); }
+  const d = sheet(`<h2>Checking the envelope…</h2><div class="small muted">Saving the photo on the card, then reading the return address. This takes a few seconds.</div><div class="loadspin" style="margin:18px auto"></div>`);
+  try { const up = await api('photo_add', { table: 'Households', ref: id, data, mime: 'image/jpeg', name: 'envelope.jpg', caption: 'Envelope (address check)' });
+    const r = await api('addr_check', { household: id, photo: up.photo }); if (!d.open) return; addrResult(d, id, r.result || {}, up.photo);
+  } catch (e) { if (d.open) d.innerHTML = xFor(d) + `<h2>Couldn't check it</h2><div class="small">${esc(e.message)}</div><div class="actions"><button class="btn gray" data-a="close">Close</button></div>`; }
+}
+function addrResult(d, id, r, photoId) { const h = byId('Households', id); if (!h) return d.close(); const ch = r.changes || [], p = byId('Photos', photoId);
+  d._fix = { id, ch, keep: ch.map(c => c.confidence !== 'low') };
+  const img = p ? `<img src="${esc(photoSrc(p.fileId, 900))}" alt="The envelope" style="width:100%;max-height:200px;object-fit:contain;border-radius:12px;background:var(--soft);margin:8px 0">` : '';
+  const head = !r.readable ? `<h2>Couldn't read a return address</h2><div class="small">Try again with the sender's address in view and in focus. The photo is saved on the card.</div>`
+    : !r.nameMatches ? `<h2>That doesn't look like this card</h2><div class="small">From: <b>${esc(r.senderName || 'unknown')}</b>. ${esc(r.note || '')}</div>`
+    : !ch.length ? `<h2>The address matches</h2><div class="small">${esc(r.note || 'Same as the card.')}</div>`
+    : `<h2>${ch.length} change${ch.length === 1 ? '' : 's'} suggested</h2><div class="small muted">From ${esc(r.senderName || 'the envelope')}. Untick anything that's wrong, then accept.</div>`;
+  const rows = ch.map((c, i) => `<label class="check-row" style="align-items:flex-start;margin-top:10px"><input type="checkbox" data-c="addrKeep" data-k="${i}" ${d._fix.keep[i] ? 'checked' : ''}>
+      <span><b>${esc(ADDR_L[c.field] || c.field)}</b>: <s class="muted">${esc(c.current || 'blank')}</s> → <b>${esc(c.suggested || 'blank')}</b>${c.confidence !== 'high' ? ` <span class="chip ${c.confidence === 'low' ? 'bad' : ''}">${c.confidence === 'low' ? 'Not sure' : 'Check'}</span>` : ''}<div class="small muted">${esc(c.reason || '')}</div></span></label>`).join('');
+  const btns = r.readable && r.nameMatches ? (ch.length ? `<button class="btn" data-a="addrAccept">Accept</button><button class="btn gray" data-a="close">Ignore</button>` : `<button class="btn" data-a="addrSame">Mark as confirmed</button><button class="btn gray" data-a="close">Close</button>`) : `<button class="btn gray" data-a="close">Close</button>`;
+  d.innerHTML = xFor(d) + head + img + rows + `<div class="actions">${btns}</div>`; }
+A.addrKeep = (v, el) => { const d = el.closest('dialog'); d._fix.keep[+el.dataset.k] = v === '1'; };
+A.addrAccept = (v, el) => { const d = el.closest('dialog'), f = d._fix, h = byId('Households', f.id); if (!h) return d.close();
+  const row = { id: h.id, confirmedOn: TODAY, updatedOn: TODAY }; f.ch.forEach((c, i) => { if (f.keep[i]) row[c.field] = c.suggested; });
+  const n = Object.keys(row).length - 3; write({ t: 'Households', row }); d.close(); toast(n ? `Updated ${n} field${n === 1 ? '' : 's'} · marked as confirmed` : 'Marked as confirmed');
+  const hit = S.Mailings.filter(m => m.status !== 'done' && mailChanged(mailItem(m, byId('Households', h.id)), byId('Households', h.id))); if (n && hit.length) setTimeout(() => toast(`Heads up: you already addressed ${hit.map(m => m.title).join(', ')} with the old details`), 2700); };
+A.addrSame = (v, el) => { const d = el.closest('dialog'), f = d._fix; write({ t: 'Households', row: { id: f.id, confirmedOn: TODAY } }); d.close(); toast('Marked as confirmed'); };
 A.cNew = () => form('New contact', [F('first', 'First name'), F('last', 'Last name'),
     F('street', 'Street'), F('street2', 'Apt, unit or PO box'), F('city', 'City or town'), F('state', 'State'), F('zip', 'Zip'), F('country', 'Country', 'text', null, { ph: 'United States' }),
     F('phone', 'Cell phone', 'tel'), F('email', 'Email'), F('birthday', 'Birthday', 'text', null, { ph: 'e.g. June 21, or 6/21/1985' }),

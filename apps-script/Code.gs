@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.55 (2026-11-29)
+ * Version 3.56 (2026-11-29)
+ *   3.56: Check an address from a photo of an envelope (addr_check): Claude compares the return address with that one card and suggests changes.
  *   3.55: Mailings and MailItems tabs (envelope sessions for contacts).
  *   3.54: Contacts (Households and Contacts tabs), kept out of everything sent to the assistant.
  *   3.53: Vacations (Vacations tab; Events gets a vacation column): people away skip school runs, rides, work, home weather reminders, the morning summary and the assistant's gap-spotting; vacation events still count.
@@ -325,6 +326,7 @@ function doPost(e) {
   if (b.action === 'ping') return json_({ ok: true, me: me, tables: {}, seen: seenAll_() });
   if (b.action === 'cal') return json_({ ok: true, me: me, tables: {}, seen: seenAll_(), cal: calCached_(b.start, b.days), calStart: b.start });
   if (b.action === 'boot') return json_(boot_(b, me));
+  if (b.action === 'addr_check') { var ac; try { ac = addrCheck_(b); } catch (err) { ac = { ok: false, error: String(err && err.message || err) }; } if (ac.ok !== false) ac.ok = true; return json_(ac); }   // reads only; the Claude call can take a while, so it runs outside the lock
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);
   try {
@@ -682,6 +684,39 @@ function photoAdd_(b, me) {
     name: orig, mime: pic && mime === 'image/jpeg' ? '' : mime });
   if (b.log) log_(me, b.log, 'Photos', r.id);
   return { photo: r.id };
+}
+// ---------- Check an address from a photo of an envelope ----------
+// The photo (already saved on the household's card) and ONLY that household's details go to Claude, only when someone taps
+// Check address. It reads the sender's (return) address and says what differs. Nothing is changed here: the app shows the
+// suggestions and the person accepts or ignores each one.
+var ADDR_FIELDS = ['street', 'street2', 'city', 'state', 'zip', 'country'];
+function addrCheck_(b) {
+  var h = get_('Households', b.household), p = get_('Photos', b.photo);
+  if (!h) return { ok: false, error: 'That household is gone.' };
+  if (!p || p.table !== 'Households' || p.ref !== h.id || !p.fileId) return { ok: false, error: 'Take the photo again: it did not save.' };
+  var blob = DriveApp.getFileById(p.fileId).getBlob(), mime = blob.getContentType() || 'image/jpeg';
+  if (!/^image\/(jpeg|png|gif|webp)$/.test(mime)) return { ok: false, error: 'That photo type cannot be read. Try a JPEG.' };
+  var people = rows_('Contacts').filter(function (c) { return c.household === h.id; }).map(function (c) { return [c.title, c.first, c.last].filter(Boolean).join(' ') + (c.role === 'kid' ? ' (kid)' : ''); });
+  var card = { people: people, envelopeName: h.together || h.family || '', street: h.street || '', street2: h.street2 || '', city: h.city || '', state: h.state || '', zip: h.zip || '', country: h.country || 'United States' };
+  var S = { type: 'string' }, o = function (props) { return { type: 'object', additionalProperties: false, required: Object.keys(props), properties: props }; };
+  var schema = o({ readable: { type: 'boolean' }, nameMatches: { type: 'boolean' }, senderName: S, seen: o({ street: S, street2: S, city: S, state: S, zip: S, country: S }),
+    changes: { type: 'array', items: o({ field: { type: 'string', enum: ADDR_FIELDS }, suggested: S, confidence: { type: 'string', enum: ['high', 'medium', 'low'] }, reason: S }) }, note: S });
+  var system = 'You check one contact\'s mailing address against a photo of an envelope a family received from them. Read the SENDER (return) address: usually the top-left corner or the back flap, ' +
+    'printed, on a label or handwritten. Ignore the recipient address (that is the family receiving the mail) and the postmark. ' +
+    'readable: false if no sender address can be read. senderName: the name(s) as written. nameMatches: true only if the sender is clearly someone on the card (a first or last name of a person in "people", ' +
+    'allowing nicknames, a missing middle name, "The X Family" and the like). A business, a different family or a blank sender is false. seen: the sender address exactly as read, split into fields ("" when missing; the US unless another country is written). ' +
+    'changes: only when nameMatches is true, one entry per field that really differs from the card. Ignore differences of case, punctuation, Street vs St and other standard abbreviations, ZIP+4 extensions, and a missing country for a US address. ' +
+    'Use the card\'s style (e.g. "St", "Rd") in suggested. confidence: high when clearly legible, medium if partly unclear, low if guessed (handwriting, blur). reason: a few plain words, e.g. "the envelope says 41, not 14". ' +
+    'note: one short sentence for the person, e.g. "Matches the card." or "The sender is a business, not this family." No emoji.';
+  var content = [{ type: 'image', source: { type: 'base64', media_type: mime, data: Utilities.base64Encode(blob.getBytes()) } },
+    { type: 'text', text: 'The contact card:\n' + JSON.stringify(card) }];
+  var r = claude_(system, content, schema, 'medium', 1500);
+  if (r.nokey) return { ok: false, error: 'The assistant needs its API key first (Apps Script, Script properties, ANTHROPIC_API_KEY).' };
+  if (r.error) return { ok: false, error: r.error };
+  if (r.refused || !r.data) return { ok: false, error: 'Claude could not read that photo. Try another.' };
+  var d = r.data, changes = d.nameMatches ? (d.changes || []).filter(function (c) { return ADDR_FIELDS.indexOf(c.field) >= 0 && String(c.suggested || '') !== String(h[c.field] || ''); })
+    .map(function (c) { return { field: c.field, current: h[c.field] || '', suggested: String(c.suggested || '').slice(0, 120), confidence: c.confidence, reason: String(c.reason || '').slice(0, 160) }; }) : [];
+  return { result: { readable: !!d.readable, nameMatches: !!d.nameMatches, senderName: String(d.senderName || '').slice(0, 120), seen: d.seen || {}, changes: changes, note: String(d.note || '').slice(0, 200) } };
 }
 function photoTrash_(fileId) { try { DriveApp.getFileById(fileId).setTrashed(true); } catch (e) { console.error(e); } }
 
