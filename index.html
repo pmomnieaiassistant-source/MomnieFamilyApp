@@ -357,6 +357,17 @@
   .rmbtn { position:relative; flex:0 0 auto; width:44px; height:44px; border:0; border-radius:10px; background:none; color:var(--muted); display:flex; align-items:center; justify-content:center; padding:0; }
   .rmbtn.on { color:var(--accent); } .rmbtn i { position:absolute; top:5px; right:4px; min-width:16px; height:16px; border-radius:8px; background:var(--accent); color:var(--onacc); font:800 10px/16px inherit; font-style:normal; text-align:center; }
   .rshade { position:fixed; inset:0; z-index:6; }
+  /* Contacts A-Z: thin letter rail on the left (hold and slide to jump) and a divider per letter */
+  .azlist { padding-left:14px; }
+  .azdiv { margin:16px 12px 2px 14px; padding-bottom:4px; border-bottom:1px solid var(--line); font-size:12px; font-weight:700; letter-spacing:.6px; color:var(--muted); }
+  .azbar { position:fixed; z-index:4; left:0; top:calc(env(safe-area-inset-top) + 130px); bottom:calc(96px + env(safe-area-inset-bottom)); width:22px; display:flex; flex-direction:column; justify-content:center; align-items:center;
+    touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  .azbar b { display:block; width:22px; text-align:center; font-size:9.5px; line-height:1; padding:1.6px 0; font-weight:600; color:var(--muted); opacity:.35; transition:color .15s, opacity .15s, transform .15s; }
+  .azbar b.has { opacity:.8; } .azbar b.cur { color:var(--accent); opacity:1; font-weight:800; }
+  .azbar.hold { background:linear-gradient(90deg, var(--soft), transparent); } .azbar.hold b.cur { transform:scale(1.5) translateX(3px); }
+  .azpop { position:fixed; z-index:9; left:50%; top:42%; width:72px; height:72px; margin:-36px 0 0 -36px; border-radius:20px; background:var(--blur); -webkit-backdrop-filter:blur(20px); backdrop-filter:blur(20px);
+    box-shadow:var(--shadow); display:grid; place-items:center; font-size:38px; font-weight:800; color:var(--text); opacity:0; transform:scale(.85); transition:opacity .15s, transform .15s; pointer-events:none; }
+  .azpop.on { opacity:1; transform:none; }
   .rmenu { position:absolute; right:12px; top:62px; z-index:7; width:min(320px, calc(100% - 24px)); max-height:70vh; overflow:auto; padding:14px; border-radius:18px; background:var(--card); border:1px solid var(--line); box-shadow:0 12px 32px rgba(15,23,42,.22); }
   .rmopt { display:flex; align-items:center; gap:8px; width:100%; border:0; background:none; padding:9px 4px; font:inherit; font-size:15px; font-weight:600; color:var(--text); text-align:left; border-radius:10px; }
   .rmopt.on { color:var(--accent); } .rmtags { display:flex; flex-wrap:wrap; gap:6px; margin-top:8px; }
@@ -440,7 +451,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.42 · Nov 29, 2026';
+const APP_VERSION = '16.43 · Nov 29, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -2301,16 +2312,19 @@ function vHH() {
     const pins = S.Mailings.filter(m => m.status !== 'done').sort((a, b) => String(b.created).localeCompare(String(a.created))).map(m => { const c = mailCounts(m), pct = c.total ? Math.round(c.sent / c.total * 100) : 0;
       return `<div class="box hcard mpin" data-a="hhGo" data-v="mail:${esc(m.id)}"><div class="row"><div class="hicon" style="--hc:#b0567a">${ic('mail', 20)}</div><div class="grow"><div class="htitle">${esc(m.title)}</div>
         <div class="small muted">${c.sent} of ${c.total} addressed${c.skip ? ' · ' + c.skip + ' skipped' : ''}${c.changed ? ` · <span class="red">${c.changed} changed</span>` : ''}</div><div class="mbar"><i style="width:${pct}%"></i></div></div><span class="chev">›</span></div></div>`; }).join('');
-    let body;
-    if (CVIEW === 'people') { const ppl = S.Contacts.filter(c => { const h = byId('Households', c.household) || {}; return hit(h, [c]) || (q && norm(cName(c)).includes(q) && (!CTAG || tagsOf(h).includes(CTAG))); }).sort((a, b) => (a.last || a.first).localeCompare(b.last || b.first) || a.first.localeCompare(b.first));
-      body = ppl.map(c => { const h = byId('Households', c.household); return acard((CSEL && CSELT === 'people' ? `data-a="cPick" data-v="${esc(c.id)}"` : `data-a="open" data-t="Contacts" data-id="${esc(c.id)}" data-lp="people|${esc(c.id)}"`) + ' data-nolink', (CSEL && CSELT === 'people' ? `<span class="check sq ${CSEL.has(c.id) ? 'on' : ''}" style="margin-right:8px">${CSEL.has(c.id) ? '✓' : ''}</span>` : '') + esc(cName(c)) + (c.role === 'kid' ? ' <span class="muted small">kid</span>' : ''), [h ? esc(addrName(h)) : 'No household', [c.birthday && 'Birthday ' + bdayTxt(c.birthday), c.phone].filter(Boolean).map(esc).join(' · ')], ''); }).join('');
+    let body, az = null;
+    if (CVIEW === 'people') { const ppl = S.Contacts.filter(c => { const h = byId('Households', c.household) || {}; return hit(h, [c]) || (q && norm(cName(c)).includes(q) && (!CTAG || tagsOf(h).includes(CTAG))); }).sort((a, b) => azCmp(a.last || a.first, b.last || b.first) || a.first.localeCompare(b.first));
+      az = azGroups(ppl, c => c.last || c.first);
+      body = ppl.map(c => { const h = byId('Households', c.household); return az.div(c) + acard((CSEL && CSELT === 'people' ? `data-a="cPick" data-v="${esc(c.id)}"` : `data-a="open" data-t="Contacts" data-id="${esc(c.id)}" data-lp="people|${esc(c.id)}"`) + ' data-nolink', (CSEL && CSELT === 'people' ? `<span class="check sq ${CSEL.has(c.id) ? 'on' : ''}" style="margin-right:8px">${CSEL.has(c.id) ? '✓' : ''}</span>` : '') + esc(cName(c)) + (c.role === 'kid' ? ' <span class="muted small">kid</span>' : ''), [h ? esc(addrName(h)) : 'No household', [c.birthday && 'Birthday ' + bdayTxt(c.birthday), c.phone].filter(Boolean).map(esc).join(' · ')], ''); }).join('');
       body = `<div class="pad small muted" style="padding-top:2px">${ppl.length} ${ppl.length === 1 ? 'person' : 'people'}${CTAG ? ' · ' + esc(CTAG) : ''}</div>` + body; }
-    else { const hs = S.Households.filter(h => hit(h, hhPeople(h))).sort((a, b) => (hhPeople(a)[0] || {}).last > (hhPeople(b)[0] || {}).last ? 1 : -1);
+    else { const hkey = h => { const p = hhPeople(h)[0] || {}; return p.last || p.first || addrName(h); }, hs = S.Households.filter(h => hit(h, hhPeople(h))).sort((a, b) => azCmp(hkey(a), hkey(b)) || addrName(a).localeCompare(addrName(b)));
+      az = azGroups(hs, hkey);
       body = `<div class="pad small muted" style="padding-top:2px">${hs.length} household${hs.length === 1 ? '' : 's'}${CTAG ? ' · ' + esc(CTAG) : ''}</div>` + hs.map(h => { const ppl = hhPeople(h), kidsL = ppl.filter(c => c.role === 'kid');
-        return acard((CSEL && CSELT === 'households' ? `data-a="cPick" data-v="${esc(h.id)}"` : `data-a="open" data-t="Households" data-id="${esc(h.id)}" data-lp="households|${esc(h.id)}"`) + ' data-nolink', (CSEL && CSELT === 'households' ? `<span class="check sq ${CSEL.has(h.id) ? 'on' : ''}" style="margin-right:8px">${CSEL.has(h.id) ? '✓' : ''}</span>` : '') + esc(addrName(h)), [esc(addrLines(h).join(', ')) || '<span class="red">No address</span>', kidsL.length ? 'Kids: ' + kidsL.map(c => esc(c.first) + (c.birthday ? ' (' + esc(bdayTxt(c.birthday)) + ')' : '')).join(', ') : '', tagsOf(h).length ? esc(tagsOf(h).join(' · ')) : ''], ''); }).join(''); }
+        return az.div(h) + acard((CSEL && CSELT === 'households' ? `data-a="cPick" data-v="${esc(h.id)}"` : `data-a="open" data-t="Households" data-id="${esc(h.id)}" data-lp="households|${esc(h.id)}"`) + ' data-nolink', (CSEL && CSELT === 'households' ? `<span class="check sq ${CSEL.has(h.id) ? 'on' : ''}" style="margin-right:8px">${CSEL.has(h.id) ? '✓' : ''}</span>` : '') + esc(addrName(h)), [esc(addrLines(h).join(', ')) || '<span class="red">No address</span>', kidsL.length ? 'Kids: ' + kidsL.map(c => esc(c.first) + (c.birthday ? ' (' + esc(bdayTxt(c.birthday)) + ')' : '')).join(', ') : '', tagsOf(h).length ? esc(tagsOf(h).join(' · ')) : ''], ''); }).join(''); }
     const selBar = CSEL ? `<div class="selbar"><span><b>${CSEL.size}</b> selected</span><button class="lnk" data-a="cSelAll">Select all shown</button><button class="lnk" data-a="cSelect">Cancel</button>
       <div class="row" style="gap:8px;width:100%"><button class="btn sm" data-a="bulkEdit" ${CSEL.size ? '' : 'disabled'}>${ic('pen', 16)}Edit all</button><button class="btn gray sm" data-a="confirmSetup" ${CSEL.size ? '' : 'disabled'}>${ic('msg', 16)}Confirm by text</button></div></div>` : '';
-    return back + top + (CSEL ? '' : pins) + (body || '<div class="empty">No contacts match.</div>') + `<div style="height:90px"></div>` + (CSEL ? selBar : plusMenu([['Add / update contacts', 'users', 'cAddContact'], ['New mailing', 'mail', 'cAddMailing']], 'Add or update contacts, or start a mailing')); }
+    const azOn = az && az.n >= 15;
+    return back + top + (CSEL ? '' : pins) + (body ? (azOn ? `<div class="azlist">${body}</div>${az.bar()}` : body.replace(/<div class="azdiv"[^>]*>[^<]*<\/div>/g, '')) : '<div class="empty">No contacts match.</div>') + `<div style="height:90px"></div>` + (CSEL ? selBar : plusMenu([['Add / update contacts', 'users', 'cAddContact'], ['New mailing', 'mail', 'cAddMailing']], 'Add or update contacts, or start a mailing')); }
   if (HH === 'vacations') { const vs = S.Vacations.slice().sort((a, b) => b.from.localeCompare(a.from)), now = vs.filter(v => (v.to || v.from) >= TODAY).reverse(), past = vs.filter(v => (v.to || v.from) < TODAY),
       card = v => acard(`data-a="open" data-t="Vacations" data-id="${esc(v.id)}"`, esc(v.name || 'Vacation'), [esc((v.where ? v.where + ' · ' : '') + fmtDate(v.from) + (v.to && v.to !== v.from ? ' – ' + fmtDate(v.to) : '') + ' ' + v.from.slice(0, 4)), esc(joinNames(vacWho(v)))], v.from <= TODAY && (v.to || v.from) >= TODAY ? 'Away now' : '');
     return back + `<div class="pad small muted">Set the dates you're away. The usual school, work, activities, rides and dinners pause for the people going, and the assistant stops pointing out gaps. Events marked as vacation events still show.</div>` +
@@ -2757,6 +2771,32 @@ function vFeed() {
 const FEED_ADD = () => [aiCanUse() && ['Ask the assistant', 'spark', 'fabAsk'], ['Grocery item', 'cart', 'fabGroc'], ['New event', 'planner', 'fabEvent'], ['New to-do', 'todo', 'fabTodo'], ['New list', 'check', 'fabList'], ['New post', 'msg', 'fabPost']].filter(Boolean);
 let FABON = false;
 /** A round + that pops up its options above it (the Feed's, and the same look elsewhere, like Contacts). items: [label, icon, action] */
+// ----- A-Z for long lists: azGroups(items, key) gives a divider before each new letter and the letter rail.
+const AZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('');
+const azOf = k => { const c = String(k || '').normalize('NFD').replace(/[^A-Za-z0-9]/g, '').charAt(0).toUpperCase(); return /[A-Z]/.test(c) ? c : '#'; };
+const azCmp = (a, b) => (azOf(a) === '#') - (azOf(b) === '#') || String(a || '').localeCompare(String(b || ''), 'en', { sensitivity: 'base' });
+function azGroups(items, key) { const has = new Set(), seen = new Set(); items.forEach(x => has.add(azOf(key(x))));
+  return { n: items.length,
+    div: x => { const L = azOf(key(x)); if (seen.has(L)) return ''; seen.add(L); return `<div class="azdiv" data-az="${L}">${L}</div>`; },
+    bar: () => `<div class="azbar" aria-label="Jump to letter">${AZ.map(L => `<b class="${has.has(L) ? 'has' : ''}" data-l="${L}">${L}</b>`).join('')}</div><div class="azpop"></div>` }; }
+function azJump(L) { const ds = [...document.querySelectorAll('#view .azdiv')]; if (!ds.length) return;
+  const i = AZ.indexOf(L), d = ds.slice().sort((a, b) => AZ.indexOf(a.dataset.az) - AZ.indexOf(b.dataset.az)).find(x => AZ.indexOf(x.dataset.az) >= i) || ds[ds.length - 1], v = $('view');
+  scrollToY(viewY() + d.getBoundingClientRect().top - v.getBoundingClientRect().top - 6); azMark(d.dataset.az); }
+function azMark(L) { document.querySelectorAll('.azbar b').forEach(b => b.classList.toggle('cur', b.dataset.l === L)); }
+let AZHOLD = null;
+function azFrom(e) { const bar = document.querySelector('.azbar'); if (!bar) return; const bs = [...bar.querySelectorAll('b')];
+  const y = e.clientY, b = bs.reduce((best, x) => { const r = x.getBoundingClientRect(), dd = Math.abs(r.top + r.height / 2 - y); return dd < best.dd ? { x, dd } : best; }, { x: bs[0], dd: 1e9 }).x;
+  if (b.dataset.l === AZHOLD) return; AZHOLD = b.dataset.l; azJump(AZHOLD); bar.querySelectorAll('b').forEach(x => x.classList.toggle('cur', x === b));
+  const p = document.querySelector('.azpop'); if (p) { p.textContent = AZHOLD; p.classList.add('on'); } }
+document.addEventListener('pointerdown', e => { const bar = e.target.closest && e.target.closest('.azbar'); if (!bar) return; e.preventDefault(); AZHOLD = '';
+  bar.classList.add('hold'); try { bar.setPointerCapture(e.pointerId); } catch (x) { } azFrom(e); });
+document.addEventListener('pointermove', e => { if (AZHOLD !== null) { e.preventDefault(); azFrom(e); } }, { passive: false });
+const azEnd = () => { if (AZHOLD === null) return; AZHOLD = null; const bar = document.querySelector('.azbar'); if (bar) bar.classList.remove('hold'); const p = document.querySelector('.azpop'); if (p) setTimeout(() => p.classList.remove('on'), 250); };
+document.addEventListener('pointerup', azEnd); document.addEventListener('pointercancel', azEnd);
+// As the list scrolls, the rail lights up the letter you're in.
+let azRaf = 0; document.addEventListener('scroll', e => { if (AZHOLD !== null || e.target.id !== 'view' || azRaf || !document.querySelector('.azbar')) return;
+  azRaf = requestAnimationFrame(() => { azRaf = 0; const top = $('view').getBoundingClientRect().top + 40; let cur = ''; for (const d of document.querySelectorAll('#view .azdiv')) { if (d.getBoundingClientRect().top <= top) cur = d.dataset.az; else break; }
+    azMark(cur || (document.querySelector('#view .azdiv') || {}).dataset?.az); }); }, true);
 const plusMenu = (items, label) => `<div class="fabwrap ${FABON ? 'fabon' : ''}"><div class="fabbg" data-a="fabClose"></div>
   <div class="fabm" role="menu" aria-hidden="${!FABON}">${items.map(([l, i, a]) => `<button data-a="${a}" role="menuitem" ${FABON ? '' : 'tabindex="-1"'}>${ic(i, 20)}${esc(l)}</button>`).join('')}</div>
   <button class="fabx" data-a="fabFeed" aria-label="${esc(label)}" aria-expanded="${FABON}" aria-haspopup="menu">${ic('plus', 26)}</button></div>`;
