@@ -471,7 +471,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.55 · Nov 30, 2026';
+const APP_VERSION = '16.56 · Nov 30, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -3826,6 +3826,7 @@ const PAGES = {
   houses: () => '<h2>House</h2>' + ['Boston', 'Cape'].map(h => `<h3>${h === 'Cape' ? 'Cape house' : h}</h3>` + (S.HouseCards.filter(c => c.house === h).sort((a, b) => a.kind.localeCompare(b.kind)).map(c => rowLi('HouseCards', c.id, c.title, c.kind === 'upkeep' ? `Every ${c.everyMonths || '?'} months · next ${c.nextDue ? fmtDay(c.nextDue) : 'not set'}` : (c.body || '').slice(0, 50))).join('') || '<div class="small muted">Nothing here yet.</div>')).join('') +
     addBtn('HouseCards', 'Add info or upkeep') + '<h3>Locations (for weather)</h3>' + S.Houses.map(h => `<div class="li" style="padding:10px 0" data-a="editH" data-v="${h.id}"><div class="grow"><div class="ti">${esc(h.name)}</div><div class="small muted">${esc(h.lat)}, ${esc(h.lon)}</div></div><span class="chev">›</span></div>`).join(''),
   memories: () => `<h2>Quotes and memories</h2><div class="kv">${S.Quotes.length} wedding quote${S.Quotes.length === 1 ? '' : 's'} and ${S.Memories.length} "this day" memor${S.Memories.length === 1 ? 'y' : 'ies'} saved.</div><div class="kv muted small">Add them in the Sheet: the Quotes tab (quote, author) and the Memories tab (date, note, and an optional link to a photo in Google Drive). On a day with a quote or memory, a splash screen shows the first time each of you opens the app.</div>
+    <label class="check-row" style="margin-top:12px"><input type="checkbox" data-c="splashTog" ${['always'].includes(st('splashHidden', '')) ? '' : 'checked'}> Show the daily summary when I open the app</label>
     <div class="actions"><button class="btn gray" data-a="splashAgain">Show today's splash again</button></div>`,
   ai: () => { const rules = `<h3>Rules</h3><div class="small muted">Rules in plain English. Each time the assistant runs it checks them all and posts a note only when one applies, to the people that rule names.</div>` +
       (S.ai_rules.map(aiRuleRow).join('') || '<div class="empty">No rules yet.</div>') + `<div class="actions">${aiAskBtn('general')}</div>`;
@@ -3917,16 +3918,17 @@ function splash(force) {
   const closedToday = k => !force && store.get('splashClosed|' + k) === TODAY;   // Close: not again today (a reload doesn't bring it back)
   const q = S.Updates.filter(u => (u.title || u.message) && !list(u.hiddenFrom).includes(ME) && !closedToday(u.id)).sort((a, b) => (b.date || '').localeCompare(a.date || '')).map(u => ({ u }));
   const dly = S.Activity.find(a => a.type === 'daily' && a.time.slice(0, 10) === TODAY);
-  if (dly && (force || (st('splashHidden', '') !== TODAY && !closedToday('daily')))) q.push({ a: dly });
+  if (dly && (force || (!['always', TODAY].includes(st('splashHidden', '')) && !closedToday('daily')))) q.push({ a: dly });
   if (force && !dly) toast('Nothing to show today.');
   const next = () => { const x = q.shift(); if (!x) return;
     const d = sheet(x.u ? `<div class="small muted b">${x.u.label ? esc(String(x.u.label).toUpperCase()) : "WHAT'S NEW"}${x.u.date ? ' · ' + fmtDate(x.u.date) : ''}</div><h2 style="margin-top:6px">${esc(x.u.title)}</h2><div style="text-align:left">${md(x.u.message)}</div>` : `<div class="small muted b">${fmtLong(TODAY).toUpperCase()}</div><div style="margin-top:10px">${dailyHTML(x.a)}</div>`, 'splash');
     d.insertAdjacentHTML('beforeend', '<div class="actions"><button class="btn gray" style="flex:1" data-a="close">Close</button><button class="btn dark" data-a="splashHide">Hide</button></div>');
-    d._hide = () => x.u ? write({ t: 'Updates', row: { id: x.u.id, hiddenFrom: list(x.u.hiddenFrom).concat(ME).join(', ') } }) : setSt('splashHidden', TODAY);
+    d._hide = () => x.u ? write({ t: 'Updates', row: { id: x.u.id, hiddenFrom: [...new Set(list((byId('Updates', x.u.id) || x.u).hiddenFrom).concat(ME))].join(', ') } }) : (toast("Hidden for good. Turn it back on in Settings, Quotes and memories."), setSt('splashHidden', 'always'));   // Hide sticks: the daily summary no longer comes back tomorrow
     d.addEventListener('close', () => { store.set('splashClosed|' + (x.u ? x.u.id : 'daily'), TODAY); setTimeout(next, 150); }); };
   next();
 }
 A.splashHide = async (v, el) => { const d = el.closest('dialog'); el.disabled = true; await d._hide(); d.close(); };
+A.splashTog = on => { setSt('splashHidden', on ? '' : 'always'); setTimeout(refresh, 100); };
 A.splashAgain = (v, el) => { A.close(v, el); splash(true); };
 
 // ---------- start ----------
