@@ -471,7 +471,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.57 · Nov 30, 2026';
+const APP_VERSION = '16.58 · Nov 30, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -3869,7 +3869,8 @@ const standalone = () => navigator.standalone === true || matchMedia('(display-m
 let swReg = null;
 function loadScript(src) { return new Promise((res, rej) => { const x = document.createElement('script'); x.src = src; x.onload = res; x.onerror = () => rej(new Error("Couldn't load " + src)); document.head.appendChild(x); }); }
 async function fbToken() {
-  if (!self.firebase) { await loadScript(`https://www.gstatic.com/firebasejs/${FBV}/firebase-app-compat.js`); await loadScript(`https://www.gstatic.com/firebasejs/${FBV}/firebase-messaging-compat.js`); }
+  if (!self.firebase) await loadScript(`https://www.gstatic.com/firebasejs/${FBV}/firebase-app-compat.js`);
+  if (!firebase.messaging) await loadScript(`https://www.gstatic.com/firebasejs/${FBV}/firebase-messaging-compat.js`);   // the live ping may have loaded Firebase first
   if (!firebase.apps.length) firebase.initializeApp(FB);
   swReg = swReg || await navigator.serviceWorker.ready;
   return firebase.messaging().getToken({ vapidKey: self.FIREBASE_VAPID_KEY, serviceWorkerRegistration: swReg });
@@ -3952,14 +3953,14 @@ async function boot() {
   const cached = readCache();
   if (cached) { render(); $('sync').classList.add('on'); }
   try { await load(); } catch (e) { if (!PIN) return; if (cached) toast("Couldn't refresh. Showing the last copy."); else $('view').innerHTML = `<div class="empty">${esc(e.message)}<br><br><button class="btn" data-a="reload">Try again</button></div>`; $('sync').classList.remove('on'); return; }
-  $('sync').classList.remove('on'); splash(); geo(); shareLoc(); pushInit();
+  $('sync').classList.remove('on'); splash(); geo(); shareLoc(); pushInit(); liveStart();
 }
 A.reload = async () => { try { await load(); toast('Up to date'); } catch (e) { toast(e.message); } };
 // While the app is open, check in every minute so the other person sees you as active (and you see them).
 // ----- Live sync: every few seconds the phone asks the script "what changed since version N?" and gets back only those tabs, so a tick,
 // a new to-do or a list item from the other phone shows up within seconds. Every 3 s while you're using the app, every 10 s when idle,
 // paused when it's in the background (and it catches up the moment you come back). Nothing is redrawn while you're typing or dragging.
-let lastTouch = Date.now(), ptrDown = false, syncing = false, SYNC_LATE = false;
+let lastTouch = Date.now(), ptrDown = false, syncing = false, SYNC_LATE = false, LIVE = false;   // LIVE: the Firebase live ping is connected (see below)
 ['pointerdown', 'keydown', 'wheel'].forEach(ev => addEventListener(ev, () => { lastTouch = Date.now(); }, true));
 addEventListener('pointerdown', () => { ptrDown = true; }, true); ['pointerup', 'pointercancel'].forEach(ev => addEventListener(ev, () => { ptrDown = false; liveLate(); }, true));
 const typingNow = () => { const a = document.activeElement; return !!a && /^(TEXTAREA|SELECT)$/.test(a.tagName) || (!!a && a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit)$/.test(a.type)); };
@@ -3969,7 +3970,23 @@ document.addEventListener('focusout', () => setTimeout(liveLate, 50));
 async function syncNow() { if (syncing || document.hidden || !ME || busy || loading || outbox.length || VER === null) return; syncing = true;
   try { const r = await api('sync', { since: VER }); if (r.tables && Object.keys(r.tables).length) { if (liveBusy()) SYNC_LATE = true; else refresh(); } paintSeen(); }
   catch (e) { /* offline or a hiccup: try again next time */ } finally { syncing = false; } }
-(function loop() { setTimeout(async () => { await syncNow(); loop(); }, document.hidden ? 15000 : Date.now() - lastTouch > 120000 ? 10000 : 3000); })();
+(function loop() { setTimeout(async () => { await syncNow(); loop(); }, document.hidden ? 15000 : LIVE ? 30000 : Date.now() - lastTouch > 120000 ? 10000 : 3000); })();
+// ----- Live ping: the script writes its change number to Firebase Realtime Database (sync/ver) on every change; listening to it
+// means the other phone hears about a change within a second and syncs at once. Only that number is in Firebase, no data.
+// While it's connected the regular check slows to every 30 s (a safety net); if it isn't, the 3-second check carries on.
+function syncSoon(tries) { if (busy || loading || outbox.length || syncing || VER === null) { if ((tries || 0) < 12) setTimeout(() => syncSoon((tries || 0) + 1), 700); return; } syncNow(); }   // busy saving: try again shortly
+async function liveStart() {
+  if (!FB.projectId || self.__liveOn) return; self.__liveOn = true;
+  try {
+    if (!self.firebase) await loadScript(`https://www.gstatic.com/firebasejs/${FBV}/firebase-app-compat.js`);
+    if (!firebase.database) await loadScript(`https://www.gstatic.com/firebasejs/${FBV}/firebase-database-compat.js`);
+    if (!firebase.apps.length) firebase.initializeApp(FB);
+    const db = firebase.app().database(self.FIREBASE_DB_URL || `https://${FB.projectId}-default-rtdb.firebaseio.com`);
+    let up = false, got = false; const set = () => { LIVE = up && got; };
+    db.ref('.info/connected').on('value', s => { up = !!s.val(); set(); if (up) syncSoon(); });
+    db.ref('sync/ver').on('value', s => { got = true; set(); const v = +s.val(); if (v && VER !== null && v > VER) syncSoon(); }, () => { got = false; set(); });   // no database or no access: keep the quick check
+  } catch (e) { LIVE = false; }
+}
 setInterval(() => { if (document.hidden || !ME) paintSeen(); }, 60000);
 // Typing "@" in a message or a comment shows people to tag; tapping one fills in the name.
 let mentionEl = null;

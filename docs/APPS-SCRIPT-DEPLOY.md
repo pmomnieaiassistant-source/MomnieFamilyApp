@@ -35,3 +35,17 @@ The workflow uses clasp 3. A login made with clasp 2 (which saves `token` instea
 ## Live sync (script 3.63, app 16.57)
 
 The app asks the script "what changed since version N?" every 3 seconds while it is in use (10 seconds when idle, paused in the background) and redraws only when something is new, so a tick, to-do or list item from the other phone shows up within a few seconds. The script keeps a change counter in the script property `DATAVER` (bumped after every save, the daily jobs, school posts and hand edits to the Sheet) and answers the read-only `sync` action without taking the lock. The app never redraws while you are typing or dragging; it catches up when you finish.
+
+### Live ping through Firebase (script 3.64, app 16.58)
+
+On every change the script also writes the change number to Firebase Realtime Database at `sync/ver` (only that number, never data). Open apps listen to it and sync at once (about a second), and the regular check slows to every 30 seconds as a safety net. Without the database, or if it can't be reached, everything works as before (3-second check) and the script stops trying for 15 minutes at a time, so saves never slow down.
+
+One-time setup, in the Firebase console for project `momniefamilyapplication`:
+1. Build, Realtime Database, Create database. Location: United States (us-central1). Start in locked mode.
+2. Rules tab, replace everything with:
+   ```json
+   { "rules": { ".read": false, ".write": false, "sync": { ".read": true } } }
+   ```
+   and Publish. Anyone can read the change number; only the script (through `FIREBASE_SERVICE_ACCOUNT`, the same key push uses) can write.
+3. If the database address is not `https://momniefamilyapplication-default-rtdb.firebaseio.com` (another location), add it as the script property `RTDB_URL` and set `self.FIREBASE_DB_URL` to it in `config.js`.
+

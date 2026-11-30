@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.63 (2026-11-30)
+ * Version 3.64 (2026-11-30)
+ *   3.64: Live ping: each change number is also written to Firebase Realtime Database (sync/ver) so open phones sync at once.
  *   3.63: Live sync: a change counter (DATAVER) and a quick read-only sync action, so the other phone gets changes within seconds.
  *   3.62: Envelope sessions reserve their envelopes (mail_claim; MailItems by/claimed) so two people never address the same one.
  *   3.61: An open mailing adds an "Address envelopes" to-do for each spouse, kept current and ticked off when done (mailTodos_).
@@ -323,7 +324,31 @@ function bumpVer_(all) {
     if (!names.length) return;
     var v = verInfo_(); v.n++; names.forEach(function (t) { v.tv[t] = v.n; });
     PropertiesService.getScriptProperties().setProperty('DATAVER', JSON.stringify(v));
+    livePing_(v.n);
   } catch (e) { console.error(e); }
+}
+/** Tells the phones "something changed" the moment it happens: writes the change number to Firebase Realtime Database
+ *  (sync/ver), which each open app is listening to. Only that number goes to Firebase, never any data. Uses the same
+ *  FIREBASE_SERVICE_ACCOUNT as push. Database address: script property RTDB_URL, or the project's default one. If the
+ *  database isn't set up (or is unreachable) it stops trying for 15 minutes, so saves never slow down; the phones'
+ *  30-second check still catches every change. */
+function livePing_(n) {
+  var cache = CacheService.getScriptCache(); if (cache.get('rtdb_off')) return;
+  try {
+    var p = PropertiesService.getScriptProperties(), raw = p.getProperty('FIREBASE_SERVICE_ACCOUNT'); if (!raw) return;
+    var sa = JSON.parse(raw), url = (p.getProperty('RTDB_URL') || 'https://' + sa.project_id + '-default-rtdb.firebaseio.com').replace(/\/+$/, '');
+    var at = cache.get('rtdb_at');
+    if (!at) {
+      var now = Math.floor(Date.now() / 1000), b64 = function (x) { return Utilities.base64EncodeWebSafe(x).replace(/=+$/, ''); };
+      var head = b64(JSON.stringify({ alg: 'RS256', typ: 'JWT' })), claim = b64(JSON.stringify({ iss: sa.client_email, scope: 'https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }));
+      var sig = b64(Utilities.computeRsaSha256Signature(head + '.' + claim, sa.private_key));
+      var tr = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', { method: 'post', muteHttpExceptions: true, payload: { grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: head + '.' + claim + '.' + sig } });
+      at = (JSON.parse(tr.getContentText()) || {}).access_token; if (!at) { cache.put('rtdb_off', '1', 900); return; }
+      cache.put('rtdb_at', at, 3000);
+    }
+    var r = UrlFetchApp.fetch(url + '/sync/ver.json', { method: 'put', contentType: 'application/json', payload: JSON.stringify(n), headers: { Authorization: 'Bearer ' + at }, muteHttpExceptions: true });
+    if (r.getResponseCode() !== 200) { console.error('Live ping: ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200)); cache.put('rtdb_off', '1', 900); }
+  } catch (e) { console.error(e); cache.put('rtdb_off', '1', 900); }
 }
 function syncRoute_(b, me) {
   var v = verInfo_(), since = +b.since || 0, names = APP_TABLES().filter(function (t) { return t !== 'NeedsReview' && t !== 'ideas' && Math.max(v.tv[t] || 0, v.tv['*'] || 0) > since; }), out = {};
