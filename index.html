@@ -471,7 +471,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.58 · Nov 30, 2026';
+const APP_VERSION = '16.59 · Nov 30, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -3116,7 +3116,7 @@ const aiMk = (t, id, cls) => t && id && aiMade(t, id) ? `<span class="aimk ${cls
 let ASSIST = null, ASK_DRAFT = '', ASK_BUSY = '', ASK_PICS = [];
 const ANS_DRAFT = {};
 const jl = s => { try { const a = JSON.parse(s || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
-const ASK_IC = { Events: 'planner', Todos: 'todo', Activities: 'activity', Childcare: 'care', SchoolCal: 'school', HouseCards: 'house' };
+const ASK_IC = { Events: 'planner', Todos: 'todo', Activities: 'activity', Childcare: 'care', SchoolCal: 'school', HouseCards: 'house', Menus: 'meals', Recipes: 'book' };
 const askItem = ([t, id]) => { const r = byId(t, id); if (!r) return '';
   if (t === 'Overrides') { const [sid, k] = String(r.ref).replace('school:', '').split('|'), sch = byId('Schools', sid) || {};
     return `<div class="alert plain" data-a="schoolRide" data-v="${esc(sid + '|' + r.date + '|' + k)}">${ic('car', 16)}<span class="grow"><b>${esc((sch.short || sch.name || 'School') + ' ' + (RIDE_WORD[k] || 'run'))}</b><span class="small muted"> · ${esc(fmtDay(r.date))} · ${esc(r.pickup || 'no one')}</span></span>${ic('chev', 16)}</div>`; } const when = t === 'Childcare' ? fmtT(r.start) + '–' + fmtT(r.end) : t === 'Events' || t === 'SchoolCal' ? fmtDay(r.date) + (r.start ? ', ' + fmtT(r.start) : '') : t === 'Activities' ? actGroup(r).map(x => x.days + ' ' + fmtT(x.start)).join(' · ') : t === 'Todos' && r.due ? 'due ' + fmtDay(r.due) : '';
@@ -3145,6 +3145,17 @@ async function assistApply(plan, meta, req) {
     catch (e) { errs.push(e.message); }
     ASSIST = null;
   }
+  // Dinners: each night goes on the menu. A dish that matches no recipe becomes a new blank recipe (fill it in later).
+  if ((plan.dinners || []).length) { const ops = [], fresh = {}, newNames = [];
+    const findRec = n => S.Recipes.find(r => r.name && r.status !== 'archived' && norm(r.name) === norm(n)) || fresh[norm(n)];
+    plan.dinners.forEach(x => { const wk = mondayOf(x.date), day = DAYS[dowIdx(x.date)], id = wk + '-' + day; ensureWeek(wk);
+      let rid = x.recipeId && byId('Recipes', x.recipeId) ? x.recipeId : '';
+      if (!rid && x.newRecipe) { const hit = findRec(x.newRecipe);
+        if (hit) rid = hit.id; else { const r = { id: nid(), name: x.newRecipe, description: '', unique: '', pantry: '', steps: '', tags: '', link: '', ratings: '', status: '', addedBy: ME, created: TODAY };
+          fresh[norm(x.newRecipe)] = r; ops.push({ t: 'Recipes', row: r }); newNames.push(r.name); made.push(['Recipes', r.id]); rid = r.id; } }
+      ops.push({ t: 'Menus', row: { id, recipeId: rid, note: rid ? '' : x.note || '', kept: '1', skipped: '' } }); made.push(['Menus', id]); });
+    try { await write(ops); if (newNames.length) setTimeout(() => toast(`New recipe card${newNames.length === 1 ? '' : 's'} to fill in: ${newNames.join(', ')}`), 1800); }
+    catch (e) { errs.push(e.message); } }
   meta.made = made;
   const summary = [plan.summary, errs.length ? 'Could not save: ' + errs.join(' ') : '', plan.dropped && !made.length && !plan.question ? 'Some details were unclear.' : ''].filter(Boolean).join(' ');
   const status = plan.question ? 'question' : !made.length && errs.length ? 'error' : 'done';
@@ -3160,7 +3171,7 @@ A.askOpen = () => { const src = ($('title') || {}).textContent || 'the app';
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">${ASK_PICS.map((p, i) => `<span style="position:relative"><img src="${p}" alt="Photo ${i + 1}" style="width:64px;height:64px;object-fit:cover;border-radius:10px"><button class="chip" data-a="askPicDrop" data-v="${i}" aria-label="Remove photo" style="position:absolute;top:-6px;right:-6px;padding:2px 7px">×</button></span>`).join('')}
         ${ASK_PICS.length < 3 ? `<button class="btn gray sm" data-a="askPhoto">${ic('camera', 16)} Add photo</button>` : ''}</div>
       <div class="actions"><button class="btn" data-a="askSend" data-v="${esc(src)}" ${ASK_BUSY === 'new' ? 'disabled' : ''}>${ic('spark', 16)}${ASK_BUSY === 'new' ? 'Working on it…' : 'Send'}</button></div>
-      <div class="small muted">It can add events, weekly activities, to-dos and bills, caretaker requests, school calendar days and house cards, and read a photo (a flier, an invitation, a schedule). It also spots contact changes ("the Grouts moved to…", a holiday card) and shows them for you to check before anything changes. What it makes shows in the Feed, and if it needs a detail it asks you there.</div>
+      <div class="small muted">It can add events, weekly activities, to-dos and bills, caretaker requests, school calendar days, house cards and the week's dinners ("tacos Monday, salmon Tuesday, out Friday"; new dishes become recipe cards), and read a photo (a flier, an invitation, a schedule). It also spots contact changes ("the Grouts moved to…", a holiday card) and shows them for you to check before anything changes. What it makes shows in the Feed, and if it needs a detail it asks you there.</div>
       <h3>Requests</h3>${S.ai_requests.slice().sort((a, b) => (b.time || '').localeCompare(a.time || '')).slice(0, 40).map(q => { const refs = jl(q.refs).filter(([t, id]) => byId(t, id));
         return `<div class="areq"><div class="small muted">${esc(q.who)} · ${ago(q.time)}${q.source ? ' · from ' + esc(q.source) : ''}</div><div class="q">“${esc(q.text)}”</div>
           <div class="small" style="margin-top:2px">${q.status === 'question' ? `<span class="amb">Question:</span> ${esc(q.question)}` : q.status === 'error' ? `<span class="amb">Couldn't do it:</span> ${esc(q.summary)}` : esc(q.summary)}${q.status === 'cleared' ? ' <span class="muted">· settled, cleared from the Feed</span>' : ''}</div>
