@@ -471,7 +471,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.56 · Nov 30, 2026';
+const APP_VERSION = '16.57 · Nov 30, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -788,7 +788,9 @@ async function api(action, data = {}) {
   const sent = Date.now(), res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, passcode, ...data }) });
   const j = await res.json();
   if (!j.ok) { if (/passcode/i.test(j.error || '')) { store.set('tok', ''); store.set('cache', ''); PIN = ''; noKey(true); } throw new Error(j.error || 'Request failed'); }
-  ME = j.me && j.me.name ? j.me.name : j.me; if (j.tables) { Object.assign(S, j.tables); reapply(sent); } if (j.weather !== undefined) WX = j.weather; if (j.seen) SEEN = j.seen;
+  ME = j.me && j.me.name ? j.me.name : j.me; if (action === 'sync' && j.tables) { Object.keys(j.tables).forEach(t => { if (JSON.stringify(S[t]) === JSON.stringify(j.tables[t])) delete j.tables[t]; }); }   // our own writes come back too: only what is really new counts
+  if (j.ver !== undefined && (action === 'boot' || action === 'sync')) VER = j.ver;
+  if (j.tables) { Object.assign(S, j.tables); reapply(sent); } if (j.weather !== undefined) WX = j.weather; if (j.seen) SEEN = j.seen;
   if (j.cal) { const seen = new Set(j.cal.map(c => c.id + '@' + c.start)); CAL = (action === 'cal' ? CAL.filter(c => !seen.has(c.id + '@' + c.start)) : []).concat(j.cal); }
   saveCache();
   return j;
@@ -800,7 +802,7 @@ function readCache() { try { const c = JSON.parse(store.get('cache') || 'null');
 // ----- Saving -----
 // Changes show on screen right away and are sent to the Sheet in the background, one at a time and in order.
 // If a save fails, the app says so and re-reads everything from the Sheet.
-let busy = false;
+let busy = false, VER = null;
 const outbox = [], recent = [];
 const stamp = () => { const d = new Date(); return ymd(d) + 'T' + pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); };
 // Fields the script fills in on new rows, filled in here too so a new post or comment looks right before the script answers.
@@ -3954,7 +3956,21 @@ async function boot() {
 }
 A.reload = async () => { try { await load(); toast('Up to date'); } catch (e) { toast(e.message); } };
 // While the app is open, check in every minute so the other person sees you as active (and you see them).
-setInterval(() => { if (document.hidden || !ME || busy || loading) { paintSeen(); return; } api('ping').then(paintSeen, paintSeen); }, 60000);
+// ----- Live sync: every few seconds the phone asks the script "what changed since version N?" and gets back only those tabs, so a tick,
+// a new to-do or a list item from the other phone shows up within seconds. Every 3 s while you're using the app, every 10 s when idle,
+// paused when it's in the background (and it catches up the moment you come back). Nothing is redrawn while you're typing or dragging.
+let lastTouch = Date.now(), ptrDown = false, syncing = false, SYNC_LATE = false;
+['pointerdown', 'keydown', 'wheel'].forEach(ev => addEventListener(ev, () => { lastTouch = Date.now(); }, true));
+addEventListener('pointerdown', () => { ptrDown = true; }, true); ['pointerup', 'pointercancel'].forEach(ev => addEventListener(ev, () => { ptrDown = false; liveLate(); }, true));
+const typingNow = () => { const a = document.activeElement; return !!a && /^(TEXTAREA|SELECT)$/.test(a.tagName) || (!!a && a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit)$/.test(a.type)); };
+const liveBusy = () => !!ENV || (typeof AZHOLD !== 'undefined' && AZHOLD !== null) || ptrDown || typingNow();
+function liveLate() { if (SYNC_LATE && !liveBusy()) { SYNC_LATE = false; refresh(); } }
+document.addEventListener('focusout', () => setTimeout(liveLate, 50));
+async function syncNow() { if (syncing || document.hidden || !ME || busy || loading || outbox.length || VER === null) return; syncing = true;
+  try { const r = await api('sync', { since: VER }); if (r.tables && Object.keys(r.tables).length) { if (liveBusy()) SYNC_LATE = true; else refresh(); } paintSeen(); }
+  catch (e) { /* offline or a hiccup: try again next time */ } finally { syncing = false; } }
+(function loop() { setTimeout(async () => { await syncNow(); loop(); }, document.hidden ? 15000 : Date.now() - lastTouch > 120000 ? 10000 : 3000); })();
+setInterval(() => { if (document.hidden || !ME) paintSeen(); }, 60000);
 // Typing "@" in a message or a comment shows people to tag; tapping one fills in the name.
 let mentionEl = null;
 function mentionSuggest(el) {
@@ -3970,7 +3986,7 @@ A.mentionPick = n => { const el = mentionEl; if (!el) return; const pos = el.sel
   el.value = pre + el.value.slice(pos); el.focus(); el.setSelectionRange(pre.length, pre.length); el.dispatchEvent(new Event('input', { bubbles: true })); };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) return;
-  if (ME && Date.now() - lastLoad > 60000 && !sheets.length) load().catch(() => {});
+  if (ME && Date.now() - lastLoad > 60000 && !sheets.length) load().catch(() => {}); else syncNow();
   if (ME) shareLoc(); });
 // swipe an upcoming dinner: right = change it (Random or Select), left = clear it (no meal set)
 (function () { let x0 = null, y0 = 0, el = null;
