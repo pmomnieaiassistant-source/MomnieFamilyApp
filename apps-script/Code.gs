@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.64 (2026-11-30)
+ * Version 3.65 (2026-11-30)
+ *   3.65: The Assistant plans dinners: matches dishes to recipes by name, new dishes become blank recipes, notes for eating out.
  *   3.64: Live ping: each change number is also written to Firebase Realtime Database (sync/ver) so open phones sync at once.
  *   3.63: Live sync: a change counter (DATAVER) and a quick read-only sync action, so the other phone gets changes within seconds.
  *   3.62: Envelope sessions reserve their envelopes (mail_claim; MailItems by/claimed) so two people never address the same one.
@@ -1782,13 +1783,16 @@ function aiDo_(b, me) {
       { slots: { type: 'array', items: obj({ day: { type: 'string', enum: DAYS }, start: S, end: S }) } })) },
     caretaker: { type: 'array', items: obj(str(['task', 'place', 'kids', 'date', 'start', 'end', 'roster', 'notes'])) },
     schooldays: { type: 'array', items: obj(str(['schoolId', 'title', 'kind', 'date', 'endDate', 'start', 'end', 'notes'])) },
-    housecards: { type: 'array', items: obj(str(['house', 'kind', 'title', 'body', 'everyMonths', 'nextDue'])) }, contacts: CONTACT_HH_() });
+    housecards: { type: 'array', items: obj(str(['house', 'kind', 'title', 'body', 'everyMonths', 'nextDue'])) }, contacts: CONTACT_HH_(),
+    dinners: { type: 'array', items: obj({ date: S, recipeId: S, newRecipe: S, note: S }) } });
   var fam = rows_('People').map(function (p) { var sc = p.schoolId ? get_('Schools', p.schoolId) : null; return p.name + (p.kind === 'kid' ? ' (kid' + (sc ? ', ' + (sc.short || sc.name) : '') + ')' : ''); });
   var setup = 'Family: ' + fam.join(', ') + '. Caretakers: ' + (rows_('Caretakers').map(function (c) { return c.name; }).join(', ') || 'none') + '. Ride options: ' + rides_().join(', ') + '.\n' +
     'Schools (schoolId: name): ' + (rows_('Schools').map(function (x) { return x.id + ': ' + x.name; }).join('; ') || 'none') + '. To-do types (type id: name): ' + rows_('TodoTypes').map(function (x) { return x.id + ': ' + x.name; }).join('; ') + '. Houses: Boston, Cape.\n' +
+    'Recipes (recipeId: name): ' + (rows_('Recipes').filter(function (r) { return r.name && r.status !== 'archived'; }).slice(0, 400).map(function (r) { return r.id + ': ' + r.name; }).join('; ') || 'none') + '.\n' +
     'The person asking is ' + me + ' ("I", "me", "my"). Today is ' + nice_(t) + ' (' + t + ')' + (now ? ', time ' + now : '') + '. They asked from: ' + txt_(b.source || 'the app', 60) + '.\n';
   var rules = 'What each list is for: events = one-time plans; activities = things that repeat weekly (lessons, sports, clubs), with a slot per day; todos = tasks and bills (type "bill" needs an amount; repeat is like "1 month" or "6 months"); ' +
     'caretaker = asking a babysitter or caretaker to babysit, pick up or bring kids somewhere (task: babysit, pick up or bring to; roster: Boston or Cape); schooldays = school calendar entries (kind: off = no school, half = half day with end = dismissal time, event = school is on); housecards = house info or upkeep that repeats every N months; ' +
+    'dinners = what the family is eating for dinner on a night ("tacos Monday, salmon Tuesday", a week of dinners): one entry per night with its date. recipeId: the recipe from the list above when it is clearly the same dish ("tacos" matches "Chicken Tacos"); otherwise recipeId "" and newRecipe = a short, nicely capitalised name for the dish (e.g. "Shrimp Scampi"). For nights that are not a dish to cook (eating out, takeout, leftovers, at Grandma\'s, fend for yourself) use note (e.g. "Eating out") with recipeId and newRecipe "". A day named without a date means the next one from today (today counts); "next week" means the week after this one. Dinners go only in dinners, never in events or todos. ' +
     'contacts = the family\'s address book: someone moved, a new or changed cell or email, a birthday, a new family to add, a holiday card or envelope with a return address. You do not see the address book: just report who and what was said, and the app will match it and let them check. ' + CONTACT_RULES_ + '\n' +
     'Photos may be attached (a flier, an invitation, a schedule, a card or envelope): read them like typed text and make the items they describe.\n' +
     'Dates are YYYY-MM-DD, times 24-hour HH:MM. Work out relative dates from today. Use only names from the lists above. Fill only what is said or clearly implied; use "" for anything else. Never invent details.\n' +
@@ -1826,7 +1830,11 @@ function aiDo_(b, me) {
     });
   });
   var contacts = b.action === 'ai_answer' ? [] : contactClean_(d.contacts, (b.photos || []).length);
-  return { summary: txt_(d.summary, 300), question: txt_(d.question, 300), items: items, dropped: dropped, contacts: contacts };
+  var recIds = {}; rows_('Recipes').forEach(function (r) { if (r.name && r.status !== 'archived') recIds[r.id] = 1; });
+  var dinners = (d.dinners || []).slice(0, 21).map(function (x) {
+    var rid = recIds[String(x.recipeId || '')] ? String(x.recipeId) : '', nr = rid ? '' : txt_(x.newRecipe, 80), note = rid || nr ? '' : txt_(x.note, 80);
+    return isDate_(x.date) && (rid || nr || note) ? { date: x.date, recipeId: rid, newRecipe: nr, note: note } : null; }).filter(Boolean);
+  return { summary: txt_(d.summary, 300), question: txt_(d.question, 300), items: items, dropped: dropped, contacts: contacts, dinners: dinners };
 }
 // ---------- The Assistant reads conversations ----------
 function aiConvoSafe_(t, manual) { try { return aiConvo_(t, manual); } catch (e) { console.error(e); return { error: String(e && e.message || e) }; } }
