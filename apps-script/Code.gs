@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.62 (2026-11-30)
+ * Version 3.63 (2026-11-30)
+ *   3.63: Live sync: a change counter (DATAVER) and a quick read-only sync action, so the other phone gets changes within seconds.
  *   3.62: Envelope sessions reserve their envelopes (mail_claim; MailItems by/claimed) so two people never address the same one.
  *   3.61: An open mailing adds an "Address envelopes" to-do for each spouse, kept current and ticked off when done (mailTodos_).
  *   3.60: photo_add can also post the photo as a comment on the card (comment).
@@ -293,7 +294,7 @@ function calCached_(start, days) {
 /** Forget the cached calendar reads (after the app deletes a calendar event). */
 function calDrop_() { var t = today_(), keys = []; for (var i = -14; i <= 70; i++) { keys.push('cal|' + addDays_(t, i) + '|56'); keys.push('cal|' + addDays_(t, i) + '|7'); } cacheDrop_(keys); }
 /** Installable "on change" trigger: someone edited the Sheet by hand, so the app's copy is re-read. */
-function sheetChanged() { cacheDrop_(APP_TABLES().map(function (t) { return 'tb|' + t; })); }
+function sheetChanged() { cacheDrop_(APP_TABLES().map(function (t) { return 'tb|' + t; })); bumpVer_(true); }
 function refreshAppCopy() { sheetChanged(); calDrop_(); try { SpreadsheetApp.getUi().alert('Done. The app will read the Sheet fresh next time it opens.'); } catch (e) {} }
 function ensureChangeTrigger_() {
   var p = PropertiesService.getScriptProperties();
@@ -309,7 +310,29 @@ function setting_(k, d) { var r = get_('Settings', k); return r && r.value !== '
 
 // ---------- last active ----------
 /** When each adult last used the app (UTC ISO time), kept in script properties so it doesn't touch the Sheet. */
-function seenMark_(me) { try { PropertiesService.getScriptProperties().setProperty('SEEN_' + me.toUpperCase(), new Date().toISOString()); } catch (e) { console.error(e); } }
+function seenMark_(me) { try { var p = PropertiesService.getScriptProperties(), k = 'SEEN_' + me.toUpperCase(), old = p.getProperty(k) || '';
+  if (!old || Date.now() - new Date(old).getTime() > 20000) p.setProperty(k, new Date().toISOString()); } catch (e) { console.error(e); } }   // not on every quick poll
+// ---------- live sync ----------
+/** A counter that goes up whenever data changes, with the counter value each tab last changed at (script property DATAVER),
+ *  so a phone can ask "what changed since version N?" every few seconds and get back only those tabs. Bumped after the cache
+ *  holds the new data, so a phone that sees the new number always reads the new data. */
+function verInfo_() { try { var o = JSON.parse(PropertiesService.getScriptProperties().getProperty('DATAVER') || '{}'); return { n: +o.n || 0, tv: o.tv || {} }; } catch (e) { return { n: 0, tv: {} }; } }
+function bumpVer_(all) {
+  try {
+    var names = all ? ['*'] : Object.keys(_dirty).filter(function (t) { return t !== 'NeedsReview' && t !== 'ideas'; });
+    if (!names.length) return;
+    var v = verInfo_(); v.n++; names.forEach(function (t) { v.tv[t] = v.n; });
+    PropertiesService.getScriptProperties().setProperty('DATAVER', JSON.stringify(v));
+  } catch (e) { console.error(e); }
+}
+function syncRoute_(b, me) {
+  var v = verInfo_(), since = +b.since || 0, names = APP_TABLES().filter(function (t) { return t !== 'NeedsReview' && t !== 'ideas' && Math.max(v.tv[t] || 0, v.tv['*'] || 0) > since; }), out = {};
+  if (names.length) {
+    var got = cacheGetAll_(names.map(function (t) { return 'tb|' + t; }));
+    names.forEach(function (t) { var hit = got['tb|' + t]; if (hit) { out[t] = hit; return; } out[t] = out_(t); cachePut_('tb|' + t, out[t], TB_TTL); });
+  }
+  return { ok: true, me: me, ver: v.n, tables: out, seen: seenAll_() };
+}
 function seenAll_() { var p = PropertiesService.getScriptProperties(), o = {}; ADULTS.forEach(function (a) { o[a] = p.getProperty('SEEN_' + a.toUpperCase()) || ''; }); return o; }
 
 // ---------- web app ----------
@@ -333,6 +356,7 @@ function doPost(e) {
   if (b.action === 'ping') return json_({ ok: true, me: me, tables: {}, seen: seenAll_() });
   if (b.action === 'cal') return json_({ ok: true, me: me, tables: {}, seen: seenAll_(), cal: calCached_(b.start, b.days), calStart: b.start });
   if (b.action === 'boot') return json_(boot_(b, me));
+  if (b.action === 'sync') { try { return json_(syncRoute_(b, me)); } catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); } }   // read only, no lock: runs every few seconds
   if (b.action === 'contact_parse') { var cp; try { cp = contactParse_(b); } catch (err) { cp = { ok: false, error: String(err && err.message || err) }; } if (cp.ok !== false) cp.ok = true; return json_(cp); }   // reads only (the app matches and saves)
   if (b.action === 'addr_check') { var ac; try { ac = addrCheck_(b); } catch (err) { ac = { ok: false, error: String(err && err.message || err) }; } if (ac.ok !== false) ac.ok = true; return json_(ac); }   // reads only; the Claude call can take a while, so it runs outside the lock
   var lock = LockService.getScriptLock();
@@ -343,6 +367,7 @@ function doPost(e) {
     sendLogs_(me, b.notify);
     res.ok = true; res.me = me; res.tables = res.tables || {}; res.seen = seenAll_();
     Object.keys(_dirty).forEach(function (t) { if (t !== 'NeedsReview' && t !== 'ideas') { res.tables[t] = out_(t); cachePut_('tb|' + t, res.tables[t], TB_TTL); } });
+    bumpVer_();   // after the cache is fresh: other phones pick this up within seconds
     return json_(res);
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
@@ -360,7 +385,9 @@ function boot_(b, me) {
     jobs_(false);
     var wx = weather_(b.lat, b.lon, me);   // may remember which house you're at, so it stays inside the lock
     sendLogs_(me, b.notify);
-    r = { tables: tablesCached_(), today: today_(), weather: wx };
+    bumpVer_();   // the daily jobs may have changed things
+    var ver = verInfo_().n;   // read before the tables, so nothing that changes after is missed
+    r = { tables: tablesCached_(), today: today_(), weather: wx, ver: ver };
   } catch (err) {
     return { ok: false, error: String(err && err.message || err) };
   } finally {
@@ -579,7 +606,7 @@ function sourceRoute_(b) {
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);
   try {
-    var r = sourcePost_(b.post || {});
+    var r = sourcePost_(b.post || {}); bumpVer_();
     return r.error ? { ok: false, error: r.error } : { ok: true, result: r };
   } finally { lock.releaseLock(); }
 }
@@ -1069,7 +1096,7 @@ function menuAiCards() { var t = today_(), night = Number(now_().slice(11, 13)) 
 function tick() {
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);
-  try { jobs_(true); } finally { lock.releaseLock(); }
+  try { jobs_(true); bumpVer_(); } finally { lock.releaseLock(); }
 }
 function daily_(t) {
   var qs = rows_('Quotes').filter(function (q) { return q.quote; }), q = null;
