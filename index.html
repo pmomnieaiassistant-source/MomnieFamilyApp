@@ -258,7 +258,11 @@
   .av.asav { background:var(--asst); color:var(--asstbg); display:inline-flex; align-items:center; justify-content:center; }
   .asst .ahead b { color:var(--asst); } .aq { margin-top:8px; padding:10px 12px; border-radius:12px; background:var(--card); border:1px solid var(--asst); font-size:14px; }
   .camplegend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-bottom:6px; } .camplegend span { display:inline-flex; align-items:center; gap:5px; }
-  .cc { display:inline-block; width:12px; height:12px; border-radius:3px; flex:0 0 auto; } .cc.camp { background:#2e9e4f; } .cc.away { background:#5b8fd6; } .cc.gap { background:#e0566a; } .cc.off { background:var(--line); }
+  .cc { display:inline-block; width:12px; height:12px; border-radius:3px; flex:0 0 auto; } .cc.camp { background:#2e9e4f; } .cc.away { background:repeating-linear-gradient(135deg, #b8bfcc 0 3px, #dde1e8 3px 6px); }
+  .camprow.awayrow .campw, .camprow.awayrow .campnames { opacity:.6; }
+  .offmonth { margin-top:14px; } .offhead { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px; }
+  .offgrid { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; } .offgrid > span { text-align:center; font-size:11px; font-weight:700; color:var(--muted); }
+  .offday { border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:10px; padding:8px 0; font:inherit; font-size:15px; } .offday.on { background:#e0566a; border-color:#e0566a; color:#fff; font-weight:700; } .offday.today { outline:2px solid var(--accent); outline-offset:-2px; } .cc.gap { background:#e0566a; } .cc.off { background:var(--line); }
   .campsum { display:grid; grid-template-columns:70px 1fr auto; gap:10px; align-items:center; margin-top:8px; font-size:14px; } .campsum .mbar { margin:0; }
   .campgrid { padding:6px 12px 8px; } .camprow { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:7px 0; border-top:1px solid var(--line); cursor:pointer; } .camprow.head { border-top:0; padding:2px 0; cursor:default; }
   .campw { width:52px; font-size:13px; font-weight:600; } .campk { width:78px; font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.3px; }
@@ -500,10 +504,10 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.63 · Dec 1, 2026';
+const APP_VERSION = '16.64 · Dec 1, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
-const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
+const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
 // Muted person colors (Outlook-style): Clara pink, Conrad green, Charlie blue, Shana purple, Paul grey.
 const PCOL = { Clara: '#c8578f', Conrad: '#3d9a62', Charlie: '#3a7fd5', Shana: '#8b62c7', Paul: '#6b7280' }, PCOL_X = ['#b07a3c', '#3e9aa6', '#a65f5f'];
 const pcol = n => PCOL[n] || PCOL[String(n || '').split(' ')[0]] || PCOL_X[(String(n || '').length) % 3];
@@ -1019,6 +1023,7 @@ function itemsFor(d) {
   const dow = DAYS[dowIdx(d)], adopted = new Set(S.Events.map(e => e.gcalId).concat(S.Activities.map(a => a.gcalId)).filter(Boolean));
   S.SchoolCal.forEach(c => { if (c.date && d >= c.date && d <= (c.endDate || c.date)) { const s = byId('Schools', c.schoolId) || {};
     out.push({ t: 'SchoolCal', id: c.id, title: c.title, sub: (s.short || s.name || 'School') + (c.kind === 'off' ? ' · no school' : c.kind === 'half' ? ' · half day' : ''), start: c.kind === 'event' || !c.kind ? c.start : '', end: c.end, color: SCHOOL_C[S.Schools.indexOf(s) % 3] || CAT.Kids, logo: s.logo, people: kids().filter(k => k.schoolId === s.id).map(k => k.name), src: 'school:' + s.id, kind: c.kind }); } });
+  S.Camps.forEach(c => CAMP_DUE.forEach(([k, l, amt]) => { if (c[k] === d) out.push({ t: 'Camps', id: c.id, title: l + ': ' + c.name, sub: amt && c[amt] ? money(c[amt]) : joinNames(list(c.kids)), start: '', end: '', color: CAT.Camp, people: [], src: 'camps' }); }));
   S.Activities.forEach(a => { if (!list(a.days).includes(dow) || (a.from && d < a.from) || (a.until && d > a.until)) return; const o = ovr(a.id, d); if (o.cancelled === '1') return;
     const ppl = list(a.kids), kidIn = ppl.some(n => kids().some(k => k.name === n));
     out.push({ t: 'Activities', id: a.id, title: a.name, sub: a.location, start: a.start, end: a.end, color: ppl.length ? pcol(ppl[0]) : CAT.Kids, people: ppl, dropoff: o.dropoff || a.dropoff, pickup: o.pickup || a.pickup, ride: kidIn }); });
@@ -1561,7 +1566,8 @@ const FORMS = {
     F('from', 'First day', 'date'), F('to', 'Last day', 'date', null, { hint: 'For a camp that runs a few separate weeks, add each stretch as its own camp.' }),
     F('days', 'Days it runs', 'multi', () => DAYS.slice(0, 5)), F('start', 'Starts', 'time'), F('end', 'Ends', 'time'),
     F('cost', 'Cost ($)', 'text', null, { ph: 'e.g. 350' }), F('costPer', 'That cost is', 'sel', [['week', 'Per week'], ['total', 'Total'], ['day', 'Per day']]),
-    F('location', 'Where'), F('description', 'What it is', 'area'), F('link', 'Website'), F('status', 'Status', 'sel', [['idea', 'Just an idea'], ['booked', 'Booked']]), F('notes', 'Notes', 'area')],
+    F('location', 'Where'), F('description', 'What it is', 'area'), F('link', 'Website'), F('status', 'Status', 'sel', [['idea', 'Just an idea'], ['booked', 'Booked']]),
+    F('signup', 'Sign up by', 'date', null, { hint: 'Sign-up and payment dates become to-dos and show on the Planner.' }), F('deposit', 'Deposit ($)', 'text', null, { ph: 'e.g. 100' }), F('depositDue', 'Deposit due', 'date'), F('balance', 'Final payment ($)', 'text', null, { ph: 'e.g. 250' }), F('balanceDue', 'Final payment due', 'date'), F('notes', 'Notes', 'area')],
   Vacations: [F('name', 'Vacation', 'text', null, { ph: 'e.g. Ski trip' }), F('where', 'Where'), F('from', 'Leaving', 'date'), F('to', 'Back', 'date'),
     F('people', "Who's going", 'multi', () => S.People.map(p => p.name), { hint: 'While they are away, their usual school, work, activities, rides and dinners are skipped. Only vacation events still show.' }), F('notes', 'Notes', 'area')],
   Households: v => [F('style', 'Name on the envelope', 'sel', () => addrPresets(v).map(x => [x[0], x[0] === 'custom' ? x[1] : x[1]]), { re: 1 }),
@@ -1758,6 +1764,7 @@ function listPost(a) { const r = byId('Lists', a.ref); if (!r) return '';
   return `<div class="post">${avatar(a.who)}<div class="pbody"><div>${nameLink(a.who)} <span class="muted">· ${ago(a.time)}${audMark()}</span> <span class="chip">${ic('check', 13)} List</span></div>
     <div class="ptext" style="font-weight:700;cursor:pointer" data-a="open" data-t="Lists" data-id="${esc(r.id)}">${esc(r.title)} <span class="muted small" style="font-weight:400">· ${listDone(r)} of ${listItems(r).length} done</span></div>${listBox(r)}</div></div>`; }
 async function saveRow(t, v) {
+  if (t === 'Camps') { need((v.name || '').trim(), 'Give the camp a name.'); const row = Object.assign({}, v, { id: v.id || nid(), name: v.name.trim() }); return write([{ t, row }].concat(campTodoOps(row))); }
   if (t === 'Contacts') { need((v.first || '').trim(), 'First name is required.'); return write({ t, row: Object.assign({}, v, { id: v.id || nid(), first: v.first.trim(), last: (v.last || '').trim(), birthday: bdayParse(v.birthday) }) }); }
   if (t === 'Mailings') { need((v.title || '').trim(), 'Give the mailing a name.'); const id = v.id || nid();
     const r = await write({ t, row: Object.assign({}, v, { id, title: v.title.trim(), created: v.created || TODAY, status: v.status || 'active' }) }); if (!v.id) setTimeout(() => A.hhGo('mail:' + id), 250); return r; }
@@ -1815,6 +1822,7 @@ A.del = async (v, el) => {
   if (c.t === 'Households') S.Contacts.filter(x => x.household === c.id).forEach(x => ops.push({ t: 'Contacts', del: x.id }));   // a household's people go with it
   if (c.t === 'Households' || c.t === 'Mailings') S.MailItems.filter(x => (c.t === 'Mailings' ? x.mailing : x.household) === c.id).forEach(x => ops.push({ t: 'MailItems', del: x.id }));
   if (c.t === 'Childcare') S.Todos.filter(x => x.source === 'findcare:' + c.id && x.status !== 'Done').forEach(x => ops.push({ t: 'Todos', del: x.id }));
+  if (c.t === 'Camps') S.Todos.filter(x => String(x.source || '').startsWith('camp:' + c.id + ':') && x.status !== 'Done').forEach(x => ops.push({ t: 'Todos', del: x.id }));
   S.Links.filter(l => (l.aTable === c.t && l.aRef === c.id) || (l.bTable === c.t && l.bRef === c.id)).forEach(l => ops.push({ t: 'Links', del: l.id }));
   await write(ops);
 };
@@ -1857,7 +1865,7 @@ const CARD = {
   Camps(r) { const days = campDays(r);
     return `<h2>${esc(r.name)}</h2>` + kv('Who', joinNames(list(r.kids))) + kv('When', `${fmtDay(r.from)}${r.to && r.to > r.from ? ' – ' + fmtDay(r.to) : ''}`) + kv('Days', list(r.days).join(', ') + (r.start ? ` · ${fmtT(r.start)}${r.end ? '–' + fmtT(r.end) : ''}` : '')) +
       kv('Cost', r.cost ? money(r.cost) + ({ week: ' a week', day: ' a day', total: ' total' }[r.costPer] || '') + (campCost(r) && r.costPer !== 'total' ? ` · about ${money(campCost(r))} for ${days.length} day${days.length === 1 ? '' : 's'} per kid` : '') : '') +
-      kvh('Where', r.location && esc(r.location)) + kv('What it is', r.description) + kvh('Website', r.link && linkOr(r.link)) + kv('Status', r.status === 'booked' ? 'Booked' : 'Just an idea') + kv('Notes', r.notes) + std(); },
+      kvh('Where', r.location && esc(r.location)) + kv('What it is', r.description) + kvh('Website', r.link && linkOr(r.link)) + kv('Status', r.status === 'booked' ? 'Booked' : 'Just an idea') + kvh('Sign-up and payments', CAMP_DUE.filter(([k]) => r[k]).map(([k, l, amt]) => `<div>${esc(l)}: ${fmtDay(r[k])}${amt && r[amt] ? ' · ' + money(r[amt]) : ''}</div>`).join('')) + kv('Notes', r.notes) + std(); },
   Households(h) { const ppl = hhPeople(h);
     return `<h2>${esc(addrName(h))}</h2>` + kvh('Address', addrLines(h).map(esc).join('<br>') || '<span class="muted">No address yet</span>') +
       kv('Tags', tagsOf(h).join(', ')) + kv('Last confirmed', h.confirmedOn ? fmtDate(h.confirmedOn) + ', ' + h.confirmedOn.slice(0, 4) : 'Not yet') + kv('Company', h.company) + kv('Notes', h.notes) +
@@ -2581,6 +2589,7 @@ function hhProfile() {
         ${htile(off ? fmtDate(off.date) : '—', 'Next day off', off ? esc(off.title) : 'none on the calendar')}${htile(cal.length, 'Calendar', 'coming up')}</div>` +
       `<div class="sect">Coming up</div>` + hhDays(21, rowsFor, 8) +
       hbox('School calendar', cal.slice(0, 12).map(c => `<div class="li plain" data-a="open" data-t="SchoolCal" data-id="${c.id}"><div class="grow"><div class="ti">${esc(c.title)}${aiMk('SchoolCal', c.id)}</div><div class="small muted">${fmtDay(c.date)}${c.endDate && c.endDate !== c.date ? ' – ' + fmtDay(c.endDate) : ''}</div></div><span class="small muted">${c.kind === 'off' ? 'No school' : c.kind === 'half' ? 'Half day' : ''}</span></div>`).join('') || '<div class="small muted">Nothing on the calendar.</div>', `<button class="lnk" data-a="add" data-v="SchoolCal">${ic('plus', 15)}</button>`) +
+      hbox('Days with no school', (() => { const sy = schoolYear(), n = S.SchoolCal.filter(c => c.schoolId === id && c.kind === 'off' && (c.endDate || c.date) >= sy.from && c.date <= sy.to).reduce((a, c) => { let k = 0; for (let d = c.date; d <= (c.endDate || c.date); d = addDays(d, 1)) if (dowIdx(d) < 5) k++; return a + k; }, 0); return `<div class="small muted">${n ? n + ' weekday' + (n === 1 ? '' : 's') + ' off checked this school year.' : 'None checked yet.'} They show on the Planner and on Home, Camps.</div><div class="actions"><button class="btn gray sm" data-a="schoolOff" data-v="${id}">${ic('check', 16)}Check off days with no school</button></div>`; })()) +
       hbox('Usual rides', `<div class="small muted">Who does each drop-off and pickup on a normal week.</div><div class="actions"><button class="btn gray sm" data-a="schoolRidesEdit" data-v="${id}">${ic('car', 16)}Set usual rides</button><button class="btn gray sm" data-a="schoolRidesWeek" data-v="${id}">${ic('planner', 16)}This week</button></div>`) +
       hbox('Contacts and notes', [sc.contacts, sc.notes].filter(Boolean).map(x => `<div style="white-space:pre-wrap">${esc(x)}</div>`).join('<div style="height:8px"></div>')) +
       `<div style="height:90px"></div><button class="fab" data-a="add" data-v="SchoolCal" aria-label="Add a school calendar item">${ic('plus', 20)}Calendar item</button>`; }
@@ -2782,10 +2791,18 @@ A.pause = (v, el) => { const r = byId('Recipes', ctx(el).id); if (r.pausedUntil 
 A.archive = (v, el) => { const r = byId('Recipes', ctx(el).id); write({ t: 'Recipes', row: { id: r.id, status: r.status === 'archived' ? '' : 'archived' } }); };
 // ---------- views ----------
 const TITLES = { feed: 'Feed', planner: 'Planner', meals: 'Meals', todo: 'To-Do', home: 'Home' };
-// ----- Camps: the school breaks, week by week, and which kid is covered on each weekday (camp, away on vacation, or a gap).
-// The breaks live in Settings (app|camp.breaks) so they can be edited; these are the 2026-27 ones.
+// ----- Camps: every weekday a kid has no school (the long breaks below, plus the days checked off on their school's page), week by week,
+// and whether it's covered: a camp, away on vacation (all set, greyed), or a gap still to fill.
 const CAMP_BREAKS0 = [{ name: 'Winter break', from: '2026-12-21', to: '2027-01-08' }, { name: 'Spring break', from: '2027-03-15', to: '2027-03-26' }, { name: 'Summer', from: '2027-06-14', to: '2027-09-06' }];
 const campBreaks = () => { try { const v = JSON.parse((byId('Settings', 'app|camp.breaks') || {}).value || 'null'); return Array.isArray(v) && v.length ? v : CAMP_BREAKS0; } catch (e) { return CAMP_BREAKS0; } };
+/** Sign-up and payment dates on a camp: [field, label, amount field]. Each becomes a to-do and a Planner item. */
+const CAMP_DUE = [['signup', 'Camp sign-up', ''], ['depositDue', 'Camp deposit due', 'deposit'], ['balanceDue', 'Camp final payment due', 'balance']];
+function campTodoOps(r) { const ops = [], who = list(r.kids).length ? ' (' + joinNames(list(r.kids)) + ')' : '';
+  CAMP_DUE.forEach(([k, , amt]) => { const src = 'camp:' + r.id + ':' + k, cur = S.Todos.find(x => x.source === src), a = amt ? String(r[amt] || '').replace(/[$,]/g, '') : '';
+    const title = (k === 'signup' ? 'Sign up for ' : k === 'depositDue' ? 'Pay the deposit for ' : 'Pay the rest of ') + r.name + who, type = a && +a ? 'bill' : 'task';
+    if (r[k]) ops.push({ t: 'Todos', row: cur ? { id: cur.id, title, due: r[k], amount: a, type } : { id: nid(), created: TODAY, type, title, due: r[k], amount: a, status: 'Open', assignee: '', addedBy: ME, source: src, notes: 'From the camp card' } });
+    else if (cur && cur.status !== 'Done') ops.push({ t: 'Todos', del: cur.id }); });
+  return ops; }
 /** The weekdays a camp actually runs (between its dates, on its days). */
 const campDays = r => { const out = [], ds = list(r.days); if (!r.from) return out; for (let d = r.from; d <= (r.to || r.from) && out.length < 400; d = addDays(d, 1)) if (ds.includes(DAYS[dowIdx(d)])) out.push(d); return out; };
 const campCost = r => { const c = parseFloat(String(r.cost || '').replace(/[$,]/g, '')); if (!c) return 0; const n = campDays(r).length; return r.costPer === 'day' ? c * n : r.costPer === 'week' ? c * Math.max(1, Math.round(n / Math.max(1, list(r.days).length))) : c; };
@@ -2795,37 +2812,76 @@ function campCover(kid, d) { const c = S.Camps.find(r => list(r.kids).includes(k
 const campKidsAll = () => kids().map(k => k.name);
 const campKids = () => { const v = (byId('Settings', 'app|camp.kids') || {}).value; const all = campKidsAll(); if (!v) return all; const on = list(v); return all.filter(n => on.includes(n)); };   // which kids the chart covers (Settings app|camp.kids; blank = all)
 A.campKid = n => { const on = new Set(campKids()); on.has(n) ? on.delete(n) : on.add(n); if (!on.size) return toast('Keep at least one'); write({ t: 'Settings', row: { id: 'app|camp.kids', value: campKidsAll().filter(x => on.has(x)).join(', ') } }); };
-/** Weeks (Mondays) of a break, each with its 5 weekdays marked in or out of the break. */
-const breakWeeks = b => { const out = []; for (let w = mondayOf(b.from); w <= b.to; w = addDays(w, 7)) out.push({ w, days: [0, 1, 2, 3, 4].map(i => addDays(w, i)).map(d => ({ d, on: d >= b.from && d <= b.to })) }); return out; };
-function campStats() { const ks = campKids(), st = {}; ks.forEach(k => st[k] = { days: 0, covered: 0, gapWeeks: [], cost: 0 });
-  campBreaks().forEach(b => breakWeeks(b).forEach(wk => ks.forEach(k => { let gap = false; wk.days.forEach(x => { if (!x.on) return; st[k].days++; if (campCover(k, x.d).k === 'gap') gap = true; else st[k].covered++; }); if (gap) st[k].gapWeeks.push(wk.w); })));
+/** A school's checked-off day with no school covering d, if any. */
+const schoolOffOn = (sid, d) => sid && S.SchoolCal.find(c => c.schoolId === sid && c.kind === 'off' && c.date && d >= c.date && d <= (c.endDate || c.date));
+/** Why a kid has no school on d: the break's name or the school calendar's title ('' = school day). */
+function noSchoolWhy(kid, d) { const b = campBreaks().find(b => d >= b.from && d <= b.to); if (b) return b.name; const p = S.People.find(x => x.name === kid), c = schoolOffOn(p && p.schoolId, d); return c ? c.title || 'No school' : ''; }
+/** Every week (from this one on) where a chart kid has a weekday with no school. */
+function campWeeks() { const ks = campKids(); let last = campBreaks().reduce((m, b) => b.to > m ? b.to : m, TODAY);
+  S.SchoolCal.forEach(c => { if (c.kind === 'off' && (c.endDate || c.date) > last) last = c.endDate || c.date; });
+  const out = []; for (let w = mondayOf(TODAY); w <= last && out.length < 90; w = addDays(w, 7)) { const days = [0, 1, 2, 3, 4].map(i => addDays(w, i)), why = new Set(), per = {};
+    ks.forEach(k => { per[k] = days.map(d => { const y = noSchoolWhy(k, d); if (y) why.add(y); return !!y; }); });
+    if (ks.some(k => per[k].some(Boolean))) out.push({ w, days, per, why: [...why] }); }
+  return out; }
+function campStats() { const ks = campKids(), st = {}; ks.forEach(k => st[k] = { days: 0, covered: 0, away: 0, gapWeeks: [], cost: 0 });
+  campWeeks().forEach(wk => ks.forEach(k => { let gap = false; wk.days.forEach((d, i) => { if (!wk.per[k][i]) return; st[k].days++; const c = campCover(k, d).k; if (c === 'gap') gap = true; else { st[k].covered++; if (c === 'away') st[k].away++; } }); if (gap) st[k].gapWeeks.push(wk.w); }));
   S.Camps.forEach(r => list(r.kids).forEach(k => { if (st[k]) st[k].cost += campCost(r); }));
   return st; }
 function campsPage(back) { const ks = campKids(), st = campStats(), shortName = n => n.length > 7 ? n.slice(0, 6) + '.' : n;
   if (!campKidsAll().length) return back + '<div class="empty">Add the kids under Home, Family first.</div>';
   const kchips = `<div class="chips" style="padding:4px 12px 0;flex-wrap:wrap"><span class="small muted" style="align-self:center">For:</span>${campKidsAll().map(n => `<button class="chip ${ks.includes(n) ? 'on' : ''}" data-a="campKid" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>`;
-  const sum = `<div class="box pbox" style="padding:14px 16px"><div class="camplegend"><span><i class="cc camp"></i>Camp</span><span><i class="cc away"></i>Away</span><span><i class="cc gap"></i>Gap</span><span><i class="cc off"></i>School</span></div>` +
+  const sum = `<div class="box pbox" style="padding:14px 16px"><div class="camplegend"><span><i class="cc camp"></i>Camp</span><span><i class="cc away"></i>Away (all set)</span><span><i class="cc gap"></i>Needs a camp</span><span><i class="cc off"></i>School</span></div>` +
     ks.map(k => { const s = st[k], pct = s.days ? Math.round(s.covered / s.days * 100) : 0;
       return `<div class="campsum"><b>${esc(k)}</b><div class="mbar"><i style="width:${pct}%"></i></div><span class="small ${s.gapWeeks.length ? 'red' : 'muted'}">${s.gapWeeks.length ? s.gapWeeks.length + ' week' + (s.gapWeeks.length === 1 ? '' : 's') + ' with gaps' : 'All covered'}${s.cost ? ' · ' + money(s.cost) : ''}</span></div>`; }).join('') + `</div>`;
-  const breaks = campBreaks().map(b => { const wks = breakWeeks(b);
-    return `<div class="sect">${esc(b.name)} <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">· ${fmtDate(b.from)} – ${fmtDate(b.to)}</span></div><div class="box campgrid">` +
-      `<div class="camprow head"><span></span>${ks.map(k => `<span class="campk">${esc(shortName(k))}</span>`).join('')}</div>` +
-      wks.map(wk => { const names = [...new Set(wk.days.flatMap(x => x.on ? ks.map(k => campCover(k, x.d)).filter(c => c.camp).map(c => c.camp.name) : []))];
-        return `<div class="camprow" data-a="campWeek" data-v="${wk.w}"><span class="campw">${fmtDate(wk.w)}</span>${ks.map(k => `<span class="campdays">${wk.days.map(x => { const c = x.on ? campCover(k, x.d).k : 'off'; return `<i class="cc ${c}" title="${esc(k)} ${fmtDay(x.d)}"></i>`; }).join('')}</span>`).join('')}
-          ${names.length ? `<span class="campnames small muted">${esc(names.join(' · '))}</span>` : ''}</div>`; }).join('') + `</div>`; }).join('');
-  const gaps = ks.filter(k => st[k].gapWeeks.length).map(k => `<div class="alert plain" style="margin:6px 12px">${ic('alert', 16)}<span class="grow"><b>${esc(k)}</b>: gaps the week${st[k].gapWeeks.length === 1 ? '' : 's'} of ${st[k].gapWeeks.slice(0, 8).map(fmtDate).join(', ')}${st[k].gapWeeks.length > 8 ? ' and more' : ''}</span></div>`).join('');
+  const wks = campWeeks(); let month = '', grid0 = false;
+  const grid = wks.map(wk => { const m = parse(wk.w).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }), head = m !== month ? (month = m, `${grid0 ? '</div>' : ''}<div class="sect">${m}</div><div class="box campgrid"><div class="camprow head"><span></span>${ks.map(k => `<span class="campk">${esc(shortName(k))}</span>`).join('')}</div>`) : ''; grid0 = true;
+      const names = [...new Set(wk.days.flatMap((d, i) => ks.filter(k => wk.per[k][i]).map(k => campCover(k, d)).filter(c => c.camp).map(c => c.camp.name)))];
+      const allSet = ks.every(k => wk.days.every((d, i) => !wk.per[k][i] || campCover(k, d).k !== 'gap')), allAway = ks.every(k => wk.days.every((d, i) => !wk.per[k][i] || campCover(k, d).k === 'away'));
+      return head + `<div class="camprow ${allAway ? 'awayrow' : ''}" data-a="campWeek" data-v="${wk.w}"><span class="campw">${fmtDate(wk.w)}</span>${ks.map(k => `<span class="campdays">${wk.days.map((d, i) => { const c = wk.per[k][i] ? campCover(k, d).k : 'off'; return `<i class="cc ${c}" title="${esc(k)} ${fmtDay(d)}"></i>`; }).join('')}</span>`).join('')}
+        <span class="campnames small muted">${esc(wk.why.join(' · '))}${names.length ? ' · <b>' + esc(names.join(', ')) + '</b>' : ''}${allAway ? ' · away, all set' : allSet ? ' · all set' : ''}</span></div>`; });
+  const gridHTML = grid.join('') + (grid.length ? '</div>' : '<div class="empty">No days without school ahead. Check off days off on each school\'s page.</div>');
+  const gaps = ks.filter(k => st[k].gapWeeks.length).map(k => `<div class="alert plain" style="margin:6px 12px">${ic('alert', 16)}<span class="grow"><b>${esc(k)}</b> needs camps the week${st[k].gapWeeks.length === 1 ? '' : 's'} of ${st[k].gapWeeks.slice(0, 8).map(fmtDate).join(', ')}${st[k].gapWeeks.length > 8 ? ' and more' : ''}</span></div>`).join('');
+  const due = S.Camps.flatMap(r => CAMP_DUE.filter(([k]) => r[k] && r[k] >= TODAY).map(([k, l, amt]) => ({ d: r[k], r, l, a: amt && r[amt] }))).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 8)
+    .map(x => `<div class="li" data-a="open" data-t="Camps" data-id="${esc(x.r.id)}"><div class="hicon" style="--hc:${CAT.Camp}">${ic(x.a ? 'receipt' : 'tent')}</div><div class="grow"><div class="ti">${esc(x.l)}: ${esc(x.r.name)}</div><div class="small muted">${fmtDay(x.d)}${x.a ? ' · ' + money(x.a) : ''}</div></div><span class="chev">›</span></div>`).join('');
   const list_ = S.Camps.slice().sort((a, b) => (a.from || '').localeCompare(b.from || '')).map(r => acard(`data-a="open" data-t="Camps" data-id="${esc(r.id)}"`, esc(r.name), [esc(`${fmtDate(r.from)}${r.to && r.to > r.from ? ' – ' + fmtDate(r.to) : ''} · ${list(r.days).length === 5 ? 'Mon–Fri' : list(r.days).join(', ')}${r.start ? ' · ' + fmtT(r.start) + (r.end ? '–' + fmtT(r.end) : '') : ''}`), esc([joinNames(list(r.kids)), r.location].filter(Boolean).join(' · '))], r.status === 'booked' ? 'Booked' : (r.cost ? money(r.cost) + (r.costPer === 'week' ? '/wk' : r.costPer === 'day' ? '/day' : '') : ''))).join('');
-  return back + kchips + sum + (gaps ? `<div class="sect">Gaps to fill</div>${gaps}` : '') + breaks + `<div class="sect">Camps</div>` + (list_ || '<div class="empty">No camps yet. Tap a week, or the +, to add one.</div>') +
-    `<div class="pad small muted">Tap a week to see who is covered each day and add a camp for that week.</div><div style="height:90px"></div>` + plusMenu([['Add a camp', 'tent', 'campAdd'], ['Edit school breaks', 'pen', 'campBreaksEdit']], 'Add a camp'); }
-A.campAdd = (v, el) => { fabSet(false); editForm('Camps', null, v && /^\d{4}-/.test(v) ? { from: v, to: addDays(v, 4) } : null); };
-A.campWeek = w => { const ks = campKids(); const b = campBreaks().find(b => w <= b.to && addDays(w, 4) >= b.from);
-  sheet(() => `<h2>Week of ${fmtDate(w)}</h2><div class="small muted">${b ? esc(b.name) : ''}</div>` + ks.map(k => `<h3>${esc(k)}</h3>` + [0, 1, 2, 3, 4].map(i => { const d = addDays(w, i), on = b && d >= b.from && d <= b.to, c = on ? campCover(k, d) : null;
-      return `<div class="li" style="padding:8px 0" ${c && c.camp ? `data-a="open" data-t="Camps" data-id="${esc(c.camp.id)}"` : ''}><i class="cc ${on ? c.k : 'off'}" style="margin-right:10px"></i><span class="grow">${fmtDay(d)}</span><span class="small ${c && c.k === 'gap' ? 'red' : 'muted'}">${!on ? 'School' : c.k === 'camp' ? esc(c.camp.name) : c.k === 'away' ? 'Away: ' + esc(vacPlace(c.vac)) : 'Nothing yet'}</span></div>`; }).join('')).join('') +
+  return back + kchips + sum + (gaps ? `<div class="sect">Gaps to fill</div>${gaps}` : '') + (due ? `<div class="sect">Sign-ups and payments</div><div class="box">${due}</div>` : '') + gridHTML + `<div class="sect">Camps</div>` + (list_ || '<div class="empty">No camps yet. Tap a week, or the +, to add one.</div>') +
+    `<div class="pad small muted">Days without school come from the breaks (edit them with the +) and from the days checked off on each school's page, under Home, Schools.</div><div style="height:90px"></div>` + plusMenu([['Add a camp', 'tent', 'campAdd'], ['Edit school breaks', 'pen', 'campBreaksEdit']], 'Add a camp'); }
+/** Add a camp: start from one you've used before (same details, new dates) or a new one. */
+A.campAdd = (v, el) => { fabSet(false); const wk = v && /^\d{4}-/.test(v) ? v : '', base = wk ? { from: wk, to: addDays(wk, 4) } : {};
+  const seen = new Set(), past = S.Camps.slice().sort((a, b) => (b.from || '').localeCompare(a.from || '')).filter(r => { const k = norm(r.name); if (!r.name || seen.has(k)) return false; seen.add(k); return true; });
+  if (!past.length) return editForm('Camps', null, wk ? base : null);
+  sheet(() => `<h2>Add a camp${wk ? ' · week of ' + fmtDate(wk) : ''}</h2><div class="small muted">Start from one you've used before (same details, new dates), or a new one.</div>
+    <div class="actions"><button class="btn" data-a="campNew" data-v="${wk}">${ic('plus', 16)} A new camp</button></div>
+    <div class="sect" style="margin-left:0">Camps you've used</div>` + past.map(r => `<div class="li" data-a="campReuse" data-v="${esc(r.id)}|${wk}"><div class="hicon" style="--hc:${CAT.Camp}">${ic('tent')}</div><div class="grow"><div class="ti">${esc(r.name)}</div><div class="small muted">${esc([r.location, r.cost ? money(r.cost) + (r.costPer === 'week' ? ' a week' : r.costPer === 'day' ? ' a day' : '') : '', fmtDate(r.from)].filter(Boolean).join(' · '))}</div></div><span class="chev">›</span></div>`).join('')); };
+A.campNew = (wk, el) => { A.close(null, el); editForm('Camps', null, wk ? { from: wk, to: addDays(wk, 4) } : null); };
+A.campReuse = (v, el) => { const [id, wk] = v.split('|'), r = byId('Camps', id); A.close(null, el); if (!r) return;
+  const keep = ['name', 'kids', 'days', 'start', 'end', 'cost', 'costPer', 'location', 'description', 'link', 'notes'], x = { status: 'idea' }; keep.forEach(k => x[k] = r[k] || '');
+  if (wk) Object.assign(x, { from: wk, to: addDays(wk, 4) }); editForm('Camps', null, x); };
+A.campWeek = w => { const ks = campKids();
+  sheet(() => `<h2>Week of ${fmtDate(w)}</h2>` + ks.map(k => `<h3>${esc(k)}</h3>` + [0, 1, 2, 3, 4].map(i => { const d = addDays(w, i), why = noSchoolWhy(k, d), c = why ? campCover(k, d) : null;
+      return `<div class="li" style="padding:8px 0" ${c && c.camp ? `data-a="open" data-t="Camps" data-id="${esc(c.camp.id)}"` : ''}><i class="cc ${why ? c.k : 'off'}" style="margin-right:10px"></i><span class="grow">${fmtDay(d)}${why ? ` <span class="small muted">· ${esc(why)}</span>` : ''}</span><span class="small ${c && c.k === 'gap' ? 'red' : 'muted'}">${!why ? 'School' : c.k === 'camp' ? esc(c.camp.name) : c.k === 'away' ? 'Away: ' + esc(vacPlace(c.vac)) + ' · all set' : 'Needs a camp'}</span></div>`; }).join('')).join('') +
     `<div class="actions"><button class="btn" data-a="campAddWeek" data-v="${w}">${ic('tent', 16)} Add a camp this week</button></div>`); };
 A.campAddWeek = (w, el) => { A.close(null, el); A.campAdd(w); };
-A.campBreaksEdit = () => { fabSet(false); form('School breaks', [F('_b', 'No-school stretches', 'rows', null, { add: 'Add a break', noDur: 1, cols: [{ c: 'name', ph: 'Name', cls: 'n' }, { c: 'from', ph: 'From (2027-06-14)', cls: 'n' }, { c: 'to', ph: 'To (2027-09-06)', cls: 'n' }], hint: 'Dates as YYYY-MM-DD. The Camps chart shows each of these, week by week.' })],
+A.campBreaksEdit = () => { fabSet(false); form('School breaks', [F('_b', 'Long breaks', 'rows', null, { add: 'Add a break', noDur: 1, cols: [{ c: 'name', ph: 'Name', cls: 'n' }, { c: 'from', ph: 'From (2027-06-14)', cls: 'n' }, { c: 'to', ph: 'To (2027-09-06)', cls: 'n' }], hint: 'Dates as YYYY-MM-DD. Single days off go on each school\'s page (Home, Schools, Days with no school).' })],
   { _b: campBreaks().map(b => Object.assign({}, b)) }, x => { const bs = (x._b || []).map(r => ({ name: (r.name || '').trim() || 'Break', from: (r.from || '').trim(), to: (r.to || '').trim() })).filter(r => /^\d{4}-\d\d-\d\d$/.test(r.from) && /^\d{4}-\d\d-\d\d$/.test(r.to) && r.to >= r.from).sort((a, b) => a.from.localeCompare(b.from));
     if (!bs.length) throw new Error('Add at least one break with dates like 2027-06-14.'); return write({ t: 'Settings', row: { id: 'app|camp.breaks', value: JSON.stringify(bs) } }); }); };
+// ----- A school's days with no school: tap weekdays on a month-by-month calendar of the school year to check them off.
+// Each is a "No school" item on the school calendar (Planner, school runs and the Camps page all use them). Unchecking a day inside a
+// longer stretch splits it.
+const schoolYear = () => { const y = +TODAY.slice(0, 4) - (+TODAY.slice(5, 7) < 8 ? 1 : 0); return { from: y + '-08-15', to: (y + 1) + '-06-30', y }; };
+A.schoolOff = sid => { const sc = byId('Schools', sid); if (!sc) return; const sy = schoolYear();
+  sheet(() => { let html = `<h2>Days with no school</h2><div class="small muted">${esc(sc.short || sc.name)}, ${sy.y}–${sy.y + 1}. Tap each weekday with no school. Summer is set on the Camps page.</div>`;
+    for (let m = parse(sy.from.slice(0, 8) + '01'); ymd(m) <= sy.to; m = new Date(m.getFullYear(), m.getMonth() + 1, 1)) { const first = ymd(m), last = ymd(new Date(m.getFullYear(), m.getMonth() + 1, 0));
+      let cells = ''; for (let w = mondayOf(first); w <= last; w = addDays(w, 7)) cells += [0, 1, 2, 3, 4].map(i => { const d = addDays(w, i); if (d < first || d > last) return '<span></span>'; const off = schoolOffOn(sid, d);
+        return `<button class="offday ${off ? 'on' : ''} ${d === TODAY ? 'today' : ''}" data-a="schoolOffTog" data-v="${esc(sid)}|${d}" aria-pressed="${!!off}" title="${off ? esc(off.title) : ''}">${+d.slice(8)}</button>`; }).join('');
+      const n = S.SchoolCal.filter(c => c.schoolId === sid && c.kind === 'off').reduce((a, c) => { let k = 0; for (let d = c.date; d <= (c.endDate || c.date); d = addDays(d, 1)) if (d >= first && d <= last && dowIdx(d) < 5) k++; return a + k; }, 0);
+      html += `<div class="offmonth"><div class="offhead"><b>${m.toLocaleDateString('en-US', { month: 'long', year: 'numeric' })}</b>${n ? `<span class="small muted">${n} day${n === 1 ? '' : 's'} off</span>` : ''}</div><div class="offgrid"><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span>${cells}</div></div>`; }
+    return html; }); };
+A.schoolOffTog = v => { const [sid, d] = v.split('|'), hit = schoolOffOn(sid, d), ops = [];
+  if (!hit) ops.push({ t: 'SchoolCal', row: { id: nid(), schoolId: sid, date: d, endDate: '', title: 'No school', kind: 'off', start: '', end: '', notes: '' } });
+  else { ops.push({ t: 'SchoolCal', del: hit.id }); const end = hit.endDate || hit.date, piece = (a, b) => a <= b && ops.push({ t: 'SchoolCal', row: { id: nid(), schoolId: sid, date: a, endDate: b > a ? b : '', title: hit.title || 'No school', kind: 'off', start: '', end: '', notes: hit.notes || '' } });
+    piece(hit.date, addDays(d, -1)); piece(addDays(d, 1), end); }
+  write(ops); };
 const HH_TITLES = { assistant: 'Assistant', camps: 'Camps', Schools: 'Schools', Activities: 'Activities', houses: 'House', places: 'Known locations', Caretakers: 'Caretakers', birthdays: 'Birthdays', annuals: 'Annual traditions', work: 'Work schedule', lists: 'Lists', vacations: 'Vacations', contacts: 'Contacts', whatsnew: "What's new", WeatherRules: 'Weather rules', Groceries: 'Grocery library', TodoTypes: 'To-do types' };
 let HH = '', WORKWK = '';
 function render() {
@@ -3388,10 +3444,10 @@ function actPost(a) {
 // ----- Planner -----
 let PW = '', calLoaded = ['', ''];
 // Planner filter: everything shows unless unchecked in the Filter sheet. Kept on this phone only.
-const PKINDS = () => [['k:events', 'Events made in the app'], ['k:activities', 'Activities'], ['k:care', 'Childcare'], ['k:dinner', 'Dinner']]
+const PKINDS = () => [['k:events', 'Events made in the app'], ['k:activities', 'Activities'], ['k:care', 'Childcare'], ['k:dinner', 'Dinner'], ['k:camps', 'Camp sign-ups and payments']]
   .concat(S.Schools.map(s => ['k:school:' + s.id, (s.short || s.name) + ' calendar']), [['k:birthday', 'Birthdays'], ['k:gcal', 'Shared calendar']]);
 const pHidden = () => { try { return new Set(JSON.parse(store.get('plHide') || '[]')); } catch (e) { return new Set(); } };
-const pKind = i => i.ext ? 'school:' + i.schoolId : i.src === 'gcal' || i.t === 'GCal' ? 'gcal' : i.src === 'birthday' ? 'birthday' : i.src === 'dinner' ? 'dinner' : i.t === 'SchoolCal' ? i.src : i.t === 'Activities' ? 'activities' : i.t === 'Childcare' ? 'care' : 'events';
+const pKind = i => i.t === 'Camps' ? 'camps' : i.ext ? 'school:' + i.schoolId : i.src === 'gcal' || i.t === 'GCal' ? 'gcal' : i.src === 'birthday' ? 'birthday' : i.src === 'dinner' ? 'dinner' : i.t === 'SchoolCal' ? i.src : i.t === 'Activities' ? 'activities' : i.t === 'Childcare' ? 'care' : 'events';
 const pShown = (i, hid) => !hid.has('k:' + pKind(i)) && !(i.people.length && i.people.every(n => hid.has('p:' + n)));
 let PMENU = false;
 A.pfilterOpen = () => { PMENU = !PMENU; render(); };
