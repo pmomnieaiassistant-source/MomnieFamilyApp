@@ -260,10 +260,18 @@
   .camplegend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-bottom:6px; } .camplegend span { display:inline-flex; align-items:center; gap:5px; }
   .cc { display:inline-block; width:12px; height:12px; border-radius:3px; flex:0 0 auto; } .cc.camp { background:#2e9e4f; } .cc.away { background:repeating-linear-gradient(135deg, #b8bfcc 0 3px, #dde1e8 3px 6px); }
   .camprow.awayrow .campw, .camprow.awayrow .campnames { opacity:.6; }
+  .wkgrid { padding:8px 10px; } .wkrow { display:grid; grid-template-columns:54px repeat(var(--n), minmax(0, 1fr)); gap:8px; align-items:center; padding:4px 0; }
+  .wkrow.head span { font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.3px; } .wkrow.head i { font-style:normal; margin-left:4px; } .wkrow.head i.red { color:#c0392b; }
+  .wkd { font-size:13px; font-weight:600; cursor:pointer; }
+  .wkt { border:0; border-radius:12px; padding:8px 10px; font:inherit; font-size:13px; font-weight:600; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; min-height:40px; }
+  .wkt.camp { background:#e3f4e8; color:#1f6f37; } .wkt.away { background:repeating-linear-gradient(135deg, #eceff3 0 6px, #e2e6ec 6px 12px); color:#7a8494; }
+  .wkt.gap { background:#fde8eb; color:#b3263b; box-shadow:inset 0 0 0 1.5px #f2a3ae; } .wkt.partial { background:#fdf1dc; color:#8a5a00; } .wkt.school { background:transparent; color:var(--muted); font-weight:500; }
+  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wkt.camp { background:#173a24; color:#8fdba6; } :root:not([data-theme="light"]) .wkt.gap { background:#3a1a20; color:#f3a3af; box-shadow:inset 0 0 0 1.5px #6b2a35; } :root:not([data-theme="light"]) .wkt.partial { background:#3a2c12; color:#f0c674; } :root:not([data-theme="light"]) .wkt.away { background:repeating-linear-gradient(135deg, #222a36 0 6px, #1c232e 6px 12px); color:#8b95a5; } }
+  :root[data-theme="dark"] .wkt.camp { background:#173a24; color:#8fdba6; } :root[data-theme="dark"] .wkt.gap { background:#3a1a20; color:#f3a3af; box-shadow:inset 0 0 0 1.5px #6b2a35; } :root[data-theme="dark"] .wkt.partial { background:#3a2c12; color:#f0c674; } :root[data-theme="dark"] .wkt.away { background:repeating-linear-gradient(135deg, #222a36 0 6px, #1c232e 6px 12px); color:#8b95a5; }
   .offmonth { margin-top:14px; } .offhead { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px; }
   .offgrid { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; } .offgrid > span { text-align:center; font-size:11px; font-weight:700; color:var(--muted); }
   .offday { border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:10px; padding:8px 0; font:inherit; font-size:15px; } .offday.on { background:#e0566a; border-color:#e0566a; color:#fff; font-weight:700; } .offday.today { outline:2px solid var(--accent); outline-offset:-2px; } .cc.gap { background:#e0566a; } .cc.off { background:var(--line); }
-  .campsum { display:grid; grid-template-columns:70px 1fr auto; gap:10px; align-items:center; margin-top:8px; font-size:14px; } .campsum .mbar { margin:0; }
+  .campsum { display:grid; grid-template-columns:auto 1fr; gap:4px 10px; align-items:baseline; margin-top:10px; font-size:14px; } .campsum > span { text-align:right; order:2; } .campsum b { order:1; } .campsum .mbar { margin:0; grid-column:1 / -1; order:3; }
   .campgrid { padding:6px 12px 8px; } .camprow { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:7px 0; border-top:1px solid var(--line); cursor:pointer; } .camprow.head { border-top:0; padding:2px 0; cursor:default; }
   .campw { width:52px; font-size:13px; font-weight:600; } .campk { width:78px; font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.3px; }
   .campdays { width:78px; display:flex; gap:3px; } .campnames { flex-basis:100%; padding-left:62px; margin-top:-3px; }
@@ -504,7 +512,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.64 · Dec 1, 2026';
+const APP_VERSION = '16.65 · Dec 1, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -2823,29 +2831,40 @@ function campWeeks() { const ks = campKids(); let last = campBreaks().reduce((m,
     ks.forEach(k => { per[k] = days.map(d => { const y = noSchoolWhy(k, d); if (y) why.add(y); return !!y; }); });
     if (ks.some(k => per[k].some(Boolean))) out.push({ w, days, per, why: [...why] }); }
   return out; }
-function campStats() { const ks = campKids(), st = {}; ks.forEach(k => st[k] = { days: 0, covered: 0, away: 0, gapWeeks: [], cost: 0 });
-  campWeeks().forEach(wk => ks.forEach(k => { let gap = false; wk.days.forEach((d, i) => { if (!wk.per[k][i]) return; st[k].days++; const c = campCover(k, d).k; if (c === 'gap') gap = true; else { st[k].covered++; if (c === 'away') st[k].away++; } }); if (gap) st[k].gapWeeks.push(wk.w); }));
+/** A kid's week, as one thing: camp (all no-school days covered, some by a camp), away (all on vacation), partial, gap, or school. */
+function weekStatus(k, wk) { const offs = wk.days.filter((d, i) => wk.per[k][i]); if (!offs.length) return { s: 'school' };
+  const cv = offs.map(d => campCover(k, d)), camps = [...new Map(cv.filter(c => c.camp).map(c => [c.camp.id, c.camp])).values()], gaps = cv.filter(c => c.k === 'gap').length;
+  if (!gaps) return camps.length ? { s: 'camp', camps } : { s: 'away' };
+  return gaps < offs.length ? { s: 'partial', camps, gaps } : { s: 'gap', days: offs.length }; }
+/** A break week: 3 or more weekdays off for some chart kid. Shorter ones (a day off here and there) are listed separately. */
+const bigWeek = wk => campKids().some(k => wk.per[k].filter(Boolean).length >= 3);
+function campStats() { const ks = campKids(), st = {}; ks.forEach(k => st[k] = { weeks: 0, filled: 0, gapWeeks: [], cost: 0 });
+  campWeeks().filter(bigWeek).forEach(wk => ks.forEach(k => { const w = weekStatus(k, wk); if (w.s === 'school') return; st[k].weeks++; if (w.s === 'camp' || w.s === 'away') st[k].filled++; else st[k].gapWeeks.push(wk.w); }));
   S.Camps.forEach(r => list(r.kids).forEach(k => { if (st[k]) st[k].cost += campCost(r); }));
   return st; }
-function campsPage(back) { const ks = campKids(), st = campStats(), shortName = n => n.length > 7 ? n.slice(0, 6) + '.' : n;
+function campsPage(back) { const ks = campKids(), st = campStats();
   if (!campKidsAll().length) return back + '<div class="empty">Add the kids under Home, Family first.</div>';
   const kchips = `<div class="chips" style="padding:4px 12px 0;flex-wrap:wrap"><span class="small muted" style="align-self:center">For:</span>${campKidsAll().map(n => `<button class="chip ${ks.includes(n) ? 'on' : ''}" data-a="campKid" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>`;
-  const sum = `<div class="box pbox" style="padding:14px 16px"><div class="camplegend"><span><i class="cc camp"></i>Camp</span><span><i class="cc away"></i>Away (all set)</span><span><i class="cc gap"></i>Needs a camp</span><span><i class="cc off"></i>School</span></div>` +
-    ks.map(k => { const s = st[k], pct = s.days ? Math.round(s.covered / s.days * 100) : 0;
-      return `<div class="campsum"><b>${esc(k)}</b><div class="mbar"><i style="width:${pct}%"></i></div><span class="small ${s.gapWeeks.length ? 'red' : 'muted'}">${s.gapWeeks.length ? s.gapWeeks.length + ' week' + (s.gapWeeks.length === 1 ? '' : 's') + ' with gaps' : 'All covered'}${s.cost ? ' · ' + money(s.cost) : ''}</span></div>`; }).join('') + `</div>`;
-  const wks = campWeeks(); let month = '', grid0 = false;
-  const grid = wks.map(wk => { const m = parse(wk.w).toLocaleDateString('en-US', { month: 'long', year: 'numeric' }), head = m !== month ? (month = m, `${grid0 ? '</div>' : ''}<div class="sect">${m}</div><div class="box campgrid"><div class="camprow head"><span></span>${ks.map(k => `<span class="campk">${esc(shortName(k))}</span>`).join('')}</div>`) : ''; grid0 = true;
-      const names = [...new Set(wk.days.flatMap((d, i) => ks.filter(k => wk.per[k][i]).map(k => campCover(k, d)).filter(c => c.camp).map(c => c.camp.name)))];
-      const allSet = ks.every(k => wk.days.every((d, i) => !wk.per[k][i] || campCover(k, d).k !== 'gap')), allAway = ks.every(k => wk.days.every((d, i) => !wk.per[k][i] || campCover(k, d).k === 'away'));
-      return head + `<div class="camprow ${allAway ? 'awayrow' : ''}" data-a="campWeek" data-v="${wk.w}"><span class="campw">${fmtDate(wk.w)}</span>${ks.map(k => `<span class="campdays">${wk.days.map((d, i) => { const c = wk.per[k][i] ? campCover(k, d).k : 'off'; return `<i class="cc ${c}" title="${esc(k)} ${fmtDay(d)}"></i>`; }).join('')}</span>`).join('')}
-        <span class="campnames small muted">${esc(wk.why.join(' · '))}${names.length ? ' · <b>' + esc(names.join(', ')) + '</b>' : ''}${allAway ? ' · away, all set' : allSet ? ' · all set' : ''}</span></div>`; });
-  const gridHTML = grid.join('') + (grid.length ? '</div>' : '<div class="empty">No days without school ahead. Check off days off on each school\'s page.</div>');
-  const gaps = ks.filter(k => st[k].gapWeeks.length).map(k => `<div class="alert plain" style="margin:6px 12px">${ic('alert', 16)}<span class="grow"><b>${esc(k)}</b> needs camps the week${st[k].gapWeeks.length === 1 ? '' : 's'} of ${st[k].gapWeeks.slice(0, 8).map(fmtDate).join(', ')}${st[k].gapWeeks.length > 8 ? ' and more' : ''}</span></div>`).join('');
+  const sum = `<div class="box pbox" style="padding:14px 16px">` + ks.map(k => { const s2 = st[k], left = s2.gapWeeks.length;
+      return `<div class="campsum"><b>${esc(k)}</b><div class="mbar"><i style="width:${s2.weeks ? Math.round(s2.filled / s2.weeks * 100) : 0}%"></i></div><span class="small ${left ? 'red' : 'muted'}">${s2.filled} of ${s2.weeks} weeks set${left ? ` · <b>${left} to fill</b>` : ''}${s2.cost ? ' · ' + money(s2.cost) : ''}</span></div>`; }).join('') + `</div>`;
+  const all = campWeeks(), big = all.filter(bigWeek), small = all.filter(w => !bigWeek(w));
+  // group consecutive break weeks by their reason (Winter break, Summer...)
+  const groups = []; big.forEach(wk => { const name = wk.why[0] || 'No school', g = groups[groups.length - 1]; if (g && g.name === name && addDays(g.weeks[g.weeks.length - 1].w, 7) === wk.w) g.weeks.push(wk); else groups.push({ name, weeks: [wk] }); });
+  const tile = (k, wk) => { const w = weekStatus(k, wk), nm = w.camps && w.camps.map(c => c.name).join(' + ');
+    const tap = w.camps && w.camps.length === 1 && w.s === 'camp' ? `data-a="open" data-t="Camps" data-id="${esc(w.camps[0].id)}"` : w.s === 'gap' ? `data-a="campAdd" data-v="${wk.w}"` : `data-a="campWeek" data-v="${wk.w}"`;
+    return `<button class="wkt ${w.s}" ${tap}>${w.s === 'camp' ? esc(nm) : w.s === 'away' ? 'Away' : w.s === 'partial' ? 'Partly' + (nm ? ': ' + esc(nm) : '') : w.s === 'gap' ? '+ Needs a camp' : 'School'}</button>`; };
+  const sections = groups.map(g => { const filled = k => g.weeks.filter(wk => ['camp', 'away', 'school'].includes(weekStatus(k, wk).s)).length;
+    return `<div class="sect">${esc(g.name)} <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">· ${fmtDate(g.weeks[0].w)} – ${fmtDate(addDays(g.weeks[g.weeks.length - 1].w, 4))}</span></div>
+      <div class="box wkgrid" style="--n:${ks.length}"><div class="wkrow head"><span></span>${ks.map(k => `<span>${esc(k)} <i class="${filled(k) === g.weeks.length ? 'muted' : 'red'}">${filled(k)}/${g.weeks.length}</i></span>`).join('')}</div>` +
+      g.weeks.map(wk => `<div class="wkrow"><span class="wkd" data-a="campWeek" data-v="${wk.w}">${fmtDate(wk.w)}</span>${ks.map(k => tile(k, wk)).join('')}</div>`).join('') + `</div>`; }).join('');
+  const smallHTML = small.length ? `<div class="sect">Single days off</div><div class="box">` + small.map(wk => { const ds = wk.days.filter((d, i) => ks.some(k => wk.per[k][i])), gapKids = ks.filter(k => weekStatus(k, wk).s === 'gap' || weekStatus(k, wk).s === 'partial');
+      return `<div class="li" data-a="campWeek" data-v="${wk.w}"><div class="grow"><div class="ti">${ds.map(fmtDay).join(', ')}</div><div class="small muted">${esc(wk.why.join(' · '))}</div></div><span class="small ${gapKids.length ? 'red' : 'muted'}">${gapKids.length ? 'Not covered' : 'All set'}</span></div>`; }).join('') + `</div>` : '';
   const due = S.Camps.flatMap(r => CAMP_DUE.filter(([k]) => r[k] && r[k] >= TODAY).map(([k, l, amt]) => ({ d: r[k], r, l, a: amt && r[amt] }))).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 8)
     .map(x => `<div class="li" data-a="open" data-t="Camps" data-id="${esc(x.r.id)}"><div class="hicon" style="--hc:${CAT.Camp}">${ic(x.a ? 'receipt' : 'tent')}</div><div class="grow"><div class="ti">${esc(x.l)}: ${esc(x.r.name)}</div><div class="small muted">${fmtDay(x.d)}${x.a ? ' · ' + money(x.a) : ''}</div></div><span class="chev">›</span></div>`).join('');
   const list_ = S.Camps.slice().sort((a, b) => (a.from || '').localeCompare(b.from || '')).map(r => acard(`data-a="open" data-t="Camps" data-id="${esc(r.id)}"`, esc(r.name), [esc(`${fmtDate(r.from)}${r.to && r.to > r.from ? ' – ' + fmtDate(r.to) : ''} · ${list(r.days).length === 5 ? 'Mon–Fri' : list(r.days).join(', ')}${r.start ? ' · ' + fmtT(r.start) + (r.end ? '–' + fmtT(r.end) : '') : ''}`), esc([joinNames(list(r.kids)), r.location].filter(Boolean).join(' · '))], r.status === 'booked' ? 'Booked' : (r.cost ? money(r.cost) + (r.costPer === 'week' ? '/wk' : r.costPer === 'day' ? '/day' : '') : ''))).join('');
-  return back + kchips + sum + (gaps ? `<div class="sect">Gaps to fill</div>${gaps}` : '') + (due ? `<div class="sect">Sign-ups and payments</div><div class="box">${due}</div>` : '') + gridHTML + `<div class="sect">Camps</div>` + (list_ || '<div class="empty">No camps yet. Tap a week, or the +, to add one.</div>') +
-    `<div class="pad small muted">Days without school come from the breaks (edit them with the +) and from the days checked off on each school's page, under Home, Schools.</div><div style="height:90px"></div>` + plusMenu([['Add a camp', 'tent', 'campAdd'], ['Edit school breaks', 'pen', 'campBreaksEdit']], 'Add a camp'); }
+  return back + kchips + sum + (due ? `<div class="sect">Sign-ups and payments</div><div class="box">${due}</div>` : '') + (sections || '<div class="empty">No school breaks ahead. Set them with the +.</div>') + smallHTML +
+    `<div class="sect">Camps</div>` + (list_ || '<div class="empty">No camps yet. Tap a red week to add one.</div>') +
+    `<div class="pad small muted">Tap a red week to add a camp for it, a green one to open its camp, or a date for the day-by-day view. Breaks are edited with the +; single days off come from each school's page.</div><div style="height:90px"></div>` + plusMenu([['Add a camp', 'tent', 'campAdd'], ['Edit school breaks', 'pen', 'campBreaksEdit']], 'Add a camp'); }
 /** Add a camp: start from one you've used before (same details, new dates) or a new one. */
 A.campAdd = (v, el) => { fabSet(false); const wk = v && /^\d{4}-/.test(v) ? v : '', base = wk ? { from: wk, to: addDays(wk, 4) } : {};
   const seen = new Set(), past = S.Camps.slice().sort((a, b) => (b.from || '').localeCompare(a.from || '')).filter(r => { const k = norm(r.name); if (!r.name || seen.has(k)) return false; seen.add(k); return true; });
@@ -3987,7 +4006,7 @@ function vHome() {
     `<div class="sect">Household</div>` +
     (aiCanUse() ? hrow('homeOpen', 'assistant', 'spark', 'Assistant', (() => { const n = S.ai_requests.filter(q => q.status === 'question' && q.who === ME).length; return n ? `${n} question${n === 1 ? '' : 's'} waiting on you` : 'Ask, plan dinners, read a flier · everything it has done'; })()) : '') +
     hrow('homeOpen', 'Schools', 'school', 'Schools', S.Schools.map(x => x.short || x.name).join(', ') || 'Hours, contacts and school calendars') +
-    hrow('homeOpen', 'camps', 'tent', 'Camps', (() => { const st = campStats(), n = Object.values(st).reduce((a, s) => a + s.gapWeeks.length, 0), nb = campBreaks().find(b => b.to >= TODAY); return (nb ? (nb.from <= TODAY ? nb.name + ' now' : nb.name + ' ' + fmtDate(nb.from)) + ' · ' : '') + (n ? n + ' gap week' + (n === 1 ? '' : 's') + ' to fill' : S.Camps.length ? 'All break weeks covered' : 'School breaks and camps, week by week'); })()) +
+    hrow('homeOpen', 'camps', 'tent', 'Camps', (() => { const st = campStats(), n = Object.values(st).reduce((a, s) => a + s.gapWeeks.length, 0), nb = campBreaks().find(b => b.to >= TODAY); return (nb ? (nb.from <= TODAY ? nb.name + ' now' : nb.name + ' ' + fmtDate(nb.from)) + ' · ' : '') + (n ? n + ' camp week' + (n === 1 ? '' : 's') + ' to fill' : S.Camps.length ? 'Every break week set' : 'School breaks and camps, week by week'); })()) +
     hrow('homeOpen', 'Activities', 'activity', 'Activities', grp.length ? `${grp.length} repeating, for kids and parents` : 'Repeating activities like hockey or piano') +
     hrow('homeOpen', 'contacts', 'users', 'Contacts', S.Households.length ? `${S.Households.length} households · ${S.Contacts.length} people` : 'Addresses, birthdays and kids, by household') +
     hrow('homeOpen', 'vacations', 'sun', 'Vacations', (() => { const v = S.Vacations.filter(x => (x.to || x.from) >= TODAY).sort((a, b) => a.from.localeCompare(b.from))[0]; return v ? (v.from <= TODAY ? 'Away now: ' : 'Next: ') + vacPlace(v) + ', ' + fmtDate(v.from) : 'Time away: usual plans pause'; })()) +
