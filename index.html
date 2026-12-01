@@ -471,10 +471,10 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.59 · Nov 30, 2026';
+const APP_VERSION = '16.60 · Dec 1, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
-const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
+const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
 // Muted person colors (Outlook-style): Clara pink, Conrad green, Charlie blue, Shana purple, Paul grey.
 const PCOL = { Clara: '#c8578f', Conrad: '#3d9a62', Charlie: '#3a7fd5', Shana: '#8b62c7', Paul: '#6b7280' }, PCOL_X = ['#b07a3c', '#3e9aa6', '#a65f5f'];
 const pcol = n => PCOL[n] || PCOL[String(n || '').split(' ')[0]] || PCOL_X[(String(n || '').length) % 3];
@@ -537,6 +537,8 @@ const nid = () => Math.random().toString(16).slice(2, 10).padEnd(8, '0');
 const norm = s => String(s || '').toLowerCase().replace(/\(.*?\)/g, '').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim().replace(/(es|s)$/, '');
 const byId = (t, id) => S[t].find(r => r.id === String(id));
 const kids = () => S.People.filter(p => p.kind === 'kid');
+/** Events with drop-off and pickup: Kids events, and Medical appointments for a kid. */
+const ridesEv = x => x.category === 'Kids' || (x.category === 'Medical' && list(x.people).some(n => kids().some(k => k.name === n)));
 const joinNames = a => a.length <= 1 ? (a[0] || '') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
 const kidNames = a => { const k = kids().map(p => p.name); return a.length >= 3 && k.every(n => a.includes(n)) ? 'the kids' : joinNames(a); };
 function ago(t) { const d = new Date(t), m = Math.round((Date.now() - d) / 60000); if (isNaN(m)) return ''; if (m < 1) return 'now'; if (m < 60) return m + 'm'; if (m < 1440) return Math.floor(m / 60) + 'h'; if (m < 10080) return Math.floor(m / 1440) + 'd'; return fmtDate(t); }
@@ -991,7 +993,7 @@ function itemsFor(d) {
     const ppl = list(a.kids), kidIn = ppl.some(n => kids().some(k => k.name === n));
     out.push({ t: 'Activities', id: a.id, title: a.name, sub: a.location, start: a.start, end: a.end, color: ppl.length ? pcol(ppl[0]) : CAT.Kids, people: ppl, dropoff: o.dropoff || a.dropoff, pickup: o.pickup || a.pickup, ride: kidIn }); });
   S.Events.forEach(e => { if (!e.date || d < e.date || d > (e.endDate || e.date)) return; const all = e.allDay === '1' || !e.start;
-    out.push({ t: 'Events', id: e.id, title: e.title, sub: e.location, start: all ? '' : e.start, end: all ? '' : e.end, color: list(e.people).length ? pcol(list(e.people)[0]) : CAT[e.category] || CAT.Family, people: list(e.people), dropoff: e.dropoff, pickup: e.pickup, ride: e.category === 'Kids' && !all, cat: e.category, pending: e.proposal === 'pending' ? e : null, vac: e.vacation === '1' }); });
+    out.push({ t: 'Events', id: e.id, title: e.title, sub: e.location, start: all ? '' : e.start, end: all ? '' : e.end, color: list(e.people).length ? pcol(list(e.people)[0]) : CAT[e.category] || CAT.Family, people: list(e.people), dropoff: e.dropoff, pickup: e.pickup, ride: ridesEv(e) && !all, cat: e.category, pending: e.proposal === 'pending' ? e : null, vac: e.vacation === '1' }); });
   CAL.forEach(c => { if (adopted.has(c.id) || (c.series && adopted.has(c.series))) return; const on = c.allDay ? (c.start <= d && d < c.end) : c.start.slice(0, 10) === d;
     if (on) out.push({ t: 'GCal', id: c.id, title: c.title, sub: c.location, start: c.allDay ? '' : c.start.slice(11), end: c.allDay ? '' : c.end.slice(11), color: CAT.Shared, people: [], src: 'gcal' }); });
   allBirthdays().forEach(b => { if (b.md === d.slice(5)) { const a = ageOn(b, d); out.push({ t: b.t, id: b.id, icon: 'cake', title: b.name + "'s birthday" + (a !== null && a > 0 ? ' (' + a + ')' : ''), start: '', color: CAT.Birthday, people: [], src: 'birthday' }); } });
@@ -1486,10 +1488,10 @@ const FORMS = {
     F('due', 'Due date (blank = a week from now)', 'date'), F('repeat', 'Repeats', 'sel', [['', 'Does not repeat']].concat(REP_PRESETS.map(x => [x, repTxt(x)]), [['custom', 'Custom…']]), { re: 1 }),
     F('_rn', 'Every', 'num', null, { show: x => x.repeat === 'custom', ph: 'e.g. 6' }), F('_ru', 'Unit', 'sel', [['day', 'Days'], ['week', 'Weeks'], ['month', 'Months'], ['year', 'Years']], { show: x => x.repeat === 'custom' }),
     F('house', 'House', 'sel', [['', 'N/A'], ['Boston', 'Boston'], ['Cape', 'Cape']]), F('notes', 'Notes', 'area'), F('_files', 'Photos and files', 'files', null, { hint: 'e.g. a photo or PDF of the invoice.' }), F('_notify', 'Notify the other person now', 'chk')]; },
-  Events: v => [F('title', 'What is it?'), F('category', 'Type', 'sel', ['School', 'Work', 'Kids', 'Family'], { re: 1 }), F('date', 'Date', 'date'), F('allDay', 'All day', 'chk', null, { re: 1 }),
+  Events: v => [F('title', 'What is it?'), F('category', 'Type', 'sel', ['School', 'Work', 'Kids', 'Family', 'Medical'], { re: 1 }), F('date', 'Date', 'date'), F('allDay', 'All day', 'chk', null, { re: 1 }),
     F('endDate', 'Last day (only if it runs several days)', 'date', null, { show: x => x.allDay === '1' }), F('start', 'Starts', 'time', null, { show: x => x.allDay !== '1' }), F('end', 'Ends', 'time', null, { show: x => x.allDay !== '1', dur: 'start' }),
     F('people', 'Who is involved', 'multi', S.People.map(p => p.name)), F('location', 'Where'), F('house', 'House', 'sel', HOUSE_O),
-    F('dropoff', 'Drop-off', 'sel', rideO, { show: x => x.category === 'Kids' && x.allDay !== '1' }), F('pickup', 'Pickup', 'sel', rideO, { show: x => x.category === 'Kids' && x.allDay !== '1' }),
+    F('dropoff', 'Drop-off', 'sel', rideO, { show: x => ridesEv(x) && x.allDay !== '1' }), F('pickup', 'Pickup', 'sel', rideO, { show: x => ridesEv(x) && x.allDay !== '1' }),
     F('notes', 'Notes', 'area'), F('vacation', 'Vacation event (still shows while you are away)', 'chk', null, { show: x => !!vacCovering(x.date, x.people) || x.vacation === '1' }),
     F('_propose', 'Ask the other parent to confirm first', 'chk', null, { show: x => !x.id && ADULTS.length > 1, hint: 'It shows as proposed until they accept it or suggest another time.' })],
   Activities: [F('name', 'Activity', 'text', null, { ph: 'e.g. Hockey' }), F('kids', 'Who (kids or parents)', 'multi', () => S.People.map(p => p.name)),
@@ -1641,7 +1643,7 @@ const SAVE = {
       if (vac && confirm(`That's during ${vacPlace(vac)}. Make this a vacation event so it still shows while you're away?\n\nOK: vacation event. Cancel: a normal event, which is skipped while you're away.`)) row.vacation = '1'; }
     if (isNew && v._propose === '1') { const other = ADULTS.find(n => n !== ME); Object.assign(row, { proposal: 'pending', proposedBy: ME, proposedTo: other || '' }); }
     delete row._propose;
-    if (v.category === 'Kids') { const dc = driveCheck([v.dropoff, v.pickup].filter(Boolean)); if (!dc) return false; ops.push(...dc); }
+    if (ridesEv(v)) { const dc = driveCheck([v.dropoff, v.pickup].filter(Boolean)); if (!dc) return false; ops.push(...dc); }
     if (isNew && !v.gcalId && !(ASSIST && ASSIST.quiet)) { const k = norm(v.title), dup = itemsFor(v.date).find(i => ['GCal', 'Events', 'SchoolCal'].includes(i.t) && (norm(i.title) === k || norm(i.title).includes(k) || k.includes(norm(i.title))));
       if (dup && confirm(`This looks like a duplicate of “${dup.title}”. Merge them into one card?`)) { if (dup.t === 'GCal') row.gcalId = dup.id; else { openCard(dup.t, dup.id, v.date); return; } } }
     ops.push({ t: 'Events', row, adopt: isNew && row.gcalId ? row.gcalId : undefined, log: L(isNew ? 'event_add' : 'event_edit', `${isNew ? (row.proposal === 'pending' ? 'proposed to ' + row.proposedTo : row.gcalId ? 'imported from the calendar' : 'added plans') : 'updated'}: ${v.title} (${fmtDay(v.date)}${v.allDay !== '1' && v.start ? ', ' + fmtT(v.start) : ''})`, 'planner') });
@@ -1859,7 +1861,7 @@ const CARD = {
       `<div class="actions"><button class="btn ${done ? 'gray' : 'dark'}" data-a="todoDone" data-v="${r.id}">${done ? 'Reopen' : r.type === 'bill' || r.type === 'paycare' ? 'Mark paid' : 'Mark done'}</button>${r.type === 'appt' && !done ? '<button class="btn gray" data-a="toEvent">' + ic('planner', 16) + 'Add to Planner</button>' : ''}</div>` + std(); },
   Events(r, d) { const all = r.allDay === '1' || !r.start;
     return `<h2>${esc(r.title)}</h2>` + kv('When', fmtDay(r.date) + (r.endDate && r.endDate > r.date ? ' – ' + fmtDay(r.endDate) : '') + (all ? ' · all day' : ` · ${fmtT(r.start)}${r.end ? '–' + fmtT(r.end) : ''}`)) + kv('Type', r.category) + kv('Vacation', r.vacation === '1' ? 'Vacation event: shows while you are away' : '') + kv('Who', r.people) + kv('Where', r.location) + kv('House', r.house) + kv('Notes', r.notes) +
-      kv('Calendar', r.gcalId ? 'Copied to the shared calendar; change it here, not in Google Calendar' : '') + (r.category === 'Kids' && !all ? rideBox('Rides', r.dropoff, r.pickup) : '') + propBlock(r) + std({ care: 1, ann: 1 }); },
+      kv('Calendar', r.gcalId ? 'Copied to the shared calendar; change it here, not in Google Calendar' : '') + (ridesEv(r) && !all ? rideBox('Rides', r.dropoff, r.pickup) : '') + propBlock(r) + std({ care: 1, ann: 1 }); },
   GCal(r) { return `<h2>${esc(r.title)}</h2>` + kv('When', r.allDay ? fmtDay(r.start) + (addDays(r.end, -1) > r.start ? ' – ' + fmtDay(addDays(r.end, -1)) : '') + ' · all day' : `${fmtDay(r.start)} · ${fmtT(r.start.slice(11))}–${fmtT(r.end.slice(11))}`) + kv('Where', r.location) + kv('From', 'Shared calendar') +
       `<div class="kv muted small">${r.recurring ? 'A repeating entry from the shared calendar. Import it as an app activity to manage it here, with rides and the kids it is for.' : 'From the shared calendar. Import it to add who it is for, rides and caretakers, and edit it here.'}</div>` +
       `<div class="actions"><button class="btn sm" data-a="convert">${ic('plus', 16)}Import</button><button class="btn gray sm" data-a="link">${ic('link')}Link</button><button class="btn gray sm" data-a="careFor">${ic('care')}Add caretaker</button>${TRAD_BTN}<button class="btn gray sm" data-a="gcalHide">${ic('x', 16)}${r.recurring ? 'Hide the series' : 'Hide from planner'}</button>${r.recurring ? '' : '<button class="btn danger sm" data-a="gcalDel">' + ic('trash') + 'Delete</button>'}</div>`; },
@@ -2705,7 +2707,7 @@ A.convert = (v, el) => { const r = CAL.find(x => x.id === ctx(el).id); if (!r) r
   const opt = (k, icon, t, sub) => `<div class="li" style="padding:12px 0" data-a="convertAs" data-v="${k}" data-id="${esc(r.id)}"><div class="hicon">${ic(icon)}</div><div class="grow"><div class="ti">${t}</div><div class="small muted">${sub}</div></div><span class="chev">›</span></div>`;
   sheet(() => `<h2>Import into the app</h2><div class="small muted" style="margin-bottom:8px">“${esc(r.title)}” comes into the app as ${r.recurring ? 'an activity' : 'an event'}. The calendar entry stays where it is, just managed by the app now, so it shows once. Edit it in the app from now on. What is it?</div>` +
     (r.recurring ? opt('activity', 'activity', 'Repeating activity', 'Swimming, lessons, practice, a standing meeting. Weekly, with rides and who it is for.')
-      : opt('School', 'school', 'School event', 'Conference, concert, early dismissal, school function.') + opt('Work', 'building', 'Work event', 'Shows on your page and in Right now.') + opt('Kids', 'users', 'Kids event', 'Appointment, party, game. With rides and caretakers.') + opt('Family', 'house', 'Family or social event', 'Plans for the family or just the two of you.'))); };
+      : opt('School', 'school', 'School event', 'Conference, concert, early dismissal, school function.') + opt('Work', 'building', 'Work event', 'Shows on your page and in Right now.') + opt('Kids', 'users', 'Kids event', 'Appointment, party, game. With rides and caretakers.') + opt('Family', 'house', 'Family or social event', 'Plans for the family or just the two of you.') + opt('Medical', 'heart', 'Medical appointment', 'Doctor, dentist, therapy, vaccines. A kid\'s gets rides.'))); };
 A.convertAs = (k, el) => { const r = CAL.find(x => x.id === el.dataset.id); if (!r) return; A.close(null, el);
   const who = S.People.filter(p => new RegExp('(^|[^A-Za-z])' + p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![A-Za-z])', 'i').test(r.title)).map(p => p.name).join(', ');
   if (k === 'activity') {
