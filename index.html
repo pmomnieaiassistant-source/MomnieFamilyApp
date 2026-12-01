@@ -494,7 +494,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.61 · Dec 1, 2026';
+const APP_VERSION = '16.62 · Dec 1, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -2913,6 +2913,11 @@ function vFeed() {
 // What the Feed's + button offers: [label, icon, action]. Add a line here to add an option.
 const FEED_ADD = () => [aiCanUse() && ['Ask the assistant', 'spark', 'fabAsk'], ['Grocery item', 'cart', 'fabGroc'], ['New event', 'planner', 'fabEvent'], ['New to-do', 'todo', 'fabTodo'], ['New list', 'check', 'fabList'], ['New post', 'msg', 'fabPost']].filter(Boolean);
 let FABON = false;
+// The same round + on Planner, To-Do and Meals, each with its own pop-up actions (the assistant first, when it's on for you).
+const askItemFab = () => aiCanUse() && ['Ask the assistant', 'spark', 'fabAsk'];
+const PLAN_ADD = () => [askItemFab(), ['New event', 'planner', 'fabEvent'], ['Weekly activity', 'activity', 'fabAct'], ['Caretaker request', 'care', 'fabCare'], ['Vacation', 'sun', 'fabVac']].filter(Boolean);
+const TODO_ADD = () => [askItemFab(), ['New to-do', 'todo', 'fabTodo'], ['New bill', 'receipt', 'fabBill'], ['New list', 'check', 'fabListT'], ['Daily checklist', 'repeat', 'fabDaily']].filter(Boolean);
+const MEAL_ADD = () => [askItemFab() && ['Plan dinners with the assistant', 'spark', 'fabAsk'], ['Autofill empty nights', 'refresh', 'fabAuto'], ['New recipe', 'book', 'fabRecipe'], ['Grocery item', 'cart', 'fabGroc']].filter(Boolean);
 /** A round + that pops up its options above it (the Feed's, and the same look elsewhere, like Contacts). items: [label, icon, action] */
 // ----- A-Z for long lists: azGroups(items, key) gives a divider before each new letter and the letter rail.
 const AZ = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ#'.split('');
@@ -2962,6 +2967,14 @@ A.fabFeed = () => fabSet(!FABON);
 A.fabClose = () => fabSet(false);
 A.fabEvent = () => { fabSet(false); editForm('Events', null); };
 A.fabTodo = () => { fabSet(false); editForm('Todos', null); };
+A.fabAct = () => { fabSet(false); editForm('Activities', null); };
+A.fabCare = () => { fabSet(false); editForm('Childcare', null, { date: TODAY, start: '08:00', end: '17:00' }); };
+A.fabVac = () => { fabSet(false); editForm('Vacations', null); };
+A.fabBill = () => { fabSet(false); editForm('Todos', null, { type: 'bill' }); };
+A.fabListT = () => { fabSet(false); editForm('Lists', null); };
+A.fabDaily = () => { fabSet(false); A.dailyOpen(); };
+A.fabAuto = () => { fabSet(false); if (DT !== 'menu') { DT = 'menu'; render(); } A.autofill(); };
+A.fabRecipe = () => { fabSet(false); editForm('Recipes', null); };
 A.fabList = () => { fabSet(false); editForm('Messages', null, { kind: 'list' }); };   // the same New post form, already set to List
 A.fabPost = () => { fabSet(false); A.newMsg(); };
 A.fabAsk = () => { fabSet(false); A.askOpen(); };
@@ -3340,7 +3353,7 @@ function vPlanner() {
   for (let n = 0; n < 7; n++) { const d = addDays(PW, n), it = itemsFor(d).filter(pass), all = it.filter(i => !i.start && i.src !== 'dinner'), timed = it.filter(i => i.start || i.src === 'dinner');
     html += `<div class="dayhead ${d === TODAY ? 'today' : d < TODAY ? 'past' : ''}" id="day-${d}"><span>${d === TODAY ? '<span class="tbadge">Today</span>' : ''}<b>${DAYN[n]}</b> <span class="muted">${fmtDate(d)}</span></span><button class="chip" data-a="dayAdd" data-v="${d}">＋ Add</button></div><div class="pad ${d === TODAY ? 'todaypad' : d < TODAY ? 'pastpad' : ''}">
       ${all.length ? `<div class="allday">${all.map(pcard).join('')}</div>` : ''}${timed.map(pcard).join('')}${it.length ? '' : '<div class="muted small" style="padding:4px 0 8px">Nothing planned</div>'}</div>`; }
-  return html + `<div class="chips" style="padding-top:16px;flex-wrap:wrap">${[...S.People.map(p => [p.name === 'Paul' ? 'Dad (Paul)' : p.name, pcol(p.name)]), ['Family', CAT.Family], ...S.Schools.map((s, i) => [s.short || s.name, SCHOOL_C[i % 3]]), ['Dinner', CAT.Dinner], ['Caretaker', CAT.Caretaker], ['Shared calendar', CAT.Shared], ['Birthdays', CAT.Birthday]].map(([l, c]) => `<span class="small muted" style="white-space:nowrap"><span class="dot" style="background:${c}"></span>${l}</span>`).join('')}<span class="small muted" style="white-space:nowrap">${ic('up', 13)}drops off ${ic('down', 13)}picks up</span></div>`;
+  return html + plusMenu(PLAN_ADD(), 'Add to the Planner') + `<div class="chips" style="padding-top:16px;flex-wrap:wrap">${[...S.People.map(p => [p.name === 'Paul' ? 'Dad (Paul)' : p.name, pcol(p.name)]), ['Family', CAT.Family], ...S.Schools.map((s, i) => [s.short || s.name, SCHOOL_C[i % 3]]), ['Dinner', CAT.Dinner], ['Caretaker', CAT.Caretaker], ['Shared calendar', CAT.Shared], ['Birthdays', CAT.Birthday]].map(([l, c]) => `<span class="small muted" style="white-space:nowrap"><span class="dot" style="background:${c}"></span>${l}</span>`).join('')}<span class="small muted" style="white-space:nowrap">${ic('up', 13)}drops off ${ic('down', 13)}picks up</span></div>`;
 }
 // From the Feed's plan: open the Planner on that day.
 A.planDay = d => { view = 'planner'; PW = mondayOf(d); render(); const el = $('day-' + d); scrollToY(el ? elTop(el) - 10 : 0); };
@@ -3382,7 +3395,7 @@ const RHIDE = new Set();
 const gchk = () => { try { return new Set(JSON.parse(store.get('gchk') || '[]')); } catch (e) { return new Set(); } };
 function vDinner() {
   return `<div class="seg">${[['menu', 'Menu'], ['rec', 'Recipes'], ['groc', 'Groceries']].map(([k, l]) => `<button class="${DT === k ? 'on' : ''}" data-a="dtab" data-v="${k}">${l}</button>`).join('')}</div>` + ({ menu: vMenu, rec: vRecFeed, groc: vGroc })[DT]() +
-    (DT === 'menu' ? `<button class="fab" data-a="autofill" aria-label="Autofill empty nights">${ic('refresh', 20)}Autofill</button>` : '');
+    plusMenu(MEAL_ADD(), 'Add to meals');
 }
 A.dtab = v => { DT = v; if (v !== 'rec') PFOR = ''; RACT = ''; render(); };
 const weekLow = (w, cur) => w === cur ? 'this week' : w === addDays(cur, 7) ? 'next week' : 'the week of ' + fmtDate(w);
@@ -3737,7 +3750,7 @@ function vTodo() {
     ${applied.length ? `<div class="small muted rapplied">${esc(applied.join(' · '))} · <a data-a="tdClear">Reset</a></div>` : ''}</div>
     ${items.map(todoRow).join('') || `<div class="empty">${done ? 'Nothing checked off yet.' : 'All clear.'}</div>`}
     <div class="actions" style="justify-content:center;margin:4px 16px 90px">${done ? `<button class="chip" style="padding:8px 14px" data-a="tdTab" data-v="open">${ic('chev', 16)} Back to open to-dos</button>` : `<button class="chip" style="padding:8px 14px" data-a="tdTab" data-v="done">${ic('check', 16)} Show done (${doneAll.length})</button>`}</div>
-    <button class="fab" data-a="add" data-v="Todos" aria-label="Add to-do">${ic('plus', 26)}</button><button class="padtab" data-a="dailyOpen" aria-label="Open the daily checklist"><span class="rings"></span><span class="lbl2">Daily checklist</span></button>`;
+    ${plusMenu(TODO_ADD(), 'Add a to-do or more')}<button class="padtab" data-a="dailyOpen" aria-label="Open the daily checklist"><span class="rings"></span><span class="lbl2">Daily checklist</span></button>`;
 }
 A.tdMenu = () => { TD.menu = !TD.menu; render(); };
 A.tdTab = v => { TD.tab = v; TD.menu = false; render(); scrollToY(0); }; A.tdType = v => { TD.type = v; render(); }; A.tdSort = v => { TD.sort = v; render(); };
