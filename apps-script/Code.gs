@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.65 (2026-11-30)
+ * Version 3.66 (2026-12-01)
+ *   3.66: Fix: the tradition question repeated for an event whose title had a trailing space; titles now match loosely and by event id.
  *   3.65: The Assistant plans dinners: matches dishes to recipes by name, new dishes become blank recipes, notes for eating out.
  *   3.64: Live ping: each change number is also written to Firebase Realtime Database (sync/ver) so open phones sync at once.
  *   3.63: Live sync: a change counter (DATAVER) and a quick read-only sync action, so the other phone gets changes within seconds.
@@ -1521,6 +1522,9 @@ function aiTidySafe_(t) { try { return aiTidy_(t); } catch (e) { console.error(e
 // question post (Messages, kind 'question', answerType 'yesno') with ref "tradition|<event id>|<title>". On its next run,
 // if the answer is Yes it adds the tradition (Annuals) and posts a note saying so; No just closes it. Each event title is asked about once.
 var TRAD_REF = /^tradition\|([^|]*)\|(.*)$/;
+/** Title key for matching events, traditions and questions: case, spacing, curly quotes and "|" don't matter
+ *  (an event saved as "Friendsgiving at Dowds " used to be asked about again every run). */
+function tkey_(s) { return String(s || '').replace(/[\u2018\u2019\u201C\u201D]/g, "'").replace(/\|/g, ' ').replace(/\s+/g, ' ').trim().toLowerCase(); }
 function aiTradSafe_(t, ask) {
   var out = {}; try { out = aiTrad_(t, ask) || {}; } catch (e) { console.error(e); out = { error: String(e && e.message || e) }; }
   try { var a = aiAgain_(t, ask); out.made = (out.made || []).concat(a.made || []); out.again = a.asked || []; } catch (e2) { console.error(e2); }
@@ -1539,7 +1543,7 @@ function aiAgain_(t, ask) {
     var a = get_('Annuals', mt[1]);
     if (!/^\s*yes/i.test(ans.text) || !a) { put_('Messages', { id: m.id, ref: 'again-no|' + mt[1] + '|' + mt[2] + '|' + mt[3] }); return; }
     var w = annualNext_(a, t, mt[2]);
-    var have = rows_('Events').filter(function (e) { return norm_(e.title) === norm_(a.name) && e.date === w.s; })[0];
+    var have = rows_('Events').filter(function (e) { return tkey_(e.title) === tkey_(a.name) && e.date === w.s; })[0];
     var evId = have ? have.id : id_();
     if (!have) put_('Events', { id: evId, title: a.name, date: w.s, endDate: w.e > w.s ? w.e : '', allDay: '1', category: 'Family', location: a.where || '', notes: [a.notes, a.link].filter(Boolean).join('\n') });
     put_('Links', { id: id_(), aTable: 'Annuals', aRef: a.id, bTable: 'Events', bRef: evId, by: 'Assistant' });
@@ -1554,7 +1558,7 @@ function aiAgain_(t, ask) {
     var w = annualNext_(a, t), lead = Number(a.remind) || 14;
     if (w.days < 0 || w.days > lead || list_(a.years).indexOf(String(w.year)) >= 0) return;
     var linked = {}; rows_('Links').forEach(function (l) { if (l.aTable === 'Annuals' && l.aRef === a.id && l.bTable === 'Events') linked[l.bRef] = 1; });
-    var planned = rows_('Events').some(function (e) { return (linked[e.id] || norm_(e.title) === norm_(a.name)) && e.date >= t && e.date <= addDays_(w.s, 45); });
+    var planned = rows_('Events').some(function (e) { return (linked[e.id] || tkey_(e.title) === tkey_(a.name)) && e.date >= t && e.date <= addDays_(w.s, 45); });
     if (planned) return;   // already on the Planner this year: nothing to ask
     var seen = rows_('Messages').some(function (m) { var x = /^again[^|]*\|([^|]*)\|(\d{4})\|/.exec(m.ref || ''); return x && x[1] === a.id && x[2] === String(w.year); });
     if (seen) return;
@@ -1582,7 +1586,7 @@ function aiTrad_(t, ask) {
     if (!ans) return;
     var yes = /^\s*yes/i.test(ans.text), title = mt[2], e = get_('Events', mt[1]) || {};
     if (!yes) { put_('Messages', { id: m.id, ref: 'tradition-no|' + mt[1] + '|' + title }); return; }
-    var have = annuals.filter(function (a) { return norm_(a.name) === norm_(title); })[0], id = have ? have.id : id_();
+    var have = annuals.filter(function (a) { return tkey_(a.name) === tkey_(title); })[0], id = have ? have.id : id_();
     if (!have) {
       var from = e.date || t, yr = from.slice(0, 4);
       put_('Annuals', { id: id, name: title, from: from, to: e.endDate && e.endDate > from ? e.endDate : '', where: e.location || '', notes: e.notes || '', remind: '14', years: from <= t ? yr : '', when: '', link: '' });
@@ -1595,11 +1599,12 @@ function aiTrad_(t, ask) {
   });
   if (!ask) return { made: made };
   // 2. maybe one new question
-  var asked = {}; rows_('Messages').forEach(function (m) { var mt = /^tradition[^|]*\|[^|]*\|(.*)$/.exec(m.ref || ''); if (mt) asked[norm_(mt[1])] = 1; });
-  annuals.forEach(function (a) { asked[norm_(a.name)] = 1; });
+  var asked = {}, askedId = {}; rows_('Messages').forEach(function (m) { var mt = /^tradition[^|]*\|([^|]*)\|(.*)$/.exec(m.ref || ''); if (mt) { asked[tkey_(mt[2])] = 1; askedId[mt[1]] = 1; } });
+  annuals.forEach(function (a) { asked[tkey_(a.name)] = 1; });
+  rows_('Links').forEach(function (l) { if (l.aTable === 'Annuals' && l.bTable === 'Events') askedId[l.bRef] = 1; });   // already a tradition's event
   var open = rows_('Messages').filter(function (m) { return TRAD_REF.test(m.ref || ''); }).length;
   if (open >= 2) return { made: made };   // never pile up questions
-  var evs = rows_('Events').filter(function (e) { return e.date >= addDays_(t, -45) && e.date <= addDays_(t, 75) && !asked[norm_(e.title)]; })
+  var evs = rows_('Events').filter(function (e) { return e.date >= addDays_(t, -45) && e.date <= addDays_(t, 75) && !asked[tkey_(e.title)] && !askedId[e.id]; })
     .map(function (e) { return { id: e.id, title: e.title, date: e.date, endDate: e.endDate || '', location: e.location || '', category: e.category || '' }; });
   if (!evs.length) return { made: made };
   var S = { type: 'string' }, schema = { type: 'object', additionalProperties: false, required: ['pick'], properties: { pick: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['id'], properties: { id: S } } } } };
