@@ -257,6 +257,12 @@
   .post.asst { border-left:3px solid var(--asst); } .swipe > .post.asst, .post.asst { background:var(--asstbg); }
   .av.asav { background:var(--asst); color:var(--asstbg); display:inline-flex; align-items:center; justify-content:center; }
   .asst .ahead b { color:var(--asst); } .aq { margin-top:8px; padding:10px 12px; border-radius:12px; background:var(--card); border:1px solid var(--asst); font-size:14px; }
+  .camplegend { display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-bottom:6px; } .camplegend span { display:inline-flex; align-items:center; gap:5px; }
+  .cc { display:inline-block; width:12px; height:12px; border-radius:3px; flex:0 0 auto; } .cc.camp { background:#2e9e4f; } .cc.away { background:#5b8fd6; } .cc.gap { background:#e0566a; } .cc.off { background:var(--line); }
+  .campsum { display:grid; grid-template-columns:70px 1fr auto; gap:10px; align-items:center; margin-top:8px; font-size:14px; } .campsum .mbar { margin:0; }
+  .campgrid { padding:6px 12px 8px; } .camprow { display:flex; align-items:center; flex-wrap:wrap; gap:10px; padding:7px 0; border-top:1px solid var(--line); cursor:pointer; } .camprow.head { border-top:0; padding:2px 0; cursor:default; }
+  .campw { width:52px; font-size:13px; font-weight:600; } .campk { width:78px; font-size:11px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:.3px; }
+  .campdays { width:78px; display:flex; gap:3px; } .campnames { flex-basis:100%; padding-left:62px; margin-top:-3px; }
   .asksheet h2 { margin:0; font-size:22px; } .askhi { display:flex; align-items:center; gap:10px; margin:4px 0 12px; color:var(--accent); } .askhi h2 { color:var(--text); }
   .asksheet textarea, .askpage textarea { width:100%; font-size:17px; border-radius:16px; } .askbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
   .askpic { position:relative; } .askpic img { width:56px; height:56px; object-fit:cover; border-radius:10px; display:block; } .askpic .chip { position:absolute; top:-6px; right:-6px; padding:2px 7px; }
@@ -494,8 +500,8 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.62 · Dec 1, 2026';
-const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
+const APP_VERSION = '16.63 · Dec 1, 2026';
+const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
 // Muted person colors (Outlook-style): Clara pink, Conrad green, Charlie blue, Shana purple, Paul grey.
@@ -749,6 +755,7 @@ const ICONS = {
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   pin: '<path d="M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.5 11-6.5 11z"/><circle cx="12" cy="10" r="2.3"/>',
   phone: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
+  tent: '<path d="M3 20h18M12 4 3.5 20M12 4l8.5 16M12 4V2.5M9.5 20 12 14.5 14.5 20"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
   cloudsun: '<path d="M8 4.5V3M3.8 6.3 2.7 5.2M12.2 6.3l1.1-1.1M3 10.5H1.5M5 10.5a3 3 0 0 1 5.6-1.5"/><path d="M8 20a3.5 3.5 0 1 1 1-6.9A4.5 4.5 0 0 1 17.5 14 3 3 0 0 1 17 20z"/>',
   cloud: '<path d="M7 19a4.5 4.5 0 1 1 1.4-8.8A5.5 5.5 0 0 1 19 11.5 3.8 3.8 0 0 1 18 19z"/>',
@@ -1550,6 +1557,11 @@ const FORMS = {
     F('color', 'Card color (hex)'), F('contacts', 'Contacts and teachers', 'area'), F('notes', 'Notes', 'area')],
   SchoolCal: [F('schoolId', 'School', 'sel', () => S.Schools.map(s => [s.id, s.name])), F('title', 'What is it?', 'text', null, { ph: 'e.g. Teacher in-service' }), F('kind', 'Kind', 'sel', [['event', 'Event (school is on)'], ['off', 'No school'], ['half', 'Half day']]),
     F('date', 'Date', 'date'), F('endDate', 'Last day (optional)', 'date'), F('start', 'Starts (optional)', 'time'), F('end', 'Ends, or half-day pickup time', 'time', null, { dur: 'start' }), F('notes', 'Notes', 'area')],
+  Camps: [F('name', 'Camp', 'text', null, { ph: 'e.g. YMCA Day Camp' }), F('kids', 'Who', 'multi', () => kids().map(k => k.name)),
+    F('from', 'First day', 'date'), F('to', 'Last day', 'date', null, { hint: 'For a camp that runs a few separate weeks, add each stretch as its own camp.' }),
+    F('days', 'Days it runs', 'multi', () => DAYS.slice(0, 5)), F('start', 'Starts', 'time'), F('end', 'Ends', 'time'),
+    F('cost', 'Cost ($)', 'text', null, { ph: 'e.g. 350' }), F('costPer', 'That cost is', 'sel', [['week', 'Per week'], ['total', 'Total'], ['day', 'Per day']]),
+    F('location', 'Where'), F('description', 'What it is', 'area'), F('link', 'Website'), F('status', 'Status', 'sel', [['idea', 'Just an idea'], ['booked', 'Booked']]), F('notes', 'Notes', 'area')],
   Vacations: [F('name', 'Vacation', 'text', null, { ph: 'e.g. Ski trip' }), F('where', 'Where'), F('from', 'Leaving', 'date'), F('to', 'Back', 'date'),
     F('people', "Who's going", 'multi', () => S.People.map(p => p.name), { hint: 'While they are away, their usual school, work, activities, rides and dinners are skipped. Only vacation events still show.' }), F('notes', 'Notes', 'area')],
   Households: v => [F('style', 'Name on the envelope', 'sel', () => addrPresets(v).map(x => [x[0], x[0] === 'custom' ? x[1] : x[1]]), { re: 1 }),
@@ -1598,7 +1610,7 @@ const FORMS = {
       F('tags', q ? 'Who are you asking?' : 'Tag people', 'multi', () => q ? ADULTS.filter(n => n !== ME) : S.People.map(p => p.name), { show: x => x.kind !== 'list' }),
       F('visibility', 'Who can see it', 'sel', [['', 'Everyone'], ['adults', 'Paul and Shana only']], { show: x => x.kind !== 'list' }), F('pinUntil', 'Pin to the top of the Feed until (optional)', 'date', null, { re: 1, show: x => x.kind !== 'list' }), F('_pinAt', 'Until what time (optional)', 'time', null, { show: x => !!x.pinUntil && x.kind !== 'list', hint: 'Leave blank to keep it pinned all day.' })]; },
 };
-const NAMES = { gifts: 'gift idea', daily_items: 'daily item', Todos: 'to-do', Events: 'event', Activities: 'activity', Childcare: 'caretaker card', Caretakers: 'caretaker', People: 'family member', Schools: 'school', SchoolCal: 'school calendar item', Birthdays: 'birthday', Annuals: 'annual tradition', Lists: 'list', Vacations: 'vacation', Households: 'household', Contacts: 'contact', Mailings: 'mailing', MailItems: 'mailing item', HouseCards: 'house card', Houses: 'house',
+const NAMES = { gifts: 'gift idea', daily_items: 'daily item', Todos: 'to-do', Events: 'event', Activities: 'activity', Childcare: 'caretaker card', Caretakers: 'caretaker', People: 'family member', Schools: 'school', SchoolCal: 'school calendar item', Birthdays: 'birthday', Annuals: 'annual tradition', Lists: 'list', Vacations: 'vacation', Camps: 'camp', Households: 'household', Contacts: 'contact', Mailings: 'mailing', MailItems: 'mailing item', HouseCards: 'house card', Houses: 'house',
   WeatherRules: 'weather rule', Groceries: 'grocery card', TodoTypes: 'to-do type', Recipes: 'recipe', Messages: 'message' };
 
 // ---------- saving ----------
@@ -1762,7 +1774,7 @@ async function saveRow(t, v) {
   return write({ t, row: Object.assign({}, v, { id: v.id || nid() }) });
 }
 const DEFAULTS = { Todos: () => ({ type: 'task', assignee: '' }), Events: () => ({ category: 'Family', date: TODAY }), Childcare: () => ({ task: 'babysit', date: TODAY, start: '18:00', end: '22:00', roster: st('house', 'boston') === 'cape' ? 'Cape' : 'Boston' }),
-  WeatherRules: () => ({ enabled: '1', op: '>', when: 'night' }), Vacations: () => ({ people: S.People.map(p => p.name).join(', ') }), Households: () => ({ style: 'together', country: 'United States' }), Mailings: () => ({ status: 'active' }), Contacts: () => ({ role: 'adult' }), places: () => ({ radius: '200' }), HouseCards: () => ({ kind: 'info', house: 'Boston' }), People: () => ({ kind: 'kid' }), SchoolCal: () => ({ kind: 'event', date: TODAY }), Caretakers: () => ({ roster: 'Boston' }) };
+  WeatherRules: () => ({ enabled: '1', op: '>', when: 'night' }), Vacations: () => ({ people: S.People.map(p => p.name).join(', ') }), Camps: () => ({ kids: kids().map(k => k.name).join(', '), days: 'Mon, Tue, Wed, Thu, Fri', costPer: 'week', status: 'idea' }), Households: () => ({ style: 'together', country: 'United States' }), Mailings: () => ({ status: 'active' }), Contacts: () => ({ role: 'adult' }), places: () => ({ radius: '200' }), HouseCards: () => ({ kind: 'info', house: 'Boston' }), People: () => ({ kind: 'kid' }), SchoolCal: () => ({ kind: 'event', date: TODAY }), Caretakers: () => ({ roster: 'Boston' }) };
 function editForm(t, row, extra) {
   const isNew = !row || !row.id, v = Object.assign(isNew && DEFAULTS[t] ? DEFAULTS[t]() : {}, row || {}, extra || {});
   if (t === 'Contacts' && !isNew && v.birthday) v.birthday = bdayTxt(v.birthday);
@@ -1842,6 +1854,10 @@ function genericCard(r, d, t) {
     if (f.t === 'date') val = val.length >= 10 ? fmtDay(val) : val; if (f.t === 'time') val = fmtT(val); return f.k === 'link' || f.k === 'where' ? kvh(f.l, linkOr(val)) : kv(f.l, val); }).join('');
 }
 const CARD = {
+  Camps(r) { const days = campDays(r);
+    return `<h2>${esc(r.name)}</h2>` + kv('Who', joinNames(list(r.kids))) + kv('When', `${fmtDay(r.from)}${r.to && r.to > r.from ? ' – ' + fmtDay(r.to) : ''}`) + kv('Days', list(r.days).join(', ') + (r.start ? ` · ${fmtT(r.start)}${r.end ? '–' + fmtT(r.end) : ''}` : '')) +
+      kv('Cost', r.cost ? money(r.cost) + ({ week: ' a week', day: ' a day', total: ' total' }[r.costPer] || '') + (campCost(r) && r.costPer !== 'total' ? ` · about ${money(campCost(r))} for ${days.length} day${days.length === 1 ? '' : 's'} per kid` : '') : '') +
+      kvh('Where', r.location && esc(r.location)) + kv('What it is', r.description) + kvh('Website', r.link && linkOr(r.link)) + kv('Status', r.status === 'booked' ? 'Booked' : 'Just an idea') + kv('Notes', r.notes) + std(); },
   Households(h) { const ppl = hhPeople(h);
     return `<h2>${esc(addrName(h))}</h2>` + kvh('Address', addrLines(h).map(esc).join('<br>') || '<span class="muted">No address yet</span>') +
       kv('Tags', tagsOf(h).join(', ')) + kv('Last confirmed', h.confirmedOn ? fmtDate(h.confirmedOn) + ', ' + h.confirmedOn.slice(0, 4) : 'Not yet') + kv('Company', h.company) + kv('Notes', h.notes) +
@@ -2464,6 +2480,7 @@ function vHH() {
     const azOn = az && az.n >= 15;
     return back + top + (CSEL ? '' : pins) + (body ? (azOn ? `<div class="azlist">${body}</div>${az.bar()}` : body.replace(/<div class="azdiv"[^>]*>[^<]*<\/div>/g, '')) : '<div class="empty">No contacts match.</div>') + `<div style="height:90px"></div>` + (CSEL ? selBar : plusMenu([['Add / update contacts', 'users', 'cAddContact'], ['New mailing', 'mail', 'cAddMailing']], 'Add or update contacts, or start a mailing')); }
   if (HH === 'assistant') return assistantPage(back);
+  if (HH === 'camps') return campsPage(back);
   if (HH === 'vacations') { const vs = S.Vacations.slice().sort((a, b) => b.from.localeCompare(a.from)), now = vs.filter(v => (v.to || v.from) >= TODAY).reverse(), past = vs.filter(v => (v.to || v.from) < TODAY),
       card = v => acard(`data-a="open" data-t="Vacations" data-id="${esc(v.id)}"`, esc(v.name || 'Vacation'), [esc((v.where ? v.where + ' · ' : '') + fmtDate(v.from) + (v.to && v.to !== v.from ? ' – ' + fmtDate(v.to) : '') + ' ' + v.from.slice(0, 4)), esc(joinNames(vacWho(v)))], v.from <= TODAY && (v.to || v.from) >= TODAY ? 'Away now' : '');
     return back + `<div class="pad small muted">Set the dates you're away. The usual school, work, activities, rides and dinners pause for the people going, and the assistant stops pointing out gaps. Events marked as vacation events still show.</div>` +
@@ -2765,7 +2782,51 @@ A.pause = (v, el) => { const r = byId('Recipes', ctx(el).id); if (r.pausedUntil 
 A.archive = (v, el) => { const r = byId('Recipes', ctx(el).id); write({ t: 'Recipes', row: { id: r.id, status: r.status === 'archived' ? '' : 'archived' } }); };
 // ---------- views ----------
 const TITLES = { feed: 'Feed', planner: 'Planner', meals: 'Meals', todo: 'To-Do', home: 'Home' };
-const HH_TITLES = { assistant: 'Assistant', Schools: 'Schools', Activities: 'Activities', houses: 'House', places: 'Known locations', Caretakers: 'Caretakers', birthdays: 'Birthdays', annuals: 'Annual traditions', work: 'Work schedule', lists: 'Lists', vacations: 'Vacations', contacts: 'Contacts', whatsnew: "What's new", WeatherRules: 'Weather rules', Groceries: 'Grocery library', TodoTypes: 'To-do types' };
+// ----- Camps: the school breaks, week by week, and which kid is covered on each weekday (camp, away on vacation, or a gap).
+// The breaks live in Settings (app|camp.breaks) so they can be edited; these are the 2026-27 ones.
+const CAMP_BREAKS0 = [{ name: 'Winter break', from: '2026-12-21', to: '2027-01-08' }, { name: 'Spring break', from: '2027-03-15', to: '2027-03-26' }, { name: 'Summer', from: '2027-06-14', to: '2027-09-06' }];
+const campBreaks = () => { try { const v = JSON.parse((byId('Settings', 'app|camp.breaks') || {}).value || 'null'); return Array.isArray(v) && v.length ? v : CAMP_BREAKS0; } catch (e) { return CAMP_BREAKS0; } };
+/** The weekdays a camp actually runs (between its dates, on its days). */
+const campDays = r => { const out = [], ds = list(r.days); if (!r.from) return out; for (let d = r.from; d <= (r.to || r.from) && out.length < 400; d = addDays(d, 1)) if (ds.includes(DAYS[dowIdx(d)])) out.push(d); return out; };
+const campCost = r => { const c = parseFloat(String(r.cost || '').replace(/[$,]/g, '')); if (!c) return 0; const n = campDays(r).length; return r.costPer === 'day' ? c * n : r.costPer === 'week' ? c * Math.max(1, Math.round(n / Math.max(1, list(r.days).length))) : c; };
+/** What covers a kid on a day: { k: 'camp'|'away'|'gap', camp } */
+function campCover(kid, d) { const c = S.Camps.find(r => list(r.kids).includes(kid) && d >= r.from && d <= (r.to || r.from) && list(r.days).includes(DAYS[dowIdx(d)]));
+  if (c) return { k: 'camp', camp: c }; const v = vacCovering(d, [kid]); return v ? { k: 'away', vac: v } : { k: 'gap' }; }
+const campKidsAll = () => kids().map(k => k.name);
+const campKids = () => { const v = (byId('Settings', 'app|camp.kids') || {}).value; const all = campKidsAll(); if (!v) return all; const on = list(v); return all.filter(n => on.includes(n)); };   // which kids the chart covers (Settings app|camp.kids; blank = all)
+A.campKid = n => { const on = new Set(campKids()); on.has(n) ? on.delete(n) : on.add(n); if (!on.size) return toast('Keep at least one'); write({ t: 'Settings', row: { id: 'app|camp.kids', value: campKidsAll().filter(x => on.has(x)).join(', ') } }); };
+/** Weeks (Mondays) of a break, each with its 5 weekdays marked in or out of the break. */
+const breakWeeks = b => { const out = []; for (let w = mondayOf(b.from); w <= b.to; w = addDays(w, 7)) out.push({ w, days: [0, 1, 2, 3, 4].map(i => addDays(w, i)).map(d => ({ d, on: d >= b.from && d <= b.to })) }); return out; };
+function campStats() { const ks = campKids(), st = {}; ks.forEach(k => st[k] = { days: 0, covered: 0, gapWeeks: [], cost: 0 });
+  campBreaks().forEach(b => breakWeeks(b).forEach(wk => ks.forEach(k => { let gap = false; wk.days.forEach(x => { if (!x.on) return; st[k].days++; if (campCover(k, x.d).k === 'gap') gap = true; else st[k].covered++; }); if (gap) st[k].gapWeeks.push(wk.w); })));
+  S.Camps.forEach(r => list(r.kids).forEach(k => { if (st[k]) st[k].cost += campCost(r); }));
+  return st; }
+function campsPage(back) { const ks = campKids(), st = campStats(), shortName = n => n.length > 7 ? n.slice(0, 6) + '.' : n;
+  if (!campKidsAll().length) return back + '<div class="empty">Add the kids under Home, Family first.</div>';
+  const kchips = `<div class="chips" style="padding:4px 12px 0;flex-wrap:wrap"><span class="small muted" style="align-self:center">For:</span>${campKidsAll().map(n => `<button class="chip ${ks.includes(n) ? 'on' : ''}" data-a="campKid" data-v="${esc(n)}">${esc(n)}</button>`).join('')}</div>`;
+  const sum = `<div class="box pbox" style="padding:14px 16px"><div class="camplegend"><span><i class="cc camp"></i>Camp</span><span><i class="cc away"></i>Away</span><span><i class="cc gap"></i>Gap</span><span><i class="cc off"></i>School</span></div>` +
+    ks.map(k => { const s = st[k], pct = s.days ? Math.round(s.covered / s.days * 100) : 0;
+      return `<div class="campsum"><b>${esc(k)}</b><div class="mbar"><i style="width:${pct}%"></i></div><span class="small ${s.gapWeeks.length ? 'red' : 'muted'}">${s.gapWeeks.length ? s.gapWeeks.length + ' week' + (s.gapWeeks.length === 1 ? '' : 's') + ' with gaps' : 'All covered'}${s.cost ? ' · ' + money(s.cost) : ''}</span></div>`; }).join('') + `</div>`;
+  const breaks = campBreaks().map(b => { const wks = breakWeeks(b);
+    return `<div class="sect">${esc(b.name)} <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">· ${fmtDate(b.from)} – ${fmtDate(b.to)}</span></div><div class="box campgrid">` +
+      `<div class="camprow head"><span></span>${ks.map(k => `<span class="campk">${esc(shortName(k))}</span>`).join('')}</div>` +
+      wks.map(wk => { const names = [...new Set(wk.days.flatMap(x => x.on ? ks.map(k => campCover(k, x.d)).filter(c => c.camp).map(c => c.camp.name) : []))];
+        return `<div class="camprow" data-a="campWeek" data-v="${wk.w}"><span class="campw">${fmtDate(wk.w)}</span>${ks.map(k => `<span class="campdays">${wk.days.map(x => { const c = x.on ? campCover(k, x.d).k : 'off'; return `<i class="cc ${c}" title="${esc(k)} ${fmtDay(x.d)}"></i>`; }).join('')}</span>`).join('')}
+          ${names.length ? `<span class="campnames small muted">${esc(names.join(' · '))}</span>` : ''}</div>`; }).join('') + `</div>`; }).join('');
+  const gaps = ks.filter(k => st[k].gapWeeks.length).map(k => `<div class="alert plain" style="margin:6px 12px">${ic('alert', 16)}<span class="grow"><b>${esc(k)}</b>: gaps the week${st[k].gapWeeks.length === 1 ? '' : 's'} of ${st[k].gapWeeks.slice(0, 8).map(fmtDate).join(', ')}${st[k].gapWeeks.length > 8 ? ' and more' : ''}</span></div>`).join('');
+  const list_ = S.Camps.slice().sort((a, b) => (a.from || '').localeCompare(b.from || '')).map(r => acard(`data-a="open" data-t="Camps" data-id="${esc(r.id)}"`, esc(r.name), [esc(`${fmtDate(r.from)}${r.to && r.to > r.from ? ' – ' + fmtDate(r.to) : ''} · ${list(r.days).length === 5 ? 'Mon–Fri' : list(r.days).join(', ')}${r.start ? ' · ' + fmtT(r.start) + (r.end ? '–' + fmtT(r.end) : '') : ''}`), esc([joinNames(list(r.kids)), r.location].filter(Boolean).join(' · '))], r.status === 'booked' ? 'Booked' : (r.cost ? money(r.cost) + (r.costPer === 'week' ? '/wk' : r.costPer === 'day' ? '/day' : '') : ''))).join('');
+  return back + kchips + sum + (gaps ? `<div class="sect">Gaps to fill</div>${gaps}` : '') + breaks + `<div class="sect">Camps</div>` + (list_ || '<div class="empty">No camps yet. Tap a week, or the +, to add one.</div>') +
+    `<div class="pad small muted">Tap a week to see who is covered each day and add a camp for that week.</div><div style="height:90px"></div>` + plusMenu([['Add a camp', 'tent', 'campAdd'], ['Edit school breaks', 'pen', 'campBreaksEdit']], 'Add a camp'); }
+A.campAdd = (v, el) => { fabSet(false); editForm('Camps', null, v && /^\d{4}-/.test(v) ? { from: v, to: addDays(v, 4) } : null); };
+A.campWeek = w => { const ks = campKids(); const b = campBreaks().find(b => w <= b.to && addDays(w, 4) >= b.from);
+  sheet(() => `<h2>Week of ${fmtDate(w)}</h2><div class="small muted">${b ? esc(b.name) : ''}</div>` + ks.map(k => `<h3>${esc(k)}</h3>` + [0, 1, 2, 3, 4].map(i => { const d = addDays(w, i), on = b && d >= b.from && d <= b.to, c = on ? campCover(k, d) : null;
+      return `<div class="li" style="padding:8px 0" ${c && c.camp ? `data-a="open" data-t="Camps" data-id="${esc(c.camp.id)}"` : ''}><i class="cc ${on ? c.k : 'off'}" style="margin-right:10px"></i><span class="grow">${fmtDay(d)}</span><span class="small ${c && c.k === 'gap' ? 'red' : 'muted'}">${!on ? 'School' : c.k === 'camp' ? esc(c.camp.name) : c.k === 'away' ? 'Away: ' + esc(vacPlace(c.vac)) : 'Nothing yet'}</span></div>`; }).join('')).join('') +
+    `<div class="actions"><button class="btn" data-a="campAddWeek" data-v="${w}">${ic('tent', 16)} Add a camp this week</button></div>`); };
+A.campAddWeek = (w, el) => { A.close(null, el); A.campAdd(w); };
+A.campBreaksEdit = () => { fabSet(false); form('School breaks', [F('_b', 'No-school stretches', 'rows', null, { add: 'Add a break', noDur: 1, cols: [{ c: 'name', ph: 'Name', cls: 'n' }, { c: 'from', ph: 'From (2027-06-14)', cls: 'n' }, { c: 'to', ph: 'To (2027-09-06)', cls: 'n' }], hint: 'Dates as YYYY-MM-DD. The Camps chart shows each of these, week by week.' })],
+  { _b: campBreaks().map(b => Object.assign({}, b)) }, x => { const bs = (x._b || []).map(r => ({ name: (r.name || '').trim() || 'Break', from: (r.from || '').trim(), to: (r.to || '').trim() })).filter(r => /^\d{4}-\d\d-\d\d$/.test(r.from) && /^\d{4}-\d\d-\d\d$/.test(r.to) && r.to >= r.from).sort((a, b) => a.from.localeCompare(b.from));
+    if (!bs.length) throw new Error('Add at least one break with dates like 2027-06-14.'); return write({ t: 'Settings', row: { id: 'app|camp.breaks', value: JSON.stringify(bs) } }); }); };
+const HH_TITLES = { assistant: 'Assistant', camps: 'Camps', Schools: 'Schools', Activities: 'Activities', houses: 'House', places: 'Known locations', Caretakers: 'Caretakers', birthdays: 'Birthdays', annuals: 'Annual traditions', work: 'Work schedule', lists: 'Lists', vacations: 'Vacations', contacts: 'Contacts', whatsnew: "What's new", WeatherRules: 'Weather rules', Groceries: 'Grocery library', TodoTypes: 'To-do types' };
 let HH = '', WORKWK = '';
 function render() {
   const pv = view === 'person' && byId('People', PERSON);
@@ -3870,6 +3931,7 @@ function vHome() {
     `<div class="sect">Household</div>` +
     (aiCanUse() ? hrow('homeOpen', 'assistant', 'spark', 'Assistant', (() => { const n = S.ai_requests.filter(q => q.status === 'question' && q.who === ME).length; return n ? `${n} question${n === 1 ? '' : 's'} waiting on you` : 'Ask, plan dinners, read a flier · everything it has done'; })()) : '') +
     hrow('homeOpen', 'Schools', 'school', 'Schools', S.Schools.map(x => x.short || x.name).join(', ') || 'Hours, contacts and school calendars') +
+    hrow('homeOpen', 'camps', 'tent', 'Camps', (() => { const st = campStats(), n = Object.values(st).reduce((a, s) => a + s.gapWeeks.length, 0), nb = campBreaks().find(b => b.to >= TODAY); return (nb ? (nb.from <= TODAY ? nb.name + ' now' : nb.name + ' ' + fmtDate(nb.from)) + ' · ' : '') + (n ? n + ' gap week' + (n === 1 ? '' : 's') + ' to fill' : S.Camps.length ? 'All break weeks covered' : 'School breaks and camps, week by week'); })()) +
     hrow('homeOpen', 'Activities', 'activity', 'Activities', grp.length ? `${grp.length} repeating, for kids and parents` : 'Repeating activities like hockey or piano') +
     hrow('homeOpen', 'contacts', 'users', 'Contacts', S.Households.length ? `${S.Households.length} households · ${S.Contacts.length} people` : 'Addresses, birthdays and kids, by household') +
     hrow('homeOpen', 'vacations', 'sun', 'Vacations', (() => { const v = S.Vacations.filter(x => (x.to || x.from) >= TODAY).sort((a, b) => a.from.localeCompare(b.from))[0]; return v ? (v.from <= TODAY ? 'Away now: ' : 'Next: ') + vacPlace(v) + ', ' + fmtDate(v.from) : 'Time away: usual plans pause'; })()) +

@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.67 (2026-12-01)
+ * Version 3.68 (2026-12-01)
+ *   3.68: Camps tab (school-break camps); the breaks themselves live in Settings app|camp.breaks.
  *   3.67: New event type Medical (doctor, dentist...); a kid's Medical appointment gets rides like a Kids event.
  *   3.66: Fix: the tradition question repeated for an event whose title had a trailing space; titles now match loosely and by event id.
  *   3.65: The Assistant plans dinners: matches dishes to recipes by name, new dishes become blank recipes, notes for eating out.
@@ -126,6 +127,7 @@ var T = {
   Birthdays: 'id,name,date,notes',
   Lists: 'id,time,by,title,items',
   Vacations: 'id,name,where,from,to,people,notes',
+  Camps: 'id,name,kids,from,to,days,start,end,cost,costPer,location,description,link,status,notes,addedBy,created',   // school-break camps; days like "Mon, Tue"; costPer total, week or day; status idea or booked
   Households: 'id,style,addressee,family,together,formal,superformal,street,street2,city,state,zip,country,company,tags,notes,confirmedOn,askedOn,updatedOn,anniversary',   // contacts by address; style picks the envelope name (family / together / formal / superformal / custom = addressee). Never sent to the assistant.
   Contacts: 'id,household,title,first,last,role,phone,email,birthday,notes',
   Mailings: 'id,title,tags,created,status,notes',   // a mailing (e.g. Christmas cards 2027) goes to every household with any of its tags (blank = everyone); status active or done
