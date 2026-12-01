@@ -257,6 +257,29 @@
   .post.asst { border-left:3px solid var(--asst); } .swipe > .post.asst, .post.asst { background:var(--asstbg); }
   .av.asav { background:var(--asst); color:var(--asstbg); display:inline-flex; align-items:center; justify-content:center; }
   .asst .ahead b { color:var(--asst); } .aq { margin-top:8px; padding:10px 12px; border-radius:12px; background:var(--card); border:1px solid var(--asst); font-size:14px; }
+  .asksheet h2 { margin:0; font-size:22px; } .askhi { display:flex; align-items:center; gap:10px; margin:4px 0 12px; color:var(--accent); } .askhi h2 { color:var(--text); }
+  .asksheet textarea, .askpage textarea { width:100%; font-size:17px; border-radius:16px; } .askbar { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-top:10px; }
+  .askpic { position:relative; } .askpic img { width:56px; height:56px; object-fit:cover; border-radius:10px; display:block; } .askpic .chip { position:absolute; top:-6px; right:-6px; padding:2px 7px; }
+  .asklink { margin-top:16px; text-align:center; font-size:14px; } .asklink a { color:var(--muted); display:inline-flex; gap:6px; align-items:center; }
+  .askreply { margin-top:14px; } .askpage { padding:16px; }
+  .chat { padding:6px 14px 10px; display:flex; flex-direction:column; gap:6px; }
+  .bub { max-width:88%; padding:10px 13px; border-radius:18px; font-size:15px; line-height:1.35; } .bub .small { margin-bottom:3px; }
+  .bub.me { align-self:flex-end; background:var(--accent); color:var(--onacc); border-bottom-right-radius:6px; } .bub.me .muted { color:inherit; opacity:.75; }
+  .bub.ai { align-self:flex-start; background:var(--card); box-shadow:var(--shadow); border-bottom-left-radius:6px; } .bub.ai textarea { width:100%; margin-top:8px; }
+  .loadspin.sm { width:14px; height:14px; border-width:2px; display:inline-block; vertical-align:-2px; margin:0; }
+  /* hold the + to open the assistant: a ring draws around it, then a burst */
+  .fabx, .fab { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; touch-action:manipulation; }
+  .holdring { position:fixed; z-index:9; pointer-events:none; } .holdring circle { fill:none; stroke:var(--accent); stroke-width:3.5; stroke-linecap:round; transform:rotate(-90deg); transform-origin:50% 50%; }
+  .holdring.go circle { transition:stroke-dashoffset .75s linear; } .holdring.back circle { transition:stroke-dashoffset .2s ease-out; }
+  .holdburst { position:fixed; z-index:41; pointer-events:none; display:grid; place-items:center; color:#fff; }
+  .holdburst i { position:absolute; inset:0; border-radius:50%; border:3px solid var(--accent); animation:hbRing .55s ease-out forwards; } .holdburst i:nth-child(2) { animation-delay:.08s; } .holdburst i:nth-child(3) { animation-delay:.16s; }
+  .holdburst b { position:absolute; inset:0; border-radius:50%; background:radial-gradient(circle, var(--accent) 0 45%, transparent 70%); animation:hbGlow .55s ease-out forwards; }
+  .holdburst .ic { position:relative; width:30px; height:30px; animation:hbStar .55s cubic-bezier(.2,1.6,.4,1) forwards; }
+  .holdburst s { position:absolute; left:50%; top:50%; width:6px; height:6px; margin:-3px; border-radius:50%; background:var(--accent); animation:hbDot .55s ease-out forwards; }
+  @keyframes hbRing { from { transform:scale(1); opacity:.9; } to { transform:scale(3.2); opacity:0; } } @keyframes hbGlow { 0% { transform:scale(.8); opacity:1; } 100% { transform:scale(2.2); opacity:0; } }
+  @keyframes hbStar { 0% { transform:scale(.4) rotate(-40deg); } 60% { transform:scale(1.5) rotate(10deg); } 100% { transform:scale(1.2); opacity:0; } }
+  @keyframes hbDot { to { transform:translate(var(--dx), var(--dy)) scale(.3); opacity:0; } }
+  @media (prefers-reduced-motion:reduce) { .holdring.go circle { transition-duration:.4s; } .holdburst * { animation-duration:.01s !important; } }
   .aq textarea { width:100%; margin-top:8px; } .areq { padding:12px 0; border-bottom:1px solid var(--line); } .areq .q { font-weight:600; }
   .li.note { padding:12px 16px; } .giftwrap { margin-top:18px; } .giftrow { padding:10px 16px; gap:10px; opacity:.85; }
   .aimk { display:inline-flex; vertical-align:middle; margin-left:5px; color:var(--asst); opacity:.45; } .aimk.c { float:right; margin:8px 10px 0 0; }
@@ -471,7 +494,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.60 · Dec 1, 2026';
+const APP_VERSION = '16.61 · Dec 1, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -2440,6 +2463,7 @@ function vHH() {
       <div class="row" style="gap:8px;width:100%"><button class="btn sm" data-a="bulkEdit" ${CSEL.size ? '' : 'disabled'}>${ic('pen', 16)}Edit all</button><button class="btn gray sm" data-a="confirmSetup" ${CSEL.size ? '' : 'disabled'}>${ic('msg', 16)}Confirm by text</button></div></div>` : '';
     const azOn = az && az.n >= 15;
     return back + top + (CSEL ? '' : pins) + (body ? (azOn ? `<div class="azlist">${body}</div>${az.bar()}` : body.replace(/<div class="azdiv"[^>]*>[^<]*<\/div>/g, '')) : '<div class="empty">No contacts match.</div>') + `<div style="height:90px"></div>` + (CSEL ? selBar : plusMenu([['Add / update contacts', 'users', 'cAddContact'], ['New mailing', 'mail', 'cAddMailing']], 'Add or update contacts, or start a mailing')); }
+  if (HH === 'assistant') return assistantPage(back);
   if (HH === 'vacations') { const vs = S.Vacations.slice().sort((a, b) => b.from.localeCompare(a.from)), now = vs.filter(v => (v.to || v.from) >= TODAY).reverse(), past = vs.filter(v => (v.to || v.from) < TODAY),
       card = v => acard(`data-a="open" data-t="Vacations" data-id="${esc(v.id)}"`, esc(v.name || 'Vacation'), [esc((v.where ? v.where + ' · ' : '') + fmtDate(v.from) + (v.to && v.to !== v.from ? ' – ' + fmtDate(v.to) : '') + ' ' + v.from.slice(0, 4)), esc(joinNames(vacWho(v)))], v.from <= TODAY && (v.to || v.from) >= TODAY ? 'Away now' : '');
     return back + `<div class="pad small muted">Set the dates you're away. The usual school, work, activities, rides and dinners pause for the people going, and the assistant stops pointing out gaps. Events marked as vacation events still show.</div>` +
@@ -2741,7 +2765,7 @@ A.pause = (v, el) => { const r = byId('Recipes', ctx(el).id); if (r.pausedUntil 
 A.archive = (v, el) => { const r = byId('Recipes', ctx(el).id); write({ t: 'Recipes', row: { id: r.id, status: r.status === 'archived' ? '' : 'archived' } }); };
 // ---------- views ----------
 const TITLES = { feed: 'Feed', planner: 'Planner', meals: 'Meals', todo: 'To-Do', home: 'Home' };
-const HH_TITLES = { Schools: 'Schools', Activities: 'Activities', houses: 'House', places: 'Known locations', Caretakers: 'Caretakers', birthdays: 'Birthdays', annuals: 'Annual traditions', work: 'Work schedule', lists: 'Lists', vacations: 'Vacations', contacts: 'Contacts', whatsnew: "What's new", WeatherRules: 'Weather rules', Groceries: 'Grocery library', TodoTypes: 'To-do types' };
+const HH_TITLES = { assistant: 'Assistant', Schools: 'Schools', Activities: 'Activities', houses: 'House', places: 'Known locations', Caretakers: 'Caretakers', birthdays: 'Birthdays', annuals: 'Annual traditions', work: 'Work schedule', lists: 'Lists', vacations: 'Vacations', contacts: 'Contacts', whatsnew: "What's new", WeatherRules: 'Weather rules', Groceries: 'Grocery library', TodoTypes: 'To-do types' };
 let HH = '', WORKWK = '';
 function render() {
   const pv = view === 'person' && byId('People', PERSON);
@@ -2941,6 +2965,27 @@ A.fabTodo = () => { fabSet(false); editForm('Todos', null); };
 A.fabList = () => { fabSet(false); editForm('Messages', null, { kind: 'list' }); };   // the same New post form, already set to List
 A.fabPost = () => { fabSet(false); A.newMsg(); };
 A.fabAsk = () => { fabSet(false); A.askOpen(); };
+// ----- Hold any + to open the quick assistant: a ring draws around the button as you hold (about 3/4 of a second); when it
+// closes the circle there's a little burst and the assistant opens. Let go early and it's an ordinary tap.
+(function () { let hold = null, eat = false;
+  const cancel = back => { if (!hold) return; clearTimeout(hold.t); const r = hold.ring; hold = null;
+    if (back && r) { r.classList.remove('go'); r.classList.add('back'); r.querySelector('circle').style.strokeDashoffset = r.dataset.len; setTimeout(() => r.remove(), 220); } else if (r) r.remove(); };
+  document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('.fabx, .fab'); if (!b || !aiCanUse() || e.button > 0) return;
+    const r = b.getBoundingClientRect(), pad = 7, sz = Math.max(r.width, r.height) + pad * 2, rad = sz / 2 - 3, len = 2 * Math.PI * rad;
+    const ring = document.createElement('div'); ring.className = 'holdring'; ring.dataset.len = len;
+    Object.assign(ring.style, { left: (r.left + r.width / 2 - sz / 2) + 'px', top: (r.top + r.height / 2 - sz / 2) + 'px', width: sz + 'px', height: sz + 'px' });
+    ring.innerHTML = `<svg width="${sz}" height="${sz}" viewBox="0 0 ${sz} ${sz}"><circle cx="${sz / 2}" cy="${sz / 2}" r="${rad}" stroke-dasharray="${len}" stroke-dashoffset="${len}"/></svg>`;
+    document.body.appendChild(ring); requestAnimationFrame(() => requestAnimationFrame(() => { ring.classList.add('go'); ring.querySelector('circle').style.strokeDashoffset = 0; }));
+    hold = { b, ring, x: e.clientX, y: e.clientY, t: setTimeout(() => { const rr = b.getBoundingClientRect(); cancel(false); eat = true; setTimeout(() => { eat = false; }, 700); holdBurst(rr); }, 800) }; }, true);
+  document.addEventListener('pointermove', e => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 14) cancel(true); }, true);
+  ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, () => cancel(true), true));
+  document.addEventListener('click', e => { if (eat && e.target.closest && e.target.closest('.fabx, .fab')) { e.preventDefault(); e.stopPropagation(); eat = false; } }, true);
+  document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('.fabx, .fab')) e.preventDefault(); }, true);
+})();
+function holdBurst(r) { const sz = Math.max(r.width, r.height), x = document.createElement('div'); x.className = 'holdburst';
+  Object.assign(x.style, { left: (r.left + r.width / 2 - sz / 2) + 'px', top: (r.top + r.height / 2 - sz / 2) + 'px', width: sz + 'px', height: sz + 'px' });
+  x.innerHTML = '<b></b><i></i><i></i><i></i>' + Array.from({ length: 8 }, (_, k) => { const a = k / 8 * Math.PI * 2; return `<s style="--dx:${Math.round(Math.cos(a) * 70)}px;--dy:${Math.round(Math.sin(a) * 70)}px"></s>`; }).join('') + ic('spark', 30);
+  document.body.appendChild(x); fabSet(false); setTimeout(() => { x.remove(); }, 650); setTimeout(() => A.askOpen(), 330); }
 // Grocery item from the Feed: a small sheet that stays open so several items can be added in a row.
 let GADDED = [];
 A.fabGroc = () => { fabSet(false); GADDED = [];
@@ -3167,19 +3212,36 @@ async function assistApply(plan, meta, req) {
     return write({ t: 'ai_requests', row: { id: req.id, status: status === 'done' ? 'cleared' : status, summary: summary || req.summary, question: plan.question || '', answer: meta.answer, refs: JSON.stringify(refs) } }); }
   return write({ t: 'ai_requests', row: { id: nid(), time: stamp(), who: ME, text: meta.text, source: meta.source, status, summary, question: plan.question || '', answer: '', refs: JSON.stringify(made) } });
 }
-A.askOpen = () => { const src = ($('title') || {}).textContent || 'the app';
-  const d = sheet(() => `<h2>Assistant</h2><label>What do you need the assistant to do?</label>
-      <textarea data-askdraft rows="4" placeholder="e.g. Clara has piano every Monday at 8 AM, I'll take her. Or add a photo of a flier and say: add this to our planner">${esc(ASK_DRAFT)}</textarea>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;align-items:center">${ASK_PICS.map((p, i) => `<span style="position:relative"><img src="${p}" alt="Photo ${i + 1}" style="width:64px;height:64px;object-fit:cover;border-radius:10px"><button class="chip" data-a="askPicDrop" data-v="${i}" aria-label="Remove photo" style="position:absolute;top:-6px;right:-6px;padding:2px 7px">×</button></span>`).join('')}
-        ${ASK_PICS.length < 3 ? `<button class="btn gray sm" data-a="askPhoto">${ic('camera', 16)} Add photo</button>` : ''}</div>
-      <div class="actions"><button class="btn" data-a="askSend" data-v="${esc(src)}" ${ASK_BUSY === 'new' ? 'disabled' : ''}>${ic('spark', 16)}${ASK_BUSY === 'new' ? 'Working on it…' : 'Send'}</button></div>
-      <div class="small muted">It can add events, weekly activities, to-dos and bills, caretaker requests, school calendar days, house cards and the week's dinners ("tacos Monday, salmon Tuesday, out Friday"; new dishes become recipe cards), and read a photo (a flier, an invitation, a schedule). It also spots contact changes ("the Grouts moved to…", a holiday card) and shows them for you to check before anything changes. What it makes shows in the Feed, and if it needs a detail it asks you there.</div>
-      <h3>Requests</h3>${S.ai_requests.slice().sort((a, b) => (b.time || '').localeCompare(a.time || '')).slice(0, 40).map(q => { const refs = jl(q.refs).filter(([t, id]) => byId(t, id));
-        return `<div class="areq"><div class="small muted">${esc(q.who)} · ${ago(q.time)}${q.source ? ' · from ' + esc(q.source) : ''}</div><div class="q">“${esc(q.text)}”</div>
-          <div class="small" style="margin-top:2px">${q.status === 'question' ? `<span class="amb">Question:</span> ${esc(q.question)}` : q.status === 'error' ? `<span class="amb">Couldn't do it:</span> ${esc(q.summary)}` : esc(q.summary)}${q.status === 'cleared' ? ' <span class="muted">· settled, cleared from the Feed</span>' : ''}</div>
-          ${refs.length ? `<div class="stack">${refs.map(askItem).join('')}</div>` : ''}</div>`; }).join('') || '<div class="empty">Nothing asked yet.</div>'}`);
-  d.addEventListener('input', e => { if (e.target.dataset.askdraft !== undefined) ASK_DRAFT = e.target.value; });
-  setTimeout(() => { const ta = d.querySelector('[data-askdraft]'); if (ta) ta.focus(); }, 50); };
+/** The composer, shared by the quick assistant and the Assistant page: a text box, photos, Send. */
+const askComposer = (src, rows) => `<textarea data-askdraft rows="${rows || 4}" placeholder="Ask or tell me anything: plans, dinners, a to-do, a flier…" aria-label="Message to the assistant">${esc(ASK_DRAFT)}</textarea>
+  <div class="askbar">${ASK_PICS.map((p, i) => `<span class="askpic"><img src="${p}" alt="Photo ${i + 1}"><button class="chip" data-a="askPicDrop" data-v="${i}" aria-label="Remove photo">×</button></span>`).join('')}
+    ${ASK_PICS.length < 3 ? `<button class="btn gray sm" data-a="askPhoto">${ic('camera', 16)} Add a photo</button>` : ''}<span class="grow"></span>
+    <button class="btn sm" data-a="askSend" data-v="${esc(src)}" ${ASK_BUSY === 'new' ? 'disabled' : ''}>${ASK_BUSY === 'new' ? '<span class="loadspin sm"></span> Working…' : ic('spark', 16) + ' Send'}</button></div>`;
+/** Quick assistant: a clean box. The history, questions and what it did live on Home, Assistant. */
+let ASK_LAST = '';
+A.askOpen = () => { const src = ($('title') || {}).textContent || 'the app'; ASK_LAST = '';
+  const d = sheet(() => { const q = ASK_LAST && byId('ai_requests', ASK_LAST);
+    return `<div class="askhi">${ic('spark', 22)}<h2>How can I help today, ${esc(ME || 'there')}?</h2></div>` + askComposer(src, 4) +
+      (q ? `<div class="askreply">${askChat(q, true)}</div>` : '') +
+      `<div class="asklink"><a data-a="askPage">${ic('list', 14)} Everything the assistant has done</a></div>`; }, 'asksheet');
+  setTimeout(() => { const ta = d.querySelector('[data-askdraft]'); if (ta) ta.focus(); }, 60); };
+A.askPage = (v, el) => { if (el) A.close(v, el); A.homeOpen('assistant'); };
+document.addEventListener('input', e => { if (e.target.dataset && e.target.dataset.askdraft !== undefined) ASK_DRAFT = e.target.value; });
+/** One request as a back-and-forth: what you said (right), what it did or asks (left), with an answer box when it has a question. */
+function askChat(q, compact) { const refs = jl(q.refs).filter(([t, id]) => byId(t, id)), mine = q.who === ME, busy = ASK_BUSY === q.id;
+  const said = `<div class="bub me"><div class="small muted">${esc(q.who === ME ? 'You' : q.who)} · ${ago(q.time)}${q.source && !compact ? ' · from ' + esc(q.source) : ''}</div>${esc(q.text)}</div>`;
+  const reply = q.status === 'question' ? `<b>Question:</b> ${esc(q.question)}` : q.status === 'error' ? `<b>Couldn't do it.</b> ${esc(q.summary)}` : esc(q.summary || 'Done.');
+  return (compact ? '' : said) + `<div class="bub ai"><div class="small muted">${ic('spark', 13)} Assistant${q.status === 'cleared' ? ' · settled' : ''}</div>${reply}
+    ${refs.length ? `<div class="stack">${refs.map(askItem).join('')}</div>` : ''}
+    ${q.status === 'question' && q.question ? (mine ? `<textarea data-askans="${q.id}" rows="2" placeholder="Your answer">${esc(ANS_DRAFT[q.id] || '')}</textarea><div class="actions" style="margin-top:6px"><button class="btn sm" data-a="askAnswer" data-v="${q.id}" ${busy ? 'disabled' : ''}>${busy ? 'Working on it…' : 'Answer'}</button></div>` : `<div class="small muted" style="margin-top:4px">Waiting on ${esc(q.who)}</div>`) : ''}
+    ${q.answer ? `<div class="small muted" style="margin-top:4px">You answered: “${esc(q.answer)}”</div>` : ''}</div>`; }
+/** Home, Assistant: a full page. Chat at the top, then the whole back-and-forth (open questions first), and its settings. */
+function assistantPage(back) { const qs = S.ai_requests.slice().sort((a, b) => (b.time || '').localeCompare(a.time || '')), open = qs.filter(q => q.status === 'question' && q.who === ME), rest = qs.filter(q => !open.includes(q));
+  return back + `<div class="box pbox askpage"><div class="askhi">${ic('spark', 22)}<h2>How can I help today, ${esc(ME || 'there')}?</h2></div>${askComposer('Assistant page', 3)}</div>` +
+    (open.length ? `<div class="sect">Waiting on you</div>` + open.map(q => `<div class="chat">${askChat(q)}</div>`).join('') : '') +
+    `<div class="sect">Conversation</div>` + (rest.slice(0, 60).map(q => `<div class="chat">${askChat(q)}</div>`).join('') || '<div class="empty">Nothing asked yet. Try "tacos Monday, salmon Tuesday" or "dentist for Clara Thursday at 3".</div>') +
+    `<div class="pad small muted">It can add events, weekly activities, to-dos and bills, caretaker requests, school calendar days, house cards and the week's dinners, read a photo (a flier, an invitation, a card) and spot contact changes for you to check.</div>` +
+    `<div class="actions pad"><button class="btn gray sm" data-a="homeOpen" data-v="ai">${ic('gear', 16)} Assistant settings and rules</button></div><div style="height:90px"></div>`; }
 A.askPhoto = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
   inp.onchange = async () => { for (const f of [...inp.files].slice(0, 3 - ASK_PICS.length)) { try { ASK_PICS.push(await shrinkPhoto(f)); } catch (e) { toast(e.message); } } refresh(); }; inp.click(); };
 A.askPicDrop = v => { ASK_PICS.splice(+v, 1); refresh(); };
@@ -3188,6 +3250,7 @@ A.askSend = async src => { const text = ASK_DRAFT.trim(), pics = ASK_PICS.slice(
   try { const r = await api('ai_do', { text, photos: pics, source: src, today: TODAY, now: nowHM() }), plan = r.plan || {};
     if (plan.error) toast(plan.error); else { const said = text || (pics.length === 1 ? '(sent a photo)' : '(sent ' + pics.length + ' photos)');
       const meta = { text: said, source: src }; await assistApply(plan, meta); ASK_DRAFT = ''; ASK_PICS = []; aiConvoSoon();
+      ASK_LAST = (S.ai_requests.filter(q => q.who === ME).sort((a, b) => (b.time || '').localeCompare(a.time || ''))[0] || {}).id || '';
       // The photos it worked from go on everything it made, as a comment (a photo a contact came from goes on that household instead).
       const forContacts = new Set((plan.contacts || []).map(c => (c.photo || 0) - 1).filter(i => i >= 0)), rest = pics.filter((p, i) => !forContacts.has(i));
       (meta.made || []).forEach(([t, id]) => { if (t !== 'Overrides') rest.forEach(data => call('photo_add', { table: t, ref: id, data, mime: 'image/jpeg', name: 'assistant.jpg', caption: 'Sent to the assistant', comment: 'sent this to the assistant, which made this from it' }).catch(e => toast(e.message))); });
@@ -3792,6 +3855,7 @@ function vHome() {
         <div style="font-size:15px;margin-top:2px">${x.busy ? ic('pin', 15) + ' ' : ''}${esc(x.now)}</div>${x.next ? `<div class="small muted" style="margin-top:2px">${ic('clock', 13)} Next: ${esc(x.next)}</div>` : ''}${locLine(p)}${flagsHTML(p)}</div></div>`; }).join('') + `</div>` +
     (care.length ? `<div class="sect">Caretakers today</div>` + care.map(c => `<div class="li" data-a="open" data-t="Childcare" data-id="${c.id}"><div class="hicon" style="--hc:${HC.care}">${ic('care')}</div><div class="grow"><div class="ti">${esc(c.confirmedId ? careName(c.confirmedId) : 'Not confirmed yet')}</div><div class="small ${c.confirmedId ? 'muted' : 'red'}">${fmtT(c.start)}–${fmtT(c.end)} · ${esc(careTitle(c))}</div></div><span class="chev">›</span></div>`).join('') : '') +
     `<div class="sect">Household</div>` +
+    (aiCanUse() ? hrow('homeOpen', 'assistant', 'spark', 'Assistant', (() => { const n = S.ai_requests.filter(q => q.status === 'question' && q.who === ME).length; return n ? `${n} question${n === 1 ? '' : 's'} waiting on you` : 'Ask, plan dinners, read a flier · everything it has done'; })()) : '') +
     hrow('homeOpen', 'Schools', 'school', 'Schools', S.Schools.map(x => x.short || x.name).join(', ') || 'Hours, contacts and school calendars') +
     hrow('homeOpen', 'Activities', 'activity', 'Activities', grp.length ? `${grp.length} repeating, for kids and parents` : 'Repeating activities like hockey or piano') +
     hrow('homeOpen', 'contacts', 'users', 'Contacts', S.Households.length ? `${S.Households.length} households · ${S.Contacts.length} people` : 'Addresses, birthdays and kids, by household') +
