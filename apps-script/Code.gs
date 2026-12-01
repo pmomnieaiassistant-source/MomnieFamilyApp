@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.66 (2026-12-01)
+ * Version 3.67 (2026-12-01)
+ *   3.67: New event type Medical (doctor, dentist...); a kid's Medical appointment gets rides like a Kids event.
  *   3.66: Fix: the tradition question repeated for an event whose title had a trailing space; titles now match loosely and by event id.
  *   3.65: The Assistant plans dinners: matches dishes to recipes by name, new dishes become blank recipes, notes for eating out.
  *   3.64: Live ping: each change number is also written to Firebase Realtime Database (sync/ver) so open phones sync at once.
@@ -1074,7 +1075,7 @@ function kidOcc_(date) {
   });
   rows_('Events').forEach(function (e) {
     if (e.vacation !== '1' && list_(e.people).length && list_(e.people).every(function (n) { return vacOf_(n, date); })) return;
-    if (e.date === date && e.category === 'Kids' && e.allDay !== '1' && e.start) out.push({ t: 'Events', id: e.id, title: e.title, kids: e.people, start: e.start, dropoff: e.dropoff, pickup: e.pickup });
+    if (e.date === date && ridesEv_(e) && e.allDay !== '1' && e.start) out.push({ t: 'Events', id: e.id, title: e.title, kids: e.people, start: e.start, dropoff: e.dropoff, pickup: e.pickup });
   });
   return out;
 }
@@ -1679,7 +1680,7 @@ function briefCands_(p, d, mode) {
   });
   schoolRuns_(d).forEach(function (r) { add('run:' + r.sid + '|' + d + '|' + r.kind, runLine_(r) + (r.who && !r.changed ? ' (the usual)' : '')); });
   kidOcc_(d).forEach(function (o) { add(o.t + ':' + o.id, t12_(o.start) + ' ' + o.title + ' (' + o.kids + '): drop-off ' + (o.dropoff || 'NOT SET') + ', pickup ' + (o.pickup || 'NOT SET')); });
-  rows_('Events').forEach(function (e) { if (e.date === d && !(e.category === 'Kids' && e.allDay !== '1' && e.start)) add('Events:' + e.id, (e.allDay === '1' || !e.start ? 'All day ' : t12_(e.start) + ' ') + evName_(e) + (e.people ? ' (' + e.people + ')' : '') + (e.category ? ' [' + e.category + ']' : '')); });
+  rows_('Events').forEach(function (e) { if (e.date === d && !(ridesEv_(e) && e.allDay !== '1' && e.start)) add('Events:' + e.id, (e.allDay === '1' || !e.start ? 'All day ' : t12_(e.start) + ' ') + evName_(e) + (e.people ? ' (' + e.people + ')' : '') + (e.category ? ' [' + e.category + ']' : '')); });
   rows_('Childcare').forEach(function (cc) { if (cc.date === d) { var ct = get_('Caretakers', cc.confirmedId); add('Childcare:' + cc.id, 'Caretaker ' + t12_(cc.start) + '–' + t12_(cc.end) + ': ' + (ct ? ct.name : 'NOT CONFIRMED')); } });
   rows_('SchoolCal').forEach(function (s) { if (s.date && d >= s.date && d <= (s.endDate || s.date)) add('', 'School calendar: ' + s.title); });
   var mid = monday_(d) + '-' + day, m = get_('Menus', mid);
@@ -1731,9 +1732,11 @@ function one_(v, o) { return o.indexOf(v) >= 0 ? v : ''; }
 function names_(v, o) { return list_(v).filter(function (n) { return o.indexOf(n) >= 0; }).join(', '); }
 function txt_(v, n) { return String(v || '').trim().slice(0, n || 200); }
 function rides_() { return ADULTS.concat(rows_('Caretakers').map(function (c) { return c.name; }), ['Carpool', 'School bus']); }
+/** Events that need drop-off and pickup: Kids events, and Medical appointments for a kid. */
+function ridesEv_(e) { return e.category === 'Kids' || (e.category === 'Medical' && list_(e.people).some(function (n) { return kidNames_().indexOf(n) >= 0; })); }
 function kidNames_() { return rows_('People').filter(function (p) { return p.kind === 'kid'; }).map(function (p) { return p.name; }); }
 function evClean_(x, t) {
-  var people = rows_('People').map(function (p) { return p.name; }), rides = rides_(), cats = ['School', 'Work', 'Kids', 'Family'];
+  var people = rows_('People').map(function (p) { return p.name; }), rides = rides_(), cats = ['School', 'Work', 'Kids', 'Family', 'Medical'];
   var e = { title: txt_(x.title, 120), category: one_(x.category, cats) || 'Family', date: isDate_(x.date) ? x.date : t, allDay: x.allDay === '1' || !hm_(x.start) ? '1' : '',
     endDate: isDate_(x.endDate) && x.endDate > x.date ? x.endDate : '', start: hm_(x.start), end: hm_(x.end), people: names_(x.people, people), location: txt_(x.location),
     house: one_(x.house, ['Boston', 'Cape']), dropoff: one_(x.dropoff, rides), pickup: one_(x.pickup, rides), notes: txt_(x.notes, 1000) };
@@ -1795,7 +1798,7 @@ function aiDo_(b, me) {
     'Schools (schoolId: name): ' + (rows_('Schools').map(function (x) { return x.id + ': ' + x.name; }).join('; ') || 'none') + '. To-do types (type id: name): ' + rows_('TodoTypes').map(function (x) { return x.id + ': ' + x.name; }).join('; ') + '. Houses: Boston, Cape.\n' +
     'Recipes (recipeId: name): ' + (rows_('Recipes').filter(function (r) { return r.name && r.status !== 'archived'; }).slice(0, 400).map(function (r) { return r.id + ': ' + r.name; }).join('; ') || 'none') + '.\n' +
     'The person asking is ' + me + ' ("I", "me", "my"). Today is ' + nice_(t) + ' (' + t + ')' + (now ? ', time ' + now : '') + '. They asked from: ' + txt_(b.source || 'the app', 60) + '.\n';
-  var rules = 'What each list is for: events = one-time plans; activities = things that repeat weekly (lessons, sports, clubs), with a slot per day; todos = tasks and bills (type "bill" needs an amount; repeat is like "1 month" or "6 months"); ' +
+  var rules = 'What each list is for: events = one-time plans (category School, Work, Kids, Family, or Medical for doctor, dentist, therapy and other medical appointments, a kid\'s included); activities = things that repeat weekly (lessons, sports, clubs), with a slot per day; todos = tasks and bills (type "bill" needs an amount; repeat is like "1 month" or "6 months"); ' +
     'caretaker = asking a babysitter or caretaker to babysit, pick up or bring kids somewhere (task: babysit, pick up or bring to; roster: Boston or Cape); schooldays = school calendar entries (kind: off = no school, half = half day with end = dismissal time, event = school is on); housecards = house info or upkeep that repeats every N months; ' +
     'dinners = what the family is eating for dinner on a night ("tacos Monday, salmon Tuesday", a week of dinners): one entry per night with its date. recipeId: the recipe from the list above when it is clearly the same dish ("tacos" matches "Chicken Tacos"); otherwise recipeId "" and newRecipe = a short, nicely capitalised name for the dish (e.g. "Shrimp Scampi"). For nights that are not a dish to cook (eating out, takeout, leftovers, at Grandma\'s, fend for yourself) use note (e.g. "Eating out") with recipeId and newRecipe "". A day named without a date means the next one from today (today counts); "next week" means the week after this one. Dinners go only in dinners, never in events or todos. ' +
     'contacts = the family\'s address book: someone moved, a new or changed cell or email, a birthday, a new family to add, a holiday card or envelope with a return address. You do not see the address book: just report who and what was said, and the app will match it and let them check. ' + CONTACT_RULES_ + '\n' +
@@ -1906,11 +1909,11 @@ function jsonList_(s) { try { var a = JSON.parse(s || '[]'); return Array.isArra
 // ---------- New event by description ----------
 function aiEvent_(text, t, now, me) {
   var people = rows_('People').map(function (p) { return p.name; }), rides = ADULTS.concat(rows_('Caretakers').map(function (c) { return c.name; }), ['Carpool', 'School bus']);
-  var houses = ['Boston', 'Cape'], cats = ['School', 'Work', 'Kids', 'Family'];
+  var houses = ['Boston', 'Cape'], cats = ['School', 'Work', 'Kids', 'Family', 'Medical'];
   var system = 'You turn one sentence into a calendar event for a family home app. The family: ' + rows_('People').map(function (p) { return p.name + (p.kind === 'kid' ? ' (kid)' : ''); }).join(', ') + '. ' +
     'The person typing is ' + me + ' ("I", "me"). Today is ' + nice_(t) + ' (' + t + ')' + (now ? ', time ' + now : '') + '. Work out relative dates ("next Tuesday", "the 4th") from today; dates are YYYY-MM-DD and times are 24-hour HH:MM.\n' +
     'Fill every field, using "" when the sentence does not say and you cannot reasonably infer it. title: short, like "Dentist" or "Clara\'s recital"; do not repeat the date or time in it. ' +
-    'category: Kids for anything a kid goes to or needs a ride to, School for school events (conferences, school concerts, days off), Work for work, otherwise Family. ' +
+    'category: Medical for doctor, dentist, therapy, vaccines and other medical appointments (anyone\'s, a kid\'s too), Kids for anything else a kid goes to or needs a ride to, School for school events (conferences, school concerts, days off), Work for work, otherwise Family. ' +
     'allDay "1" only when there is no time. end: the end time if given, otherwise "". endDate only for a multi-day all-day event. people: comma-separated names from the family list only. ' +
     'house: Boston or Cape only if the sentence says so. dropoff and pickup (only for Kids events with a time): one of ' + rides.join(', ') + '; "I" means ' + me + '; if one person takes them and nothing else is said, set dropoff only. ' +
     'notes: anything useful left over (what to bring, a phone number), else "". Never invent details.';
