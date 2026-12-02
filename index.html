@@ -829,10 +829,11 @@ async function api(action, data = {}) {
   if (!passcode) { noKey(); throw new Error('Open the app from your personal link.'); }
   const sent = Date.now(), res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, passcode, ...data }) });
   const j = await res.json();
-  if (!j.ok) { if (/passcode/i.test(j.error || '')) { store.set('tok', ''); store.set('cache', ''); PIN = ''; noKey(true); } throw new Error(j.error || 'Request failed'); }
   if (PIN !== passcode) throw new Error('The signed-in account changed.');
+  if (!j.ok) { if (/passcode/i.test(j.error || '')) { store.set('tok', ''); store.set('cache', ''); PIN = ''; noKey(true); } throw new Error(j.error || 'Request failed'); }
   const responseMe = j.me && j.me.name ? j.me.name : j.me;
   if (typeof responseMe === 'string' && responseMe.trim()) ME = responseMe;
+  if (action === 'boot' && !ME) throw new Error('Could not identify your account. Please retry.');
   if (action === 'sync' && j.tables) { Object.keys(j.tables).forEach(t => { if (JSON.stringify(S[t]) === JSON.stringify(j.tables[t])) delete j.tables[t]; }); }   // our own writes come back too: only what is really new counts
   if (j.ver !== undefined && (action === 'boot' || action === 'sync')) VER = j.ver;
   if (j.tables) { Object.assign(S, j.tables); reapply(sent); } if (j.weather !== undefined) WX = j.weather; if (j.seen) SEEN = j.seen;
