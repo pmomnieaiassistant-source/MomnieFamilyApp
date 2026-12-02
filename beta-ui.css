@@ -409,3 +409,17 @@ body>nav.bottom>button>*{pointer-events:none}
 .b32-detail-card .b36-comment-files{margin-top:10px;padding-top:6px;border-top:1px solid var(--b2-border)}
 .b32-detail-card .b36-comment-files:empty{display:none}
 @media(max-width:380px){.b36-message-tabs button{gap:4px;padding:5px}.b36-work-controls .wseg button{padding:6px 5px}.b36-worktoday small{font-size:11px}}
+
+/* 0.3.7: immediate per-tab content while the family data refreshes. */
+.b37-load-status{display:flex;align-items:center;gap:8px;padding:9px 16px;color:var(--b2-muted);font-size:12px;min-height:30px}
+.b37-load-status .b2-action{margin-left:auto;min-height:30px}
+.b37-loading-dot{width:8px;height:8px;border-radius:50%;background:#6283bd;animation:b37-pulse 1.5s ease-in-out infinite}
+.b37-skeleton{padding-top:5px;pointer-events:none}
+.b37-skeleton section{margin-bottom:22px}
+.b37-skeleton h2{font-size:17px;color:var(--b2-muted);margin:0 0 10px}
+.b37-skeleton .b2-surface{padding:15px;display:grid;gap:14px}
+.b37-skeleton i{display:block;height:12px;width:82%;background:#e5eaf1;border-radius:7px;animation:b37-pulse 1.5s ease-in-out infinite}
+.b37-skeleton i:nth-child(2){width:60%}.b37-skeleton i:nth-child(3){width:72%}
+.b37-last-copy{opacity:.87;pointer-events:none}
+@keyframes b37-pulse{50%{opacity:.45}}
+@media(prefers-reduced-motion:reduce){.b37-loading-dot,.b37-skeleton i{animation:none}}
