@@ -16,7 +16,8 @@
   const seen = () => new Set(get('seen',[]));
   const unseen = () => { const s=seen(); return timeline().filter(x=>x.who!==ME&&!s.has(x.id)); };
   const markSeen = () => put('seen',timeline().map(x=>x.id));
-  const aiResults = () => get('analysis',[]);
+  const bothConsent=()=>ADULTS.every(n=>(byId('Settings',n+'|beta.analysisConsent')||{}).value==='1');
+  const aiResults=()=>bothConsent()?S.Settings.filter(x=>String(x.id).startsWith('app|beta.ai|')).flatMap(x=>{try{return [JSON.parse(x.value)];}catch(_){return [];}}):[];
   const manual = () => Object.fromEntries(S.Settings.filter(x=>String(x.id).startsWith('app|beta.track|')).flatMap(x=>{try{return [[x.id.slice('app|beta.track|'.length),JSON.parse(x.value)]];}catch(_){return [];}}));
   const looks = s => /\?\s*$|^(?:can|could|would|will|did|do|does|are|is|have|has|should|when|where|who|what|how)\b/i.test(s.trim()) ? 'question' : /\b(?:we need to|we should|please remember to|don't forget to|can you|could you|would you)\b/i.test(s) ? 'action' : '';
   const isQuestion = m => m.kind==='question' && !qShared(m);
@@ -24,7 +25,7 @@
     const map = new Map(aiResults().map(x=>[x.message_id,x]));
     const overrides=manual();
     return messageRows().flatMap(m=>{
-      const model=map.get(m.id), local=overrides[m.id], explicit=isQuestion(m), guess=looks(m.text);
+      const model=map.get(m.id), local=overrides[m.id], explicit=isQuestion(m), guess=(m.time||'').slice(0,10)>=addDays(TODAY,-30)?looks(m.text):'';
       if (!explicit && !local && !model && !guess) return [];
       if (local?.state==='dismissed' || (!local && model?.status==='dismissed')) return [];
       const answered=explicit && qAsked(m).every(n=>qAnswers(m)[n]);
@@ -38,7 +39,7 @@
   const label = x => x.status==='resolved'?'Resolved':x.status==='in_progress'?'In progress':x.source==='Possible'?'Possible '+x.kind.toLowerCase():x.kind+' open';
   const link = (id,txt) => btn('betaJump',esc(txt),'data-v="'+esc(id)+'"');
   const count = () => unseen().length;
-  function badge() { const h=$('betaMsg'); if(!h)return; const n=count(), o=myOpen().length; h.innerHTML=ic('msg',23)+(n?'<i>'+Math.min(n,99)+'</i>':o?'<i class="beta-dot"></i>':''); h.setAttribute('aria-label','Messages: '+n+' unread, '+o+' outstanding'); }
+  function badge() { const h=$('betaMsg'); if(!h||!ME)return; const n=count(), o=myOpen().length; h.innerHTML=ic('msg',23)+(n?'<i>'+Math.min(n,99)+'</i>':o?'<i class="beta-dot"></i>':''); h.setAttribute('aria-label','Messages: '+n+' unread, '+o+' outstanding'); }
   function preview(full) {
     const latest=timeline().slice(-2).reverse(), n=count(), o=openItems().length;
     return '<section class="beta-panel beta-preview"><div class="beta-head"><h2>Messages</h2>'+btn('betaMessages','See all ›')+'</div><div class="beta-sub">'+esc(other())+' · '+n+' unread · '+o+' outstanding</div>'+ (latest.length?latest.map(x=>'<button class="beta-previewrow" data-a="betaMessages"><span class="beta-avatar">'+esc(x.who.slice(0,1))+'</span><span class="grow"><b>'+esc(x.who===ME?'You':x.who)+'</b><span class="beta-ellipsis">'+esc(x.text)+'</span></span><span class="small muted">'+esc(ago(x.time))+'</span></button>').join(''):'<p class="small muted">Start a conversation.</p>')+'</section>';
@@ -83,14 +84,14 @@
     '<div class="actions" style="flex-direction:column">'+(m.kind==='question'?'<button class="btn" data-a="open" data-t="Messages" data-id="'+esc(id)+'">Answer or view original question</button>':'')+
     ['open','in_progress','resolved','dismissed'].map(k=>'<button class="btn gray" data-a="betaStatus" data-v="'+k+'" data-id="'+esc(id)+'">'+({open:'Keep open / reopen',in_progress:'In progress',resolved:'Mark resolved',dismissed:'Not an issue'})[k]+'</button>').join('')+'</div><p class="small muted">Manual tracking decisions are shared with the other beta user. Answer original questions to complete their existing task.</p>');};
   A.betaStatus=(state,el)=>{const id=el.dataset.id,m=byId('Messages',id);if(!m)return;write({t:'Settings',row:{id:'app|beta.track|'+id,value:JSON.stringify({state,kind:looks(m.text)==='action'?'Action':'Question',by:ME,at:stamp()})}});A.close(null,el);render();};
-  A.betaInfo=()=>sheet('<h2>Close the Loop</h2><p>Questions and possible action items remain visible until resolved. Ordinary messages stay in order.</p><p class="small muted">This beta uses existing question answers plus conservative on-device suggestions. Optional AI analysis is available only after an isolated analysis endpoint is configured and both parents opt in. Manual tracking is shared via existing settings; AI analysis results remain local to this device.</p><div class="actions"><button class="btn gray" data-a="betaConsent">'+(st('beta.analysisConsent','')==='1'?'Disable AI analysis':'Opt in to AI analysis')+'</button><button class="btn" data-a="betaScan">Review with AI</button></div>');
-  A.betaConsent=()=>{if(st('beta.analysisConsent','')==='1'){setSt('beta.analysisConsent','');put('analysis',[]);toast('AI analysis disabled');}else if(confirm('Allow the family Assistant to analyze your in-app conversation with the other parent? Both parents must opt in. The configured AI provider receives relevant messages.')){setSt('beta.analysisConsent','1');toast('Opted in; both parents must agree.');}};
+  A.betaInfo=()=>sheet('<h2>Close the Loop</h2><p>Questions and possible action items remain visible until resolved. Ordinary messages stay in order.</p><p class="small muted">This beta uses existing question answers plus conservative on-device suggestions. Optional AI analysis is available only after an isolated analysis endpoint is configured and both parents opt in. Manual tracking is shared via existing settings; AI analysis results are shared between both beta users while both have opted in.</p><div class="actions"><button class="btn gray" data-a="betaConsent">'+(st('beta.analysisConsent','')==='1'?'Disable AI analysis':'Opt in to AI analysis')+'</button><button class="btn" data-a="betaScan">Review with AI</button></div>');
+  A.betaConsent=()=>{if(st('beta.analysisConsent','')==='1'){write([{t:'Settings',row:{id:ME+'|beta.analysisConsent',value:''}},...S.Settings.filter(x=>String(x.id).startsWith('app|beta.ai|')).map(x=>({t:'Settings',del:x.id}))]); B.lastScan='';toast('AI analysis disabled and annotations cleared');}else if(confirm('Allow the family Assistant to analyze your in-app conversation with the other parent? Both parents must opt in. The configured AI provider receives relevant messages.')){setSt('beta.analysisConsent','1');toast('Opted in; both parents must agree.');}};
   async function scan(force=false) {
     if(!ME||B.busy||document.hidden)return;
     const url=window.MOMNIE_BETA_ANALYSIS_URL; if(!url){if(force)toast('AI analysis endpoint not configured yet.');return;}
-    if(!ADULTS.every(n=>(byId('Settings',n+'|beta.analysisConsent')||{}).value==='1')){if(force)toast('Both parents must opt in first.');return;}
-    const tl=timeline(), sig=JSON.stringify(tl.map(x=>[x.id,x.time,x.text]));if(!force&&sig===B.lastScan)return;B.busy=true;
-    try {const res=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'beta_conversation',passcode:PIN,open_ids:openItems().map(x=>x.m.id)})});const j=await res.json();if(!j.ok)throw Error(j.error||'AI review failed');const m=new Map(aiResults().map(x=>[x.message_id,x]));(j.items||[]).forEach(x=>m.set(x.message_id,x));put('analysis',[...m.values()]);B.lastScan=sig; if(!typingNow())render();if(force)toast('Conversation reviewed');}catch(e){if(force)toast(e.message);}finally{B.busy=false;}
+    if(!bothConsent()){if(force)toast('Both parents must opt in first.');return;}
+    const tl=timeline(), sig=JSON.stringify(tl.map(x=>[x.id,x.time,x.text,x.m.resolved]));if(!force&&sig===B.lastScan)return;B.busy=true;
+    try {const res=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'beta_conversation',passcode:PIN,open_ids:openItems().map(x=>x.m.id)})});const j=await res.json();if(!j.ok)throw Error(j.error||'AI review failed');if(!bothConsent())return;const prior=new Map(aiResults().map(x=>[x.message_id,JSON.stringify(x)]));const changes=(j.items||[]).filter(x=>byId('Messages',x.message_id)&&prior.get(x.message_id)!==JSON.stringify(x)).map(x=>({t:'Settings',row:{id:'app|beta.ai|'+x.message_id,value:JSON.stringify(x)}}));B.lastScan=sig;if(changes.length)await write(changes);else if(!typingNow())render();if(force)toast('Conversation reviewed');}catch(e){if(force)toast(e.message);}finally{B.busy=false;}
   }
   A.betaScan=()=>scan(true);
   function notify() {
@@ -100,9 +101,9 @@
     const fresh=tl.filter(x=>x.who!==ME&&!B.known.has(x.id));B.known=s;
     if(view==='messages'&&B.tab==='chat'&&!typingNow())markSeen();
     else if(fresh.length&&!document.hidden){const x=fresh[fresh.length-1];$('betaBanner')?.remove();const b=document.createElement('button');b.id='betaBanner';b.className='beta-banner';b.dataset.a='betaMessages';b.innerHTML='<b>'+esc(x.who)+'</b><span>'+esc(x.text.slice(0,110))+'</span>';document.body.append(b);setTimeout(()=>b.remove(),6500);}
-    if(window.MOMNIE_BETA_ANALYSIS_URL){clearTimeout(B.timer);B.timer=setTimeout(()=>scan(),3000);}
+    if(window.MOMNIE_BETA_ANALYSIS_URL&&bothConsent()){clearTimeout(B.timer);B.timer=setTimeout(()=>scan(),3000);}
   }
-  vFeed=()=>{const f=parseHTML(original.feed()),hero=f.querySelector('.hero'), fab=f.querySelector('.fabwrap');const wrap=document.createDocumentFragment();if(hero){const r=hero.querySelector('.stack');const p=hero.querySelector('.plan');if(r&&p)hero.insertBefore(r,p);wrap.append(hero);}return outer(wrap)+trackPanel(true)+'<div class="beta-shortcuts">'+btn('dailyOpen',ic('list',18)+' Daily checklist')+btn('betaGroceries',ic('cart',18)+' Groceries')+'</div>'+preview()+ (fab?fab.outerHTML:feedFab());};
+  vFeed=()=>{const f=parseHTML(original.feed()),hero=f.querySelector('.hero'), fab=f.querySelector('.fabwrap');const wrap=document.createDocumentFragment();if(hero){const alerts=[...hero.querySelectorAll('.alert.red,.alert.amber')];if(alerts.length){const attention=document.createElement('section');attention.className='beta-panel beta-track';attention.innerHTML='<h2>Needs attention</h2>';for(const a of alerts)attention.append(a);wrap.append(attention);}wrap.append(hero);}return outer(wrap)+trackPanel(true)+'<div class="beta-shortcuts">'+btn('dailyOpen',ic('list',18)+' Daily checklist')+btn('betaGroceries',ic('cart',18)+' Groceries')+'</div>'+preview()+ (fab?fab.outerHTML:feedFab());};
   A.betaGroceries=()=>{DT='groc';A.nav('meals');};
   vHome=()=>{const f=parseHTML(original.home());const fam=f.querySelector('.box');if(fam){const section=parseHTML(preview());fam.after(section);}
     const groups=[['Kids & logistics',['Schools','camps','Activities','vacations']],['Household',['contacts','lists','houses','work']],['Family life',['annuals']],['Tools',['assistant']]];
@@ -114,7 +115,7 @@
   A.betaWeek=()=>{B.week=!B.week;render();scrollToY(0);};
   A.betaToday=()=>{PW=mondayOf(TODAY);render();plannerToToday();};
   vTodo=()=>'<div class="beta-shortcuts">'+btn('dailyOpen',ic('list',18)+' Daily checklist'+(dailyCurrent()?' · '+dailyCurrent():''))+btn('homeOpen',ic('check',18)+' Shared lists','data-v="lists"')+'</div>'+original.todo();
-  vDinner=()=>original.dinner();
+  vDinner=()=>{const f=parseHTML(original.dinner());if(DT==='menu'){const tonight=f.querySelector('.dcard');const menu=S.Menus.find(m=>m.date===TODAY&&m.skipped!=='1');if(menu&&dish(menu)){const hero=document.createElement('section');hero.className='beta-panel beta-dinner';hero.innerHTML='<div class="beta-sub">TONIGHT’S DINNER</div><h2>'+esc(dish(menu))+'</h2><p class="small muted">'+esc(menu.cook?menu.cook+' is cooking':'Cook not assigned')+'</p>'+btn('open','Dinner details ›','data-t="Menus" data-id="'+esc(menu.id)+'"');const tabs=f.querySelector('.seg');if(tabs)tabs.after(hero);}}else if(DT==='groc'){const bar=document.createElement('section');bar.className='beta-panel';const n=grocItems().length;bar.innerHTML='<div class="beta-head"><h2>Shopping list</h2><span class="beta-sub">'+n+' items</span></div>';f.querySelector('.seg')?.after(bar);}return outer(f);};
   TITLES.feed='Today';TITLES.home='Family';TITLES.todo='Tasks';
   document.querySelectorAll('nav.bottom button').forEach(b=>{const s=b.querySelector('span');if(s&&TITLES[b.dataset.v])s.textContent=TITLES[b.dataset.v];});
   const hdr=$('hdrAsk');hdr.insertAdjacentHTML('beforebegin','<button class="icon-btn beta-msg" id="betaMsg" data-a="betaMessages" aria-label="Messages"></button>');
