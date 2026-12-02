@@ -510,7 +510,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = 'Beta 0.3.8 · Dec 2026';
+const APP_VERSION = 'Beta 0.3.9 · Dec 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -1086,21 +1086,21 @@ function wxHits(dayIdx, when) {
 }
 /** "Needs attention" list for the Today section. */
 function alerts() {
-  const out = propAlerts(), tm = addDays(TODAY, 1), late = new Date().getHours() >= 19;
-  { const v = vacFor(ME, TODAY), vt = late && !v && vacFor(ME, tm); if (v || vt) out.unshift({ lvl: 'plain', icon: 'sun', text: v ? `You're on vacation: ${vacPlace(v)}, back ${fmtDay(v.to || v.from)}. Skipping all the usual activities.` : `Vacation starts tomorrow: ${vacPlace(vt)}. Usual activities are skipped while you're away.`, open: ['Vacations', (v || vt).id] }); }
+  const out = propAlerts().map(a=>({...a,todayKey:'proposals'})), tm = addDays(TODAY, 1), late = new Date().getHours() >= 19;
+  { const v = vacFor(ME, TODAY), vt = late && !v && vacFor(ME, tm); if (v || vt) out.unshift({ todayKey:'vacations', lvl: 'plain', icon: 'sun', text: v ? `You're on vacation: ${vacPlace(v)}, back ${fmtDay(v.to || v.from)}. Skipping all the usual activities.` : `Vacation starts tomorrow: ${vacPlace(vt)}. Usual activities are skipped while you're away.`, open: ['Vacations', (v || vt).id] }); }
   [TODAY].concat(late ? [tm] : []).forEach(d => itemsFor(d).forEach(i => {
     if (i.ride && (!i.dropoff || !i.pickup) && !(d === TODAY && (i.end || i.start) < nowHM()))
-      out.push({ lvl: 'red', icon: 'car', text: `${kidNames(i.people) || 'Kids'}, ${i.title} ${fmtT(i.start)}${d === tm ? ' tomorrow' : ''}: ${!i.dropoff && !i.pickup ? 'drop-off and pickup' : !i.dropoff ? 'drop-off' : 'pickup'} not set`, open: [i.t, i.id, d] });
-    if (i.t === 'Childcare' && i.warn) out.push({ lvl: 'red', icon: 'care', text: `Caretaker ${d === tm ? 'tomorrow' : 'today'} (${fmtT(i.start)}) isn't confirmed`, open: [i.t, i.id, d] });
+      out.push({ todayKey:'rides', lvl: 'red', icon: 'car', text: `${kidNames(i.people) || 'Kids'}, ${i.title} ${fmtT(i.start)}${d === tm ? ' tomorrow' : ''}: ${!i.dropoff && !i.pickup ? 'drop-off and pickup' : !i.dropoff ? 'drop-off' : 'pickup'} not set`, open: [i.t, i.id, d] });
+    if (i.t === 'Childcare' && i.warn) out.push({ todayKey:'care', lvl: 'red', icon: 'care', text: `Caretaker ${d === tm ? 'tomorrow' : 'today'} (${fmtT(i.start)}) isn't confirmed`, open: [i.t, i.id, d] });
   }));
   // School runs with no one set: today (still to come), and tomorrow from 7 PM.
   [TODAY].concat(late ? [tm] : []).forEach(d => schoolRuns(d).forEach(r => { if (r.who || (d === TODAY && r.time < nowHM())) return;
-    out.push({ lvl: 'red', icon: 'car', text: `${r.name} ${RIDE_WORD[r.kind]} ${fmtT(r.time)}${d === tm ? ' tomorrow' : ''} (${kidNames(r.kids)}): no one set`, sride: `${r.sid}|${d}|${r.kind}` }); }));
-  [TODAY, tm, addDays(TODAY, 2)].forEach(d => conflictsFor(d).forEach(c => out.push({ lvl: 'amber', icon: 'alert', text: c.text, open: c.open })));
-  S.Messages.forEach(m => { if (m.kind === 'question') { if (m.from !== ME && m.from !== 'Assistant' && qAsked(m).includes(ME) && !qAnswers(m)[ME]) out.push({ lvl: m.urgent === '1' ? 'red' : '', icon: 'question', text: `${m.from} asks: “${titleOf('Messages', m.id)}”`, open: ['Messages', m.id] }); return; }
-    if (m.resolved !== '1' && list(m.tags).includes(ME)) out.push({ lvl: m.urgent === '1' ? 'red' : '', icon: m.urgent === '1' ? 'alert' : 'msg', text: `${m.from}: “${titleOf('Messages', m.id)}”`, open: ['Messages', m.id] }); });
+    out.push({ todayKey:'rides', lvl: 'red', icon: 'car', text: `${r.name} ${RIDE_WORD[r.kind]} ${fmtT(r.time)}${d === tm ? ' tomorrow' : ''} (${kidNames(r.kids)}): no one set`, sride: `${r.sid}|${d}|${r.kind}` }); }));
+  [TODAY, tm, addDays(TODAY, 2)].forEach(d => conflictsFor(d).forEach(c => out.push({ todayKey:'conflicts', lvl: 'amber', icon: 'alert', text: c.text, open: c.open })));
+  S.Messages.forEach(m => { if (m.kind === 'question') { if (m.from !== ME && m.from !== 'Assistant' && qAsked(m).includes(ME) && !qAnswers(m)[ME]) out.push({ todayKey:'messages', lvl: m.urgent === '1' ? 'red' : '', icon: 'question', text: `${m.from} asks: “${titleOf('Messages', m.id)}”`, open: ['Messages', m.id] }); return; }
+    if (m.resolved !== '1' && list(m.tags).includes(ME)) out.push({ todayKey:'messages', lvl: m.urgent === '1' ? 'red' : '', icon: m.urgent === '1' ? 'alert' : 'msg', text: `${m.from}: “${titleOf('Messages', m.id)}”`, open: ['Messages', m.id] }); });
   // the assistant's own questions stay in the Feed; this card lists only questions from people
-  S.Reactions.forEach(r => { if (r.emoji === '❓' && r.who !== ME && !cmts(r.table, r.ref).some(c => c.who === ME && c.time > r.time)) { const ti = titleOf(r.table, r.ref); if (ti) out.push({ lvl: '', icon: 'question', text: `${r.who} has a question on “${ti}”`, open: [r.table, r.ref] }); } });
+  S.Reactions.forEach(r => { if (r.emoji === '❓' && r.who !== ME && !cmts(r.table, r.ref).some(c => c.who === ME && c.time > r.time)) { const ti = titleOf(r.table, r.ref); if (ti) out.push({ todayKey:'messages', lvl: '', icon: 'question', text: `${r.who} has a question on “${ti}”`, open: [r.table, r.ref] }); } });
   return out;
 }
 // School hours: a school has usual hours, optional different hours on some weekdays ("hours", JSON like {"Wed":["08:15","12:30"]}),
@@ -3011,12 +3011,13 @@ const todoRow = t => { const ty = typeOf(t), done = t.status === 'Done', late = 
 
 // ----- Feed -----
 // Dinner flags, shown first and on their own, when a parent isn't home for dinner (tonight, or tomorrow from 7 PM): who's out, and that I'm cooking if I am.
+const todayPref = k => st('beta.today.' + k,'1') !== '0';
 function dinnerFlags(d, night) {
-  // Only when someone won't be home, and not when someone other than me is cooking that night.
-  const m = S.Menus.find(x => x.date === d); if (!m || m.skipped === '1' || !list(m.away).length || (m.cook && m.cook !== ME) || vacFor(ME, d)) return [];   // no dinner cues while I'm on vacation
-  const when = night ? 'tomorrow' : 'tonight', out = [];
-  if (m.cook === ME) out.push({ lvl: 'plain', icon: 'meals', tag: 'DINNER', text: `You're making dinner ${when}${dish(m) ? ': ' + dish(m) : ''}`, open: ['Menus', m.id] });
-  list(m.away).forEach(p => out.push({ lvl: 'plain', icon: 'home', tag: 'DINNER', text: `${p === ME ? "You won't" : p + " won't"} be home for dinner ${when}`, open: ['Menus', m.id] }));
+  const saved=S.Menus.find(x=>x.date===d),m=saved||weekNights(mondayOf(d)).find(x=>x.date===d);
+  if(!m||m.skipped==='1'||vacFor(ME,d))return [];
+  const when=night?'tomorrow':'tonight',out=[],target=saved?{open:['Menus',m.id]}:{nav:'meals'};
+  if(todayPref('cook')&&m.cook===ME)out.push({lvl:'plain',icon:'meals',tag:'DINNER',text:"You're making dinner "+when+(dish(m)?': '+dish(m):''),...target});
+  if(todayPref('away'))list(m.away).forEach(p=>out.push({lvl:'plain',icon:'home',tag:'DINNER',text:(p===ME?"You won't":p+" won't")+' be home for dinner '+when,...target}));
   return out;
 }
 // Reminders show one line for my open to-dos (mine or unassigned), with how many are overdue or due soon. Tapping it opens To-Do.
@@ -3072,16 +3073,16 @@ function vFeed() {
   // Where the other parent is working today (tomorrow after 7 PM), from the Office / Home switch on their page.
   const where = S.People.filter(p => p.kind !== 'kid' && p.name !== ME && workHours(p, sd).s && worksOn(p, sd)).map(p => { const home = workWhere(p, sd) === 'home', wh = workHours(p, sd);
     return { lvl: 'plain', icon: home ? 'house' : 'building', text: `${p.name} ${home ? 'working from home' : 'in office'} ${night ? 'tomorrow' : 'today'}${wh.e && wh.e !== wh.s ? ' · until ' + fmtT(wh.e) : ''}`, open: ['People', p.id] }; });
-  const rem = where.concat(dinnerFlags(sd, night)).concat(al.map(a => ({ lvl: a.lvl || 'plain', icon: a.icon, text: a.text, open: a.open, sride: a.sride, nav: a.nav })))
-    .concat(bdays.map(b => ({ lvl: 'plain', icon: 'cake', text: b.title + (night ? ' tomorrow' : ' today'), open: [b.t, b.id] })),
-      todoSummary(mine, over, due, night));
+  const rem = (todayPref('partnerWork')?where:[]).concat(dinnerFlags(sd, night)).concat(al.filter(a=>!a.todayKey||todayPref(a.todayKey)).map(a => ({ lvl: a.lvl || 'plain', icon: a.icon, text: a.text, open: a.open, sride: a.sride, nav: a.nav })))
+    .concat(todayPref('birthdays')?bdays.map(b => ({ lvl: 'plain', icon: 'cake', text: b.title + (night ? ' tomorrow' : ' today'), open: [b.t, b.id] })):[],
+      todayPref('tasks')?todoSummary(mine, over, due, night):[]);
   const remHTML = r => `<div class="alert ${r.lvl}${r.tag ? ' flag' : ''}" ${r.sride ? `data-a="schoolRide" data-v="${r.sride}"` : r.nav ? `data-a="nav" data-v="${r.nav}"` : r.open ? `data-a="open" data-t="${r.open[0]}" data-id="${esc(r.open[1])}" data-d="${r.open[2] || ''}"` : ''}>${r.ty ? tyIcon(r.ty, 16) : ic(r.icon || 'alert', 16)}<span class="grow">${esc(r.text)}</span>${r.tag ? `<span class="ftag">${esc(r.tag)}</span>` : ''}</div>`;
   const code = wd ? (night || WX.code === null ? wd.code : WX.code) : null;
   const weather = wd ? `<div class="lbl">${night ? "Tomorrow's" : "Today's"} weather</div>
     <div class="wxrow">${WXI(code, 30)}<b>${night || WX.now === null ? wd.high : WX.now}°</b><span class="small muted">${WXW[wxKind(code)]}${WX.place ? ' · ' + esc(WX.place) : ''}</span></div>
     <div class="tiles3"><div><span>HIGH / LOW</span><b>${wd.high}° / ${wd.low}°</b></div><div><span>RAIN</span><b>${wd.rain}%</b></div><div><span>UV</span><b>${wd.uv} ${uvWord(wd.uv)}</b></div></div>
     ${wx.length ? `<div class="stack">${wx.map(w => `<div class="alert amber">${ic(w.icon, 16)}<span>${esc(w.text)}</span></div>`).join('')}</div>` : ''}` : '';
-  const ai = aiCard(sd, night), pl0 = planRows(sd, !night ? now : ''), pl = ai.brief ? foldRuns(pl0, sd) : pl0;
+  const ai = todayPref('ai')?aiCard(sd, night):{}, pl0 = planRows(sd, !night ? now : ''), pl = ai.brief ? foldRuns(pl0, sd) : pl0;
   const prow = r => `<div class="prow ${!night && h < 12 && r.s && (r.e || r.s) < now ? 'past' : ''}" ${r.tap || ''}><span>${r.s ? fmtT(r.s) : r.dinner ? 'Dinner' : 'All day'}</span><span><b>${esc(r.title)}</b>${r.mk || ''}${r.who ? ' ' + r.who : ''}${r.sub ? ' · ' + r.sub : ''}</span></div>`;
   let html = `<div class="hero">${ai.brief ? `<span class="aimk" style="float:right;margin:0" title="Touched up by the assistant" aria-label="Touched up by the assistant">${ic('spark', 15)}</span>` : ''}<div class="small muted b">${new Date().toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })}</div>
       <div style="font-size:22px;font-weight:800;letter-spacing:-.5px">Good ${h < 12 ? 'morning' : h < 17 ? 'afternoon' : 'evening'}, ${esc(ME)}</div>
