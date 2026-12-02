@@ -49,3 +49,9 @@ One-time setup, in the Firebase console for project `momniefamilyapplication`:
    and Publish. Anyone can read the change number; only the script (through `FIREBASE_SERVICE_ACCOUNT`, the same key push uses) can write.
 3. If the database address is not `https://momniefamilyapplication-default-rtdb.firebaseio.com` (another location), add it as the script property `RTDB_URL` and set `self.FIREBASE_DB_URL` to it in `config.js`.
 
+
+## Is the live script the same as GitHub?
+
+GitHub is the source of truth: every deploy runs `clasp push --force`, which replaces the Apps Script project's files with exactly `apps-script/` (Code.gs, Push.gs, appsscript.json). Anything added or edited by hand in the Apps Script editor is overwritten on the next deploy, so make changes here, not in the editor.
+
+To check, run **Actions → Check Apps Script matches GitHub → Run workflow** (it also runs every Monday). It downloads the live project and compares it file by file, printing only file names and line counts (this repo is public, so contents are never printed). Script properties (keys and passwords) and triggers are settings, not code, and are not in GitHub on purpose.

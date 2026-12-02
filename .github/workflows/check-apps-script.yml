@@ -1,0 +1,64 @@
+name: Check Apps Script matches GitHub
+
+# Downloads the live Google Apps Script project and compares it, file by file, with apps-script/ in this repo.
+# Run it by hand (Actions, "Check Apps Script matches GitHub", Run workflow); it also runs every Monday.
+# The repo is public, so this only prints file names and line counts, never file contents.
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 13 * * 1'
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check setup
+        id: check
+        env:
+          CLASP_RC_B64: ${{ secrets.CLASP_RC_B64 }}
+          SCRIPT_ID: ${{ secrets.APPS_SCRIPT_ID }}
+        run: |
+          if [ -n "$CLASP_RC_B64" ] && [ -n "$SCRIPT_ID" ]; then echo "ready=true" >> "$GITHUB_OUTPUT"; else echo "::notice::Secrets not set; nothing to check."; echo "ready=false" >> "$GITHUB_OUTPUT"; fi
+
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.ready == 'true'
+        with:
+          node-version: '22'
+
+      - name: Install clasp
+        if: steps.check.outputs.ready == 'true'
+        run: npm install -g @google/clasp@3.4.1
+
+      - name: Download the live project
+        if: steps.check.outputs.ready == 'true'
+        env:
+          CLASP_RC_B64: ${{ secrets.CLASP_RC_B64 }}
+          SCRIPT_ID: ${{ secrets.APPS_SCRIPT_ID }}
+        run: |
+          umask 077
+          printf '%s' "$CLASP_RC_B64" | base64 -d > "$HOME/.clasprc.json"
+          mkdir -p "$RUNNER_TEMP/live"
+          printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > "$RUNNER_TEMP/live/.clasp.json"
+          cd "$RUNNER_TEMP/live" && clasp pull > /dev/null
+
+      - name: Compare with GitHub (names and line counts only)
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          live="$RUNNER_TEMP/live"; repo="apps-script"; bad=0
+          base() { basename "$1" | sed -E 's/\.(gs|js)$//'; }
+          echo "Live Apps Script project:"; for f in "$live"/*; do [ "$(basename "$f")" = ".clasp.json" ] && continue; echo "  $(basename "$f")  ($(wc -l < "$f") lines)"; done
+          echo "GitHub apps-script/:";      for f in "$repo"/*; do echo "  $(basename "$f")  ($(wc -l < "$f") lines)"; done
+          for f in "$live"/*; do n=$(basename "$f"); [ "$n" = ".clasp.json" ] && continue; b=$(base "$n")
+            g=$(ls "$repo" | while read x; do [ "$(base "$x")" = "$b" ] && echo "$repo/$x"; done | head -1)
+            if [ -z "$g" ]; then echo "::error::$n is in the live project but not in GitHub"; bad=1; continue; fi
+            if [ "$n" = "appsscript.json" ]; then same=$(python3 -c "import json,sys; print(json.load(open(sys.argv[1]))==json.load(open(sys.argv[2])))" "$f" "$g"); [ "$same" = "True" ] || { echo "::error::appsscript.json differs"; bad=1; }; continue; fi
+            if ! diff -q <(sed 's/[[:space:]]*$//' "$f") <(sed 's/[[:space:]]*$//' "$g") > /dev/null; then echo "::error::$n differs from GitHub ($(diff <(sed 's/[[:space:]]*$//' "$f") <(sed 's/[[:space:]]*$//' "$g") | grep -c '^[<>]') lines changed)"; bad=1; else echo "Same: $n"; fi; done
+          for g in "$repo"/*; do b=$(base "$g"); found=$(ls "$live" | while read x; do [ "$(base "$x")" = "$b" ] && echo y; done | head -1); [ -z "$found" ] && { echo "::error::$(basename "$g") is in GitHub but not in the live project"; bad=1; }; done
+          if [ "$bad" = 0 ]; then echo "::notice::The live Apps Script project matches GitHub exactly."; else exit 1; fi
+
+      - name: Clean up credentials
+        if: always()
+        run: rm -f "$HOME/.clasprc.json"
