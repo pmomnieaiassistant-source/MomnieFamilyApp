@@ -113,25 +113,112 @@
     else if(fresh.length&&!document.hidden){const x=fresh[fresh.length-1];$('betaBanner')?.remove();const b=document.createElement('button');b.id='betaBanner';b.className='beta-banner';b.dataset.a='betaMessages';b.innerHTML='<b>'+esc(x.who)+'</b><span>'+esc(x.text.slice(0,110))+'</span>';document.body.append(b);setTimeout(()=>b.remove(),6500);}
     if(window.MOMNIE_BETA_ANALYSIS_URL&&analysisActive()){clearTimeout(B.timer);B.timer=setTimeout(()=>scan(),3000);}
   }
-  vFeed=()=>{const f=parseHTML(original.feed()),hero=f.querySelector('.hero'), fab=f.querySelector('.fabwrap');const wrap=document.createDocumentFragment();if(hero){const alerts=[...hero.querySelectorAll('.alert.red,.alert.amber')];if(alerts.length){const attention=document.createElement('section');attention.className='beta-panel beta-track';attention.innerHTML='<h2>Needs attention</h2>';for(const a of alerts)attention.append(a);wrap.append(attention);}wrap.append(hero);}return outer(wrap)+trackPanel(true)+'<div class="beta-shortcuts">'+btn('dailyOpen',ic('list',18)+' Daily checklist')+btn('betaGroceries',ic('cart',18)+' Groceries')+'</div>'+preview()+ (fab?fab.outerHTML:feedFab());};
-  A.betaGroceries=()=>{DT='groc';A.nav('meals');};
-  vHome=()=>{const f=parseHTML(original.home());const fam=f.querySelector('.box');if(fam){const strip=document.createElement('section');strip.className='beta-panel beta-familystrip';strip.innerHTML='<div class="beta-head"><h2>Family</h2></div><div class="beta-people">'+S.People.map(p=>'<button data-a="open" data-t="People" data-id="'+esc(p.id)+'">'+avatar(p.name)+'<span>'+esc(p.name)+'</span></button>').join('')+'</div>';fam.before(strip,parseHTML(preview()));const heading=fam.querySelector('.boxh span');if(heading)heading.textContent='Right now';}
-    const groups=[['Kids & logistics',['Schools','camps','Activities','vacations']],['Household',['contacts','lists','houses','work']],['Family life',['annuals']],['Tools',['assistant']]];
-    const first=[...f.children].find(x=>x.classList.contains('sect')&&x.textContent.trim()==='Household');
-    if(first){const wrapper=document.createElement('div');wrapper.className='beta-familygroups';for(const [name,keys] of groups){const h=document.createElement('h3');h.textContent=name;const panel=document.createElement('section');panel.className='beta-familygroup';for(const k of keys){const row=[...f.querySelectorAll('[data-a="homeOpen"]')].find(el=>el.dataset.v===k);if(row)panel.append(row);}if(panel.children.length)wrapper.append(h,panel);}first.replaceWith(wrapper);}
-    return outer(f)+plusMenu(FEED_ADD(),'Add something');};
-  vPlanner=()=>{const originalHTML=original.planner();const days=Array.from({length:7},(_,i)=>addDays(PW,i));const strip='<div class="beta-week"><div class="beta-head">'+btn('betaToday','Today')+btn('betaWeek',B.week?'Agenda':'Week overview')+'</div><div class="beta-weekgrid">'+days.map(d=>'<button class="'+(d===TODAY?'current':'')+'" data-a="betaDay" data-v="'+d+'"><small>'+esc(DAYS[dowIdx(d)])+'</small><b>'+Number(d.slice(-2))+'</b><small>'+itemsFor(d).filter(i=>pShown(i,pHidden())).length+'</small></button>').join('')+'</div>'+(B.week?'<div class="beta-weeksummary">'+days.map(d=>'<div><b>'+esc(fmtDay(d))+'</b><span>'+itemsFor(d).filter(i=>pShown(i,pHidden())).slice(0,3).map(i=>esc(i.title)).join(' · ')+'</span></div>').join('')+'</div>':'')+'</div>';return strip+originalHTML;};
-  A.betaDay=d=>{const el=$('day-'+d);if(el)scrollToY(elTop(el)-110,true);};
-  A.betaWeek=()=>{B.week=!B.week;render();scrollToY(0);};
-  A.betaToday=()=>{PW=mondayOf(TODAY);render();plannerToToday();};
-  vTodo=()=>'<div class="beta-shortcuts">'+btn('dailyOpen',ic('list',18)+' Daily checklist'+(dailyCurrent()?' · '+dailyCurrent():''))+btn('homeOpen',ic('check',18)+' Shared lists','data-v="lists"')+'</div>'+original.todo();
-  vDinner=()=>{const f=parseHTML(original.dinner());if(DT==='menu'){const tonight=f.querySelector('.dcard');const menu=S.Menus.find(m=>m.date===TODAY&&m.skipped!=='1');if(menu&&dish(menu)){const hero=document.createElement('section');hero.className='beta-panel beta-dinner';hero.innerHTML='<div class="beta-sub">TONIGHT’S DINNER</div><h2>'+esc(dish(menu))+'</h2><p class="small muted">'+esc(menu.cook?menu.cook+' is cooking':'Cook not assigned')+'</p>'+btn('open','Dinner details ›','data-t="Menus" data-id="'+esc(menu.id)+'"');const tabs=f.querySelector('.seg');if(tabs)tabs.after(hero);}}else if(DT==='groc'){const bar=document.createElement('section');bar.className='beta-panel';const n=grocItems().length;bar.innerHTML='<div class="beta-head"><h2>Shopping list</h2><span class="beta-sub">'+n+' items</span></div>';f.querySelector('.seg')?.after(bar);}return outer(f);};
+
+  // Second design pass: native data and actions, new screen composition.
+  Object.assign(B,{calendarMode:'week',selectedDay:'',person:'',ridesOnly:false,familyNow:false,grocDone:false});
+  const node=(tag,cls,html='')=>{const el=document.createElement(tag);el.className=cls;el.innerHTML=html;return el;};
+  const pageTitle=(title,sub='',action='')=>'<div class="b2-heading"><div><h2>'+esc(title)+'</h2>'+(sub?'<p>'+esc(sub)+'</p>':'')+'</div>'+action+'</div>';
+  const section=(title,body,action='')=>'<section class="b2-section">'+pageTitle(title,'',action)+'<div class="b2-surface">'+body+'</div></section>';
+  const action=(a,label,v='',extra='')=>'<button type="button" class="b2-action" data-a="'+a+'" data-v="'+esc(v)+'" '+extra+'>'+label+'</button>';
+  const miniIcon=(n)=>'<span class="b2-icon">'+ic(n,19)+'</span>';
+  vFeed=()=>{
+    const f=parseHTML(original.feed()),hero=f.querySelector('.hero'),fab=f.querySelector('.fabwrap');
+    if(!hero)return original.feed();
+    const out=document.createDocumentFragment(),children=[...hero.children],greeting=node('section','b2-greeting'),weather=node('section','b2-weather b2-surface'),rem=node('section','b2-section'),remBody=node('div','b2-surface b2-reminders'),plan=hero.querySelector('.plan');
+    let mode='greet';
+    for(const c of children){
+      if(c===plan||c.classList.contains('aifoot'))continue;
+      if(c.classList.contains('lbl')){if(c.textContent.trim()==='Reminders'){mode='rem';continue;}mode='weather';}
+      if(mode==='greet')greeting.append(c);
+      else if(mode==='weather')weather.append(c);
+      else if(mode==='rem'){if(c.classList.contains('stack')){for(const a of [...c.children]){
+          if(a.dataset.t==='Messages'&&messageRows().some(m=>String(m.id)===a.dataset.id))continue;
+          remBody.append(a);
+        }}else remBody.append(c);}
+    }
+    const my=myOpen();for(const x of my.slice(0,3)){remBody.append(node('button','alert plain b2-message-reminder',ic('msg',17)+'<span class="grow">'+esc(x.summary)+'</span><span class="b2-muted">›</span>'));const e=remBody.lastElementChild;e.type='button';e.dataset.a='betaJump';e.dataset.v=x.m.id;}
+    if(my.length>3){remBody.append(node('div','b2-more',action('betaMessages','See all '+my.length+' outstanding messages ›')));}
+    out.append(greeting);if(weather.children.length)out.append(weather);
+    if(remBody.children.length){rem.append(node('div','b2-heading','<h2>Reminders</h2>'),remBody);out.append(rem);}
+    if(plan){const p=node('section','b2-section b2-todayplan');const ph=plan.querySelector('.ph');if(ph){const heading=node('div','b2-heading');const title=ph.querySelector('span');heading.innerHTML='<h2>'+esc(title?.textContent||'Today’s plan')+'</h2>'+action('planDay','Planner ›',plan.dataset.v);p.append(heading);ph.remove();}plan.classList.add('b2-surface');p.append(plan);out.append(p);}
+    const foot=hero.querySelector('.aifoot');if(foot)out.append(foot);
+    return '<div class="b2-page b2-today">'+outer(out)+'</div>'+(fab?fab.outerHTML:feedFab());
+  };
+  // Real calendar overview with a selected day's agenda, plus a full chronological agenda mode.
+  const calItems=d=>itemsFor(d).filter(i=>pShown(i,pHidden())).filter(i=>!B.person||i.people.includes(B.person)||(B.person===i.dropoff||B.person===i.pickup)).filter(i=>!B.ridesOnly||i.ride);
+  const safeColor=c=>/^#[0-9a-f]{3,8}$/i.test(c||'')?c:'#64748b';
+  const dateRange=w=>{const end=addDays(w,6),a=parse(w),b=parse(end);return a.toLocaleDateString('en-US',{month:'long',day:'numeric'})+' – '+(a.getMonth()===b.getMonth()?b.getDate():b.toLocaleDateString('en-US',{month:'short',day:'numeric'}));};
+  const calendarDay=(d,items,full=false)=>{
+    const all=items.filter(i=>!i.start&&i.src!=='dinner'),timed=items.filter(i=>i.start||i.src==='dinner'),runs=schoolRuns(d).filter(r=>!B.person||r.who===B.person||r.kids.includes(B.person)),conf=conflictsFor(d);
+    const rideRows=B.ridesOnly?runs.map(r=>'<button class="b2-schoolride" data-a="schoolRide" data-v="'+esc(r.sid+'|'+d+'|'+r.kind)+'"><span class="b2-time">'+esc(fmtT(r.time))+'</span><span><b>'+esc(r.name+' '+RIDE_WORD[r.kind])+'</b><small>'+esc(r.who||'Not assigned')+'</small></span>'+ic('chev',16)+'</button>').join(''):'';
+    const row=i=>'<div class="b2-agendarow"><span class="b2-time">'+esc(i.start?fmtT(i.start):i.src==='dinner'?'Dinner':'All day')+(i.end&&i.start&&i.end!==i.start?'<small>'+esc(fmtT(i.end))+'</small>':'')+'</span><div class="b2-eventcard">'+pcard(i)+'</div></div>';
+    const title=d===TODAY?'Today, '+fmtDate(d):fmtLong(d);
+    return '<section class="b2-dayagenda" id="day-'+esc(d)+'">'+pageTitle(title,items.length+' event'+(items.length===1?'':'s')+(B.ridesOnly?' · transportation':''),action('dayAdd',ic('plus',16)+' Add',d))+(conf.length?'<div class="b2-conflicts">'+conf.map(c=>'<button data-a="open" data-t="'+esc(c.open[0])+'" data-id="'+esc(c.open[1])+'" data-d="'+esc(c.open[2]||d)+'">'+ic('alert',15)+'<span>'+esc(c.text)+'</span></button>').join('')+'</div>':'')+
+      '<div class="b2-agendalist">'+(all.length?'<div class="b2-agendalabel">All day</div>'+all.map(row).join(''):'')+(timed.length?'<div class="b2-agendalabel">Schedule</div>'+timed.map(row).join(''):'')+rideRows+(!items.length&&!rideRows?'<div class="b2-empty">Nothing scheduled.</div>':'')+'</div></section>';
+  };
+  vPlanner=()=>{
+    PW=PW||mondayOf(TODAY);if(!B.selectedDay||mondayOf(B.selectedDay)!==PW)B.selectedDay=PW===mondayOf(TODAY)?TODAY:PW;
+    const days=Array.from({length:7},(_,i)=>addDays(PW,i)),data=days.map(d=>calItems(d)),conf=days.map(d=>conflictsFor(d).length),hidden=pHidden();
+    const filters='<div class="b2-personfilters">'+[['','Everyone'],...S.People.map(p=>[p.name,p.name])].map(([n,l])=>'<button class="'+(B.person===n?'on':'')+'" data-a="betaPerson" data-v="'+esc(n)+'" aria-pressed="'+(B.person===n)+'">'+(n?'<span style="background:'+safeColor(pcol(n))+'" class="b2-dot"></span>':'')+esc(l)+'</button>').join('')+'<button class="'+(B.ridesOnly?'on':'')+'" data-a="betaRides" aria-pressed="'+B.ridesOnly+'">'+ic('car',15)+' Rides</button></div>';
+    const legacy=parseHTML(original.planner()),menu=legacy.querySelector('.rmenu'),shade=legacy.querySelector('.rshade');
+    const settings=PMENU?(shade?.outerHTML||'')+(menu?.outerHTML||''):'';
+    const header='<div class="b2-calheader"><div class="b2-calmonth"><div><span class="b2-kicker">'+esc(parse(PW).toLocaleDateString('en-US',{month:'long',year:'numeric'}))+'</span><h2>'+esc(dateRange(PW))+'</h2></div><div class="b2-calcontrols">'+action('pweek','‹','-7','aria-label="Previous week"')+action('pweek','›','7','aria-label="Next week"')+action('betaToday','Today')+action('pfilterOpen',ic('menu',20)+(hidden.size?' <span class="b2-filterdot"></span>':''),'','aria-label="More calendar filters"')+'</div></div><div class="b2-seg">'+[['week','Week'],['agenda','Agenda']].map(([k,l])=>'<button class="'+(B.calendarMode===k?'on':'')+'" data-a="betaCalMode" data-v="'+k+'">'+l+'</button>').join('')+'</div>'+filters+settings+'</div>';
+    const week='<div class="b2-calendar b2-surface"><div class="b2-calgrid">'+days.map((d,j)=>'<button class="b2-calday '+(d===B.selectedDay?'selected':'')+(d===TODAY?' today':'')+'" data-a="betaDay" data-v="'+esc(d)+'" aria-label="'+esc(fmtLong(d)+', '+data[j].length+' events')+'" aria-pressed="'+(d===B.selectedDay)+'"><span>'+esc(DAYS[j])+'</span><strong>'+Number(d.slice(-2))+'</strong><span class="b2-dots">'+[...new Set(data[j].map(i=>safeColor(i.color)))].slice(0,4).map(c=>'<i style="background:'+c+'"></i>').join('')+(conf[j]?'<i class="conflict"></i>':'')+'</span></button>').join('')+
+      days.map((d,j)=>'<div class="b2-calcell '+(d===B.selectedDay?'selected':'')+'">'+data[j].slice(0,4).map(i=>'<button class="b2-minievent '+(i.pending?'tentative':'')+'" style="--event:'+safeColor(i.color)+'" data-a="open" data-t="'+esc(i.t)+'" data-id="'+esc(i.id)+'" data-d="'+esc(d)+'" title="'+esc(i.title)+'">'+(i.start?'<small>'+esc(fmtT(i.start).replace(' AM','a').replace(' PM','p'))+'</small>':'')+'<span>'+esc(i.title)+'</span></button>').join('')+(data[j].length>4?'<button class="b2-calmore" data-a="betaDay" data-v="'+esc(d)+'">+'+(data[j].length-4)+'</button>':'')+'</div>').join('')+'</div><div class="b2-calfoot"><span>Tap a date to see its schedule</span>'+(conf.some(Boolean)?'<span class="b2-conflictkey">• Schedule conflicts</span>':'')+'</div></div>';
+    const content=B.calendarMode==='week'?week+calendarDay(B.selectedDay,calItems(B.selectedDay)):days.map((d,j)=>calendarDay(d,data[j],true)).join('');
+    return '<div class="b2-page b2-planner">'+header+content+'</div>'+plusMenu(PLAN_ADD(),'Add to the Planner');
+  };
+  A.betaCalMode=k=>{B.calendarMode=k;render();scrollToY(0);};
+  A.betaDay=d=>{B.selectedDay=d;render();scrollToY(0);};
+  A.betaToday=()=>{PW=mondayOf(TODAY);B.selectedDay=TODAY;render();scrollToY(0);};
+  A.betaPerson=n=>{B.person=n===B.person?'':n;render();};
+  A.betaRides=()=>{B.ridesOnly=!B.ridesOnly;render();};
+  const nativePweek=A.pweek;A.pweek=n=>{B.selectedDay=addDays(B.selectedDay||PW||TODAY,+n);scrollToY(0);return nativePweek(n);};
+  A.planDay=d=>{view='planner';PW=mondayOf(d);B.selectedDay=d;render();scrollToY(0);};
+  plannerToToday=()=>{B.selectedDay=TODAY;scrollToY(0);};
+  // Family: primary profiles and messages, expandable status, grouped native destinations.
+  vHome=()=>{
+    const f=parseHTML(original.home()),fam=f.querySelector('.box'),out=document.createDocumentFragment();
+    const profiles=node('section','b2-section b2-familyprofiles',pageTitle('Your family','',action('openSettings',ic('gear',19),'','aria-label="Settings"'))+'<div class="b2-surface beta-people">'+S.People.slice().sort((a,b)=>(a.kind==='kid')-(b.kind==='kid')).map(p=>'<button data-a="open" data-t="People" data-id="'+esc(p.id)+'">'+avatar(p.name)+'<span>'+esc(p.name)+'</span></button>').join('')+'</div>');out.append(profiles);
+    out.append(parseHTML(preview()));
+    if(fam){const now=node('section','b2-section',pageTitle('Right now','',action('betaFamilyNow',B.familyNow?'Hide':'Show')));const body=node('div','b2-surface b2-family-now');for(const li of [...fam.querySelectorAll(':scope > .li')])body.append(li);if(B.familyNow)now.append(body);out.append(now);fam.remove();}
+    const groups=[['Kids & logistics',['Schools','camps','Activities','vacations']],['Household',['houses','work','contacts','lists']],['Family life',['annuals','gifts']],['Tools',['assistant']]];
+    for(const [name,keys] of groups){const tiles=node('div','b2-tiles');for(const k of keys){const el=[...f.querySelectorAll('[data-a="homeOpen"]')].find(e=>e.dataset.v===k);if(!el)continue;const icon=el.querySelector('.hicon'),title=el.querySelector('.ti')?.textContent||el.querySelector('.grow')?.textContent||k,sub=el.querySelector('.grow .small')?.textContent||'';const t=node('button','b2-tile',(icon?icon.outerHTML:miniIcon(k==='gifts'?'gift':'list'))+'<b>'+esc(title)+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+'<span class="b2-tilechev">›</span>');t.dataset.a='homeOpen';t.dataset.v=k;tiles.append(t);const gift=el.closest('.giftwrap');(gift||el).remove();}if(tiles.children.length){const group=node('section','b2-section',pageTitle(name));group.append(tiles);out.append(group);}}
+    f.querySelectorAll('[data-a="openSettings"]').forEach(e=>e.remove());for(const e of [...f.children]){if(e.classList.contains('sect')&&e.textContent.trim()==='Household')e.remove();else if(e.classList.contains('pad')&&e.textContent.includes(fmtLong(TODAY).toUpperCase()))e.remove();}
+    out.append(f);return '<div class="b2-page b2-family">'+outer(out)+'</div>'+plusMenu(FEED_ADD(),'Add something');
+  };
+  A.betaFamilyNow=()=>{B.familyNow=!B.familyNow;render();};
+  // Tasks: daily checklist progress + visible scope and completion toggles, grouped by deadline.
+  vTodo=()=>{
+    const native=parseHTML(original.todo()),menu=native.querySelector('.rbar'),open=S.Todos.filter(t=>t.status!=='Done'),done=S.Todos.filter(t=>t.status==='Done'),isDone=TD.tab==='done';
+    const all=(isDone?done:open).filter(t=>TD.who.includes(t.assignee)&&(!TD.type||t.type===TD.type)).sort((a,b)=>isDone?String(b.doneOn||'').localeCompare(a.doneOn||''):String(a.due||'9999').localeCompare(b.due||'9999'));
+    const daily=dailyToday(),completed=daily.filter(dailyDone).length;
+    const top='<div class="b2-taskheader">'+pageTitle(isDone?'Completed':'Your tasks',all.length+' '+(isDone?'completed':'open')+' · '+open.filter(t=>TD.who.includes(t.assignee)&&t.due&&t.due<TODAY).length+' overdue',action('tdMenu',ic('menu',20),'','aria-label="Task filters"'))+'<div class="b2-seg"><button data-a="tdTab" data-v="open" class="'+(!isDone?'on':'')+'">Open</button><button data-a="tdTab" data-v="done" class="'+(isDone?'on':'')+'">Done</button></div><div class="b2-personfilters">'+[[ME,'Mine'],['','Unassigned'],[other(),other()]].map(([k,l])=>'<button class="'+(TD.who.includes(k)?'on':'')+'" data-a="tdWho" data-v="'+esc(k)+'">'+esc(l)+'</button>').join('')+'</div>'+(TD.menu?(menu?.querySelector('.rshade')?.outerHTML||'')+(menu?.querySelector('.rmenu')?.outerHTML||''):'')+'</div>';
+    const check='<button class="b2-daily b2-surface" data-a="dailyOpen"><span class="b2-icon">'+ic('list',23)+'</span><span class="grow"><b>Daily checklist</b><small>'+completed+' of '+daily.length+' completed</small><span class="b2-progress"><i style="width:'+(daily.length?100*completed/daily.length:0)+'%"></i></span></span>'+ic('chev',20)+'</button>';
+    let groups=[];if(isDone)groups=[['Recently completed',all.slice(0,60)]];else if(TD.sort==='type'){groups=[...new Set(all.map(t=>t.type))].map(k=>[(byId('TodoTypes',k)||{}).name||'Other',all.filter(t=>t.type===k)]);}else groups=[['Overdue',all.filter(t=>t.due&&t.due<TODAY)],['Today',all.filter(t=>t.due===TODAY)],['Upcoming',all.filter(t=>t.due>TODAY)],['No due date',all.filter(t=>!t.due)]];
+    return '<div class="b2-page b2-tasks">'+top+(!isDone?check:'')+groups.filter(g=>g[1].length).map(([n,rows])=>section(n+' · '+rows.length,rows.map(todoRow).join(''))).join('')+(!all.length?'<div class="b2-empty">'+(isDone?'Nothing completed yet.':'You’re all caught up.')+'</div>':'')+section('Shared lists','<button class="b2-listlink" data-a="homeOpen" data-v="lists">'+miniIcon('list')+'<span class="grow">View family lists</span>'+ic('chev',18)+'</button>')+'</div>'+plusMenu(TODO_ADD(),'Add a task');
+  };
+  // Meals: real recipe photos when present, visible change buttons, and grouped shopping.
+  vDinner=()=>{
+    const f=parseHTML(original.dinner());const tabs=f.querySelector('.seg');if(DT==='menu'){
+      for(const card of [...f.querySelectorAll('.dcard')]){const id=card.dataset.menu,m=byId('Menus',id)||weekNights(MW).find(x=>x.id===id);if(!m)continue;const isToday=m.date===TODAY,cov=m.recipeId&&coverOf('Recipes',m.recipeId);card.classList.add('b2-night');if(isToday){card.classList.add('b2-tonight');const title=node('div','b2-kicker','TONIGHT');card.prepend(title);if(cov)card.prepend(node('div','b2-mealphoto','<img src="'+esc(photoSrc(cov.fileId,900))+'" alt="" loading="lazy">'));}
+      if(m.date>=TODAY&&!card.querySelector('.dchg'))card.append(node('div','b2-mealactions',action('mSelect','Choose / change',id)+action('mRandom',ic('shuffle',15)+' Random',id)));}
+      const hint=[...f.querySelectorAll('.row.pad')].find(e=>e.textContent.includes('Swipe a night'));if(hint)hint.remove();
+    }else if(DT==='groc'){
+      const items=grocItems(),checked=gchk(),n=items.filter(i=>checked.has(i.key)).length,rows=[...f.querySelectorAll('.li')].filter(e=>e.querySelector('[data-a="gcheck"]'));
+      if(tabs){const summary=node('section','b2-shopsummary b2-surface',pageTitle('Shopping list',(items.length-n)+' remaining · '+n+' checked')+'<div class="b2-progress"><i style="width:'+(items.length?100*n/items.length:0)+'%"></i></div>');tabs.after(summary);}
+      if(rows.length){const group=node('div','b2-shopgroups'),map=new Map();for(const row of rows){const k=row.querySelector('[data-a="gcheck"]').dataset.v,i=items.find(x=>x.key===k);const cat=checked.has(k)?'Checked off':(i?.card?.category||'Other');if(!map.has(cat))map.set(cat,[]);map.get(cat).push(row);}
+        rows[0].before(group);for(const [cat,els] of [...map.entries()].sort((a,b)=>(a[0]==='Checked off')-(b[0]==='Checked off')||a[0].localeCompare(b[0]))){const s=node('section','b2-section',pageTitle(cat,els.length+' item'+(els.length===1?'':'s'),cat==='Checked off'?action('betaGrocDone',B.grocDone?'Hide':'Show'):'')),body=node('div','b2-surface');for(const e of els)body.append(e);if(cat!=='Checked off'||B.grocDone)s.append(body);group.append(s);}}
+    }
+    return '<div class="b2-page b2-meals">'+outer(f)+'</div>';
+  };
+  A.betaGrocDone=()=>{B.grocDone=!B.grocDone;render();};
   TITLES.feed='Today';TITLES.home='Family';TITLES.todo='Tasks';
   document.querySelectorAll('nav.bottom button').forEach(b=>{const s=b.querySelector('span');if(s&&TITLES[b.dataset.v])s.textContent=TITLES[b.dataset.v];});
   const hdr=$('hdrAsk');hdr.insertAdjacentHTML('beforebegin','<button class="icon-btn beta-msg" id="betaMsg" data-a="betaMessages" aria-label="Messages"></button>');
   const back=document.createElement('button');back.id='betaBack';back.className='icon-btn';back.dataset.a='betaBack';back.setAttribute('aria-label','Back');back.innerHTML=ic('left',22);back.hidden=true;$('title').before(back);
-  render=()=>{const was=view==='messages',v=$('view'),y=v.scrollTop,atEnd=v.scrollHeight-v.clientHeight-y<110; if(was&&ME){$('title').textContent='Messages';$('hdrAsk').style.display=aiCanUse()?'':'none';document.querySelectorAll('nav.bottom button').forEach(b=>b.className=b.dataset.v==='home'?'on':'');v.innerHTML=conversation();stackFitAll();stackWatch();if(B.tab==='chat')scrollToY(atEnd?v.scrollHeight:y);else scrollToY(y);}else original.render();v.classList.toggle('beta-messages',was);back.hidden=!was;$('betaMsg').hidden=!ME;notify();badge();};
-  A.nav=v=>{if(view==='messages'){B.tab='chat';}original.nav(v);};
+  render=()=>{const was=view==='messages',v=$('view'),y=v.scrollTop,atEnd=v.scrollHeight-v.clientHeight-y<110; if(was&&ME){$('title').textContent='Messages';$('hdrAsk').style.display=aiCanUse()?'':'none';document.querySelectorAll('nav.bottom button').forEach(b=>b.className=b.dataset.v==='home'?'on':'');v.innerHTML=conversation();stackFitAll();stackWatch();if(B.tab==='chat')scrollToY(atEnd?v.scrollHeight:y);else scrollToY(y);}else original.render();v.classList.toggle('beta-messages',was);v.dataset.screen=view;back.hidden=!was;$('betaMsg').hidden=!ME;notify();badge();};
+  A.nav=v=>{if(view==='messages'){B.tab='chat';}if(v==='planner'){B.selectedDay=TODAY;}original.nav(v);};
   // Keep production notification registrations out of the beta; the service worker is independently scoped.
   pushInit=async()=>{if(!('serviceWorker' in navigator))return;try{swReg=await navigator.serviceWorker.register('sw.js',{updateViaCache:'none'});watchForUpdates();}catch(_){}};
   setInterval(()=>{if(window.MOMNIE_BETA_ANALYSIS_URL&&ME&&analysisActive())scan();},60000);
