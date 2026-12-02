@@ -510,7 +510,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = 'Beta 0.3.6 · Dec 2026';
+const APP_VERSION = 'Beta 0.3.7 · Dec 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -830,7 +830,10 @@ async function api(action, data = {}) {
   const sent = Date.now(), res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, passcode, ...data }) });
   const j = await res.json();
   if (!j.ok) { if (/passcode/i.test(j.error || '')) { store.set('tok', ''); store.set('cache', ''); PIN = ''; noKey(true); } throw new Error(j.error || 'Request failed'); }
-  ME = j.me && j.me.name ? j.me.name : j.me; if (action === 'sync' && j.tables) { Object.keys(j.tables).forEach(t => { if (JSON.stringify(S[t]) === JSON.stringify(j.tables[t])) delete j.tables[t]; }); }   // our own writes come back too: only what is really new counts
+  if (PIN !== passcode) throw new Error('The signed-in account changed.');
+  const responseMe = j.me && j.me.name ? j.me.name : j.me;
+  if (typeof responseMe === 'string' && responseMe.trim()) ME = responseMe;
+  if (action === 'sync' && j.tables) { Object.keys(j.tables).forEach(t => { if (JSON.stringify(S[t]) === JSON.stringify(j.tables[t])) delete j.tables[t]; }); }   // our own writes come back too: only what is really new counts
   if (j.ver !== undefined && (action === 'boot' || action === 'sync')) VER = j.ver;
   if (j.tables) { Object.assign(S, j.tables); reapply(sent); } if (j.weather !== undefined) WX = j.weather; if (j.seen) SEEN = j.seen;
   if (j.cal) { const seen = new Set(j.cal.map(c => c.id + '@' + c.start)); CAL = (action === 'cal' ? CAL.filter(c => !seen.has(c.id + '@' + c.start)) : []).concat(j.cal); }
@@ -4237,10 +4240,10 @@ function geo(force) {
   navigator.geolocation.getCurrentPosition(p => { const lat = +p.coords.latitude.toFixed(3), lon = +p.coords.longitude.toFixed(3); let old = {}; try { old = JSON.parse(store.get('loc') || '{}'); } catch (e) {}
     store.set('loc', JSON.stringify({ lat, lon })); if (force || Math.abs((old.lat || 0) - lat) > 0.05 || Math.abs((old.lon || 0) - lon) > 0.05) call('weather', { lat, lon }); }, () => {}, { maximumAge: 600000, timeout: 8000 });
 }
-let lastLoad = 0, loading = null;
-async function load() { TODAY = ymd(new Date()); let loc = {}; try { loc = JSON.parse(store.get('loc') || '{}'); } catch (e) {}
+let lastLoad = 0, loading = null, betaBootError = '';
+async function load() { betaBootError = ''; TODAY = ymd(new Date()); let loc = {}; try { loc = JSON.parse(store.get('loc') || '{}'); } catch (e) {}
   if (!loading) loading = api('boot', { lat: loc.lat, lon: loc.lon }).finally(() => { loading = null; }); await loading; lastLoad = Date.now(); refresh(); }
-function noKey(bad) { ME = ''; TABLES.forEach(t => S[t] = []); CAL = []; WX = null; render();
+function noKey(bad) { clearTimeout(cacheT); ME = ''; TABLES.forEach(t => S[t] = []); CAL = []; WX = null; render();
   $('view').innerHTML = `<div class="empty"><div style="margin-bottom:10px">${ic('key', 34)}</div><b>${bad ? 'This link no longer works' : 'Open your personal link'}</b><br><br>Each of us has our own Momnie Family link. Open it in Safari on this phone, then tap Share, then Add to Home Screen.${bad ? '<br><br>Ask Paul for a new link.' : ''}</div>`; }
 async function boot() {
   linkObs.observe(document.body, { childList: true, subtree: true });
@@ -4248,11 +4251,13 @@ async function boot() {
   if (!apiUrl()) { render(); $('view').innerHTML = '<div class="empty">Welcome. Connect the app to your family Sheet to get started.<br><br><button class="btn" data-a="settings">Connect</button></div>'; return; }
   if (!PIN) return noKey();
   const cached = readCache();
-  if (cached) { render(); $('sync').classList.add('on'); }
-  try { await load(); } catch (e) { if (!PIN) return; if (cached) toast("Couldn't refresh. Showing the last copy."); else $('view').innerHTML = `<div class="empty">${esc(e.message)}<br><br><button class="btn" data-a="reload">Try again</button></div>`; $('sync').classList.remove('on'); return; }
+  $('sync').classList.add('on');
+  // Make the selected tab usable immediately, even on a fresh install.
+  try { render(); } catch (e) { console.warn('Cached tab could not render',e.name); }
+  try { await load(); } catch (e) { if (!PIN) return; betaBootError=e.message||'Could not load'; if (cached && ME) toast("Couldn't refresh. Showing the last copy."); else render(); $('sync').classList.remove('on'); return; }
   $('sync').classList.remove('on'); splash(); geo(); shareLoc(); pushInit(); liveStart();
 }
-A.reload = async () => { try { await load(); toast('Up to date'); } catch (e) { toast(e.message); } };
+A.reload = async () => { try { betaBootError=''; if(!ME&&PIN)render(); await load(); toast('Up to date'); } catch (e) { betaBootError=e.message||'Could not load'; if(!ME&&PIN)render(); toast(e.message); } };
 // While the app is open, check in every minute so the other person sees you as active (and you see them).
 // ----- Live sync: every few seconds the phone asks the script "what changed since version N?" and gets back only those tabs, so a tick,
 // a new to-do or a list item from the other phone shows up within seconds. Every 3 s while you're using the app, every 10 s when idle,
