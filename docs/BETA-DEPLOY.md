@@ -1,4 +1,6 @@
-# Momnie Beta 0.1 — isolated deployment
+# Momnie Beta — historical isolated deployment
+
+As of 17.00, the redesigned interface is the primary GitHub Pages app on `main`. The primary release keeps the original app identity and push-enabled worker, with no release splash; the `ui-redesign` branch remains the separate beta. The instructions below describe the original isolated experiment, not the primary deployment.
 
 This branch is an experimental UI, not a production release. Do not merge it into main or switch the existing GitHub Pages site to this branch. Do not manually run the existing Deploy Apps Script workflow from this branch.
 
