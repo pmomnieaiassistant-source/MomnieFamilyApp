@@ -512,7 +512,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.67 · Dec 2, 2026';
+const APP_VERSION = '16.68 · Dec 2, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -1513,7 +1513,7 @@ const FORMS = {
     F('description', 'Description', 'area'), F('url', 'Website link', 'text', null, { ph: 'https://…' }), F('photo', 'Photo link (optional)', 'text', null, { ph: 'Paste an image link, or add a photo after saving' }),
     F('assigned_to', 'Who is buying it (optional)', 'text', null, { ph: 'e.g. Nana', show: x => x.recipient !== ME })],
   daily_items: [F('title', 'What needs doing', 'text', null, { ph: 'e.g. Take out the trash' }), F('days', 'Days', 'multi', DAYS),
-    F('time_of_day', 'Time of day', 'sel', [['Morning', 'Morning'], ['Day', 'Day'], ['Evening', 'Evening']]),
+    F('time_of_day', 'Time of day', 'sel', [['Morning', 'Morning'], ['Evening', 'Evening']]),
     F('for_person', "Who it's for", 'sel', () => [['', 'Anyone']].concat(S.People.map(p => [p.name, p.name]))),
     F('visible_to', 'Who can see it', 'multi', ADULTS)],
   Todos: v => { const fl = list((byId('TodoTypes', v.type) || {}).fields);
@@ -3979,13 +3979,14 @@ A.giftMine = id => write({ t: 'gifts', row: { id, assigned_to: ME } });
 
 // ----- Daily checklist -----
 // Daily items repeat on set weekdays and never show in the to-do list. Check-offs are stored per item per date, so each day starts fresh.
-const DPARTS = [['Morning', 'before 10 AM'], ['Day', '10 AM to 5 PM'], ['Evening', '5 PM on']];
-const nowPart = () => { const h = new Date().getHours(); return h < 10 ? 'Morning' : h < 17 ? 'Day' : 'Evening'; };
+const DPARTS = [['Morning', 'until noon'], ['Evening', 'noon on']];   // just two parts of the day (an old "Day" item counts as Evening)
+const nowPart = () => new Date().getHours() < 12 ? 'Morning' : 'Evening';
+const partOf = it => it.time_of_day === 'Morning' ? 'Morning' : 'Evening';
 const dailySeen = it => it.created_by === ME || !list(it.visible_to).length || list(it.visible_to).includes(ME);
 const dailyToday = () => S.daily_items.filter(it => it.active !== '0' && dailySeen(it) && list(it.days).includes(DAYS[dowIdx(TODAY)]));
 const dailyDone = it => S.daily_completions.some(c => c.item_id === it.id && c.date === TODAY);
 /** Unchecked items for today, in the current part of the day, that I can see. */
-const dailyCurrent = () => dailyToday().filter(it => it.time_of_day === nowPart() && !dailyDone(it)).length;
+const dailyCurrent = () => dailyToday().filter(it => partOf(it) === nowPart() && !dailyDone(it)).length;
 const DL = { menu: false, who: [], hideDone: false };
 const handBox = done => `<svg class="np-box" viewBox="0 0 26 26" aria-hidden="true"><path d="M4.6 5.4c4.2-.7 11.6-1 16.6-.3.5 4.6.6 10.3-.2 16-5 .6-11 .5-15.8-.1-.7-5-1-10.5-.6-15.6z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/>${done ? '<path d="M7 13.6c1.7 1.4 3 3.2 4.1 5 2.4-5 5.6-9.4 10.1-13.1" fill="none" stroke="var(--np-ink2)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>' : ''}</svg>`;
 function dailyPanel() {
@@ -4001,7 +4002,7 @@ function dailyPanel() {
       <label class="check-row"><input type="checkbox" data-c="dlHide" ${DL.hideDone ? 'checked' : ''}> Hide checked items</label>
       <div class="actions"><button class="btn gray sm" data-a="dlReset">Reset</button><button class="btn sm" data-a="dlMenu">Done</button></div>
       <div style="height:1px;background:var(--line);margin:12px -4px 4px"></div><button class="rmopt" data-a="dlManageGo">${ic('list', 16)}Manage daily items</button></div>` : ''}</div>
-    ${DPARTS.map(([p, range]) => { const its = items.filter(it => it.time_of_day === p);
+    ${DPARTS.map(([p, range]) => { const its = items.filter(it => partOf(it) === p);
       return `<div class="np-sec ${p === part ? 'now' : ''}"><div class="np-h">${p}</div>${its.map(row).join('') || '<div class="np-empty">Nothing today</div>'}</div>`; }).join('')}
     <div class="np-addrow"><button class="np-add" data-a="dlAdd">${ic('pen', 20)}<span>add</span></button></div>`;
 }
@@ -4020,7 +4021,7 @@ A.dlTick = id => { const key = id + '|' + TODAY;
 function dlSave() { if (busy) { dlT = setTimeout(dlSave, 500); return; } const ops = Object.keys(dlPend).map(k => dlPend[k] ? { t: 'daily_completions', row: dlPend[k] } : { t: 'daily_completions', del: k }); dlPend = {}; if (ops.length) write(ops); }
 const dailyRow = it => `<div class="li" style="padding:12px 0" data-a="dlEdit" data-v="${it.id}"><div class="grow"><div class="ti">${esc(it.title)}${it.active === '0' ? ' <span class="chip">Paused</span>' : ''}</div>
   <div class="small muted">${esc(list(it.days).length === 7 ? 'Every day' : it.days || 'No days set')} · ${esc(it.time_of_day || '')}${it.for_person ? ' · for ' + esc(it.for_person) : ''}${list(it.visible_to).length && list(it.visible_to).length < ADULTS.length ? ' · only ' + esc(it.visible_to) + ' sees it' : ''}</div></div><span class="chev">›</span></div>`;
-A.dlManage = () => sheet(() => { const its = S.daily_items.filter(dailySeen).sort((a, b) => DPARTS.findIndex(x => x[0] === a.time_of_day) - DPARTS.findIndex(x => x[0] === b.time_of_day) || a.title.localeCompare(b.title));
+A.dlManage = () => sheet(() => { const its = S.daily_items.filter(dailySeen).sort((a, b) => DPARTS.findIndex(x => x[0] === partOf(a)) - DPARTS.findIndex(x => x[0] === partOf(b)) || a.title.localeCompare(b.title));
   return '<h2>Daily items</h2><div class="small muted">Tap one to change, pause or delete it.</div>' + (its.map(dailyRow).join('') || '<div class="empty">No daily items yet.</div>') +
     `<div class="actions"><button class="btn" data-a="dlAdd">${ic('plus', 16)}Add a daily item</button></div>`; });
 function dailyForm(it, extra) {
