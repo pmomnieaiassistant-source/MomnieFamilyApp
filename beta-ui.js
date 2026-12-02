@@ -145,13 +145,13 @@
     return '<div class="b2-page b2-today">'+outer(out)+'</div>'+(fab?fab.outerHTML:feedFab());
   };
   // Real calendar overview with a selected day's agenda, plus a full chronological agenda mode.
-  const calItems=d=>itemsFor(d).filter(i=>pShown(i,pHidden())).filter(i=>!B.person||i.people.includes(B.person)||(B.person===i.dropoff||B.person===i.pickup)).filter(i=>!B.ridesOnly||i.ride);
+  const calItems=d=>{const hidden=pHidden(),items=itemsFor(d).filter(i=>pShown(i,hidden)).filter(i=>!B.person||i.people.includes(B.person)||B.person===i.dropoff||B.person===i.pickup).filter(i=>!B.ridesOnly||i.ride);if(B.ridesOnly){schoolRuns(d).filter(r=>!hidden.has('k:school:'+r.sid)&&(!r.kids.length||!r.kids.every(n=>hidden.has('p:'+n)))&&(!B.person||r.who===B.person||r.kids.includes(B.person))).forEach(r=>items.push({t:'SchoolRide',id:r.sid+'|'+d+'|'+r.kind,date:d,title:r.name+' '+RIDE_WORD[r.kind],sub:r.who||'Not assigned',start:r.time,end:'',color:'#64748b',people:r.kids,warn:!r.who}));items.sort((a,b)=>(a.start||'').localeCompare(b.start||''));}return items;};
   const safeColor=c=>/^#[0-9a-f]{3,8}$/i.test(c||'')?c:'#64748b';
   const dateRange=w=>{const end=addDays(w,6),a=parse(w),b=parse(end);return a.toLocaleDateString('en-US',{month:'long',day:'numeric'})+' – '+(a.getMonth()===b.getMonth()?b.getDate():b.toLocaleDateString('en-US',{month:'short',day:'numeric'}));};
   const calendarDay=(d,items,full=false)=>{
-    const all=items.filter(i=>!i.start&&i.src!=='dinner'),timed=items.filter(i=>i.start||i.src==='dinner'),runs=schoolRuns(d).filter(r=>!B.person||r.who===B.person||r.kids.includes(B.person)),conf=conflictsFor(d);
-    const rideRows=B.ridesOnly?runs.map(r=>'<button class="b2-schoolride" data-a="schoolRide" data-v="'+esc(r.sid+'|'+d+'|'+r.kind)+'"><span class="b2-time">'+esc(fmtT(r.time))+'</span><span><b>'+esc(r.name+' '+RIDE_WORD[r.kind])+'</b><small>'+esc(r.who||'Not assigned')+'</small></span>'+ic('chev',16)+'</button>').join(''):'';
-    const row=i=>'<div class="b2-agendarow"><span class="b2-time">'+esc(i.start?fmtT(i.start):i.src==='dinner'?'Dinner':'All day')+(i.end&&i.start&&i.end!==i.start?'<small>'+esc(fmtT(i.end))+'</small>':'')+'</span><div class="b2-eventcard">'+pcard(i)+'</div></div>';
+    const all=items.filter(i=>!i.start&&i.src!=='dinner'),timed=items.filter(i=>i.start||i.src==='dinner'),conf=conflictsFor(d);
+    const rideRows='';
+    const row=i=>'<div class="b2-agendarow"><span class="b2-time">'+esc(i.start?fmtT(i.start):i.src==='dinner'?'Dinner':'All day')+(i.end&&i.start&&i.end!==i.start?'<small>'+esc(fmtT(i.end))+'</small>':'')+'</span><div class="b2-eventcard">'+(i.t==='SchoolRide'?'<div class="pc" style="--c:#64748b" data-a="schoolRide" data-v="'+esc(i.id)+'"><span class="pci">'+ic('car',18)+'</span><div class="grow"><div class="ti">'+esc(i.title)+'</div><div class="small '+(i.warn?'red':'muted')+'">'+esc(i.sub)+'</div></div></div>':pcard(i))+'</div></div>';
     const title=d===TODAY?'Today, '+fmtDate(d):fmtLong(d);
     return '<section class="b2-dayagenda" id="day-'+esc(d)+'">'+pageTitle(title,items.length+' event'+(items.length===1?'':'s')+(B.ridesOnly?' · transportation':''),action('dayAdd',ic('plus',16)+' Add',d))+(conf.length?'<div class="b2-conflicts">'+conf.map(c=>'<button data-a="open" data-t="'+esc(c.open[0])+'" data-id="'+esc(c.open[1])+'" data-d="'+esc(c.open[2]||d)+'">'+ic('alert',15)+'<span>'+esc(c.text)+'</span></button>').join('')+'</div>':'')+
       '<div class="b2-agendalist">'+(all.length?'<div class="b2-agendalabel">All day</div>'+all.map(row).join(''):'')+(timed.length?'<div class="b2-agendalabel">Schedule</div>'+timed.map(row).join(''):'')+rideRows+(!items.length&&!rideRows?'<div class="b2-empty">Nothing scheduled.</div>':'')+'</div></section>';
@@ -160,22 +160,23 @@
     PW=PW||mondayOf(TODAY);if(!B.selectedDay||mondayOf(B.selectedDay)!==PW)B.selectedDay=PW===mondayOf(TODAY)?TODAY:PW;
     const days=Array.from({length:7},(_,i)=>addDays(PW,i)),data=days.map(d=>calItems(d)),conf=days.map(d=>conflictsFor(d).length),hidden=pHidden();
     const filters='<div class="b2-personfilters">'+[['','Everyone'],...S.People.map(p=>[p.name,p.name])].map(([n,l])=>'<button class="'+(B.person===n?'on':'')+'" data-a="betaPerson" data-v="'+esc(n)+'" aria-pressed="'+(B.person===n)+'">'+(n?'<span style="background:'+safeColor(pcol(n))+'" class="b2-dot"></span>':'')+esc(l)+'</button>').join('')+'<button class="'+(B.ridesOnly?'on':'')+'" data-a="betaRides" aria-pressed="'+B.ridesOnly+'">'+ic('car',15)+' Rides</button></div>';
-    const legacy=parseHTML(original.planner()),menu=legacy.querySelector('.rmenu'),shade=legacy.querySelector('.rshade');
+    const legacy=PMENU?parseHTML(original.planner()):null,menu=legacy?.querySelector('.rmenu'),shade=legacy?.querySelector('.rshade');
     const settings=PMENU?(shade?.outerHTML||'')+(menu?.outerHTML||''):'';
     const header='<div class="b2-calheader"><div class="b2-calmonth"><div><span class="b2-kicker">'+esc(parse(PW).toLocaleDateString('en-US',{month:'long',year:'numeric'}))+'</span><h2>'+esc(dateRange(PW))+'</h2></div><div class="b2-calcontrols">'+action('pweek','‹','-7','aria-label="Previous week"')+action('pweek','›','7','aria-label="Next week"')+action('betaToday','Today')+action('pfilterOpen',ic('menu',20)+(hidden.size?' <span class="b2-filterdot"></span>':''),'','aria-label="More calendar filters"')+'</div></div><div class="b2-seg">'+[['week','Week'],['agenda','Agenda']].map(([k,l])=>'<button class="'+(B.calendarMode===k?'on':'')+'" data-a="betaCalMode" data-v="'+k+'">'+l+'</button>').join('')+'</div>'+filters+settings+'</div>';
     const week='<div class="b2-calendar b2-surface"><div class="b2-calgrid">'+days.map((d,j)=>'<button class="b2-calday '+(d===B.selectedDay?'selected':'')+(d===TODAY?' today':'')+'" data-a="betaDay" data-v="'+esc(d)+'" aria-label="'+esc(fmtLong(d)+', '+data[j].length+' events')+'" aria-pressed="'+(d===B.selectedDay)+'"><span>'+esc(DAYS[j])+'</span><strong>'+Number(d.slice(-2))+'</strong><span class="b2-dots">'+[...new Set(data[j].map(i=>safeColor(i.color)))].slice(0,4).map(c=>'<i style="background:'+c+'"></i>').join('')+(conf[j]?'<i class="conflict"></i>':'')+'</span></button>').join('')+
-      days.map((d,j)=>'<div class="b2-calcell '+(d===B.selectedDay?'selected':'')+'">'+data[j].slice(0,4).map(i=>'<button class="b2-minievent '+(i.pending?'tentative':'')+'" style="--event:'+safeColor(i.color)+'" data-a="open" data-t="'+esc(i.t)+'" data-id="'+esc(i.id)+'" data-d="'+esc(d)+'" title="'+esc(i.title)+'">'+(i.start?'<small>'+esc(fmtT(i.start).replace(' AM','a').replace(' PM','p'))+'</small>':'')+'<span>'+esc(i.title)+'</span></button>').join('')+(data[j].length>4?'<button class="b2-calmore" data-a="betaDay" data-v="'+esc(d)+'">+'+(data[j].length-4)+'</button>':'')+'</div>').join('')+'</div><div class="b2-calfoot"><span>Tap a date to see its schedule</span>'+(conf.some(Boolean)?'<span class="b2-conflictkey">• Schedule conflicts</span>':'')+'</div></div>';
+      days.map((d,j)=>'<div class="b2-calcell '+(d===B.selectedDay?'selected':'')+'">'+data[j].slice(0,4).map(i=>'<button class="b2-minievent '+(i.pending?'tentative':'')+'" style="--event:'+safeColor(i.color)+ '" '+(i.t==='SchoolRide'?'data-a="schoolRide" data-v="'+esc(i.id)+'"':'data-a="open" data-t="'+esc(i.t)+'" data-id="'+esc(i.id)+'" data-d="'+esc(d)+'"')+' title="'+esc(i.title)+'">'+(i.start?'<small>'+esc(fmtT(i.start).replace(' AM','a').replace(' PM','p'))+'</small>':'')+'<span>'+esc(i.title)+'</span></button>').join('')+(data[j].length>4?'<button class="b2-calmore" data-a="betaDay" data-v="'+esc(d)+'">+'+(data[j].length-4)+'</button>':'')+'</div>').join('')+'</div><div class="b2-calfoot"><span>Tap a date to see its schedule</span>'+(conf.some(Boolean)?'<span class="b2-conflictkey">• Schedule conflicts</span>':'')+'</div></div>';
     const content=B.calendarMode==='week'?week+calendarDay(B.selectedDay,calItems(B.selectedDay)):days.map((d,j)=>calendarDay(d,data[j],true)).join('');
     return '<div class="b2-page b2-planner">'+header+content+'</div>'+plusMenu(PLAN_ADD(),'Add to the Planner');
   };
-  A.betaCalMode=k=>{B.calendarMode=k;render();scrollToY(0);};
+  const scrollCalendarDay=()=>{const el=$('day-'+B.selectedDay),head=$('view').querySelector('.b2-calheader');scrollToY(B.calendarMode==='agenda'&&el?Math.max(0,elTop(el)-(head?.offsetHeight||0)-8):0);};
+  A.betaCalMode=k=>{B.calendarMode=k;render();scrollCalendarDay();};
   A.betaDay=d=>{B.selectedDay=d;render();scrollToY(0);};
-  A.betaToday=()=>{PW=mondayOf(TODAY);B.selectedDay=TODAY;render();scrollToY(0);};
+  A.betaToday=()=>{PW=mondayOf(TODAY);B.selectedDay=TODAY;render();scrollCalendarDay();};
   A.betaPerson=n=>{B.person=n===B.person?'':n;render();};
   A.betaRides=()=>{B.ridesOnly=!B.ridesOnly;render();};
   const nativePweek=A.pweek;A.pweek=n=>{B.selectedDay=addDays(B.selectedDay||PW||TODAY,+n);scrollToY(0);return nativePweek(n);};
-  A.planDay=d=>{view='planner';PW=mondayOf(d);B.selectedDay=d;render();scrollToY(0);};
-  plannerToToday=()=>{B.selectedDay=TODAY;scrollToY(0);};
+  A.planDay=d=>{view='planner';PW=mondayOf(d);B.selectedDay=d;render();scrollCalendarDay();};
+  plannerToToday=()=>{B.selectedDay=TODAY;scrollCalendarDay();};
   // Family: primary profiles and messages, expandable status, grouped native destinations.
   vHome=()=>{
     const f=parseHTML(original.home()),fam=f.querySelector('.box'),out=document.createDocumentFragment();
@@ -190,7 +191,7 @@
   A.betaFamilyNow=()=>{B.familyNow=!B.familyNow;render();};
   // Tasks: daily checklist progress + visible scope and completion toggles, grouped by deadline.
   vTodo=()=>{
-    const native=parseHTML(original.todo()),menu=native.querySelector('.rbar'),open=S.Todos.filter(t=>t.status!=='Done'),done=S.Todos.filter(t=>t.status==='Done'),isDone=TD.tab==='done';
+    if(!TD.who)TD.who=[ME,''];const native=TD.menu?parseHTML(original.todo()):null,menu=native?.querySelector('.rbar'),open=S.Todos.filter(t=>t.status!=='Done'),done=S.Todos.filter(t=>t.status==='Done'),isDone=TD.tab==='done';
     const all=(isDone?done:open).filter(t=>TD.who.includes(t.assignee)&&(!TD.type||t.type===TD.type)).sort((a,b)=>isDone?String(b.doneOn||'').localeCompare(a.doneOn||''):String(a.due||'9999').localeCompare(b.due||'9999'));
     const daily=dailyToday(),completed=daily.filter(dailyDone).length;
     const top='<div class="b2-taskheader">'+pageTitle(isDone?'Completed':'Your tasks',all.length+' '+(isDone?'completed':'open')+' · '+open.filter(t=>TD.who.includes(t.assignee)&&t.due&&t.due<TODAY).length+' overdue',action('tdMenu',ic('menu',20),'','aria-label="Task filters"'))+'<div class="b2-seg"><button data-a="tdTab" data-v="open" class="'+(!isDone?'on':'')+'">Open</button><button data-a="tdTab" data-v="done" class="'+(isDone?'on':'')+'">Done</button></div><div class="b2-personfilters">'+[[ME,'Mine'],['','Unassigned'],[other(),other()]].map(([k,l])=>'<button class="'+(TD.who.includes(k)?'on':'')+'" data-a="tdWho" data-v="'+esc(k)+'">'+esc(l)+'</button>').join('')+'</div>'+(TD.menu?(menu?.querySelector('.rshade')?.outerHTML||'')+(menu?.querySelector('.rmenu')?.outerHTML||''):'')+'</div>';
