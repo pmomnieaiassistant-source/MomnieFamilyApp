@@ -344,3 +344,8 @@ body dialog.b32-detail-card:not(.splash){background:#f3f5f9;color:var(--b2-ink);
 .b32-detail-card .b32-listadd{margin:14px 0 0;gap:8px}
 .b32-detail-card .b32-listadd input{flex:1;min-width:0;width:100%;background:#f6f8fb}
 .b32-detail-card .b32-listadd .btn{flex:none;min-height:44px;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
+
+/* 0.3.5: keep tab targets above page-level swipe and floating overlays. */
+body>nav.bottom{z-index:12;touch-action:manipulation;pointer-events:auto}
+body>nav.bottom>button{touch-action:manipulation;pointer-events:auto}
+body>nav.bottom>button>*{pointer-events:none}
