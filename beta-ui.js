@@ -60,8 +60,8 @@
   const quoteFor=x=>{if(!x.c)return null;const target=replyTarget(x.c);return (target&&timeline().find(y=>y.id===target))||{who:x.m.from,text:x.m.text,id:'m:'+x.ref};};
   const messageTabs=()=>'<div class="b36-message-tabs" role="tablist"><button role="tab" aria-selected="'+(B.tab!=='assistant')+'" class="'+(B.tab!=='assistant'?'on':'')+'" data-a="betaTab" data-v="chat">'+avatar(other())+'<span>'+esc(other())+'</span></button><button role="tab" aria-selected="'+(B.tab==='assistant')+'" class="'+(B.tab==='assistant'?'on':'')+'" data-a="betaTab" data-v="assistant">'+ic('question',23)+'<span>Assistant<small>Shared AI conversation</small></span></button></div>';
   let assistantLimit=80;
-  function assistantConversation(){const all=S.ai_requests.slice().sort((a,b)=>String(a.time||'').localeCompare(String(b.time||''))),rows=all.slice(-assistantLimit);let day='',html='';for(const q of rows){const d=String(q.time||'').slice(0,10);if(d!==day){day=d;html+='<div class="beta-date">'+esc(d?fmtLong(d):'Earlier')+'</div>';}const f=parseHTML(askChat(q));if(q.status==='question'&&q.question&&aiCanUse()&&q.who!==ME){const b=f.querySelector('.bub.ai');if(b){for(const e of [...b.querySelectorAll(':scope > .small.muted')])if(e.textContent.startsWith('Waiting on '))e.remove();b.append(node('div','b36-assist-answer','<textarea data-askans="'+esc(q.id)+'" rows="2" placeholder="Reply to Assistant">'+esc(ANS_DRAFT[q.id]||'')+'</textarea><button class="btn sm" data-a="askAnswer" data-v="'+esc(q.id)+'" '+(ASK_BUSY?'disabled':'')+'>Answer</button>'));}}html+='<article class="b36-assist-turn">'+outer(f)+'</article>';}return '<div class="beta-chathead b3-chathead">'+messageTabs()+'<div class="b36-assist-caption"><span>Both parents can see this conversation.</span>'+action('homeOpen',ic('gear',17),'ai','aria-label="Assistant settings"')+'</div></div><div class="beta-thread b36-assist-thread">'+(rows.length<all.length?btn('betaAssistantOlder','Load older requests'):'')+(html||'<div class="empty">Ask the Assistant about your family plans, tasks or meals.</div>')+'</div><div class="beta-composer b3-composer b36-assist-composer">'+(aiCanUse()?askComposer('Shared Assistant',2):'<div class="small muted">The Assistant is not enabled for your account. Open Assistant settings.</div>')+'</div>';}
-  A.betaAssistant=()=>{if(view!=='messages'){B.previous=view;B.y=viewY();}view='messages';FABON=false;B.tab='assistant';chatPinned=true;render();requestAnimationFrame(chatBottom);};
+  function assistantConversation(){const all=S.ai_requests.slice().sort((a,b)=>String(a.time||'').localeCompare(String(b.time||''))),rows=all.slice(-assistantLimit);let day='',html='';for(const q of rows){const d=String(q.time||'').slice(0,10);if(d!==day){day=d;html+='<div class="beta-date">'+esc(d?fmtLong(d):'Earlier')+'</div>';}const f=parseHTML(askChat(q));const answered=[...f.querySelectorAll('.small.muted')].find(e=>e.textContent.startsWith('You answered:'));if(answered)answered.textContent=answered.textContent.replace(/^You answered:/,'Reply:');if(q.status==='question'&&q.question&&aiCanUse()&&q.who!==ME){const b=f.querySelector('.bub.ai');if(b){for(const e of [...b.querySelectorAll(':scope > .small.muted')])if(e.textContent.startsWith('Waiting on '))e.remove();b.append(node('div','b36-assist-answer','<textarea data-askans="'+esc(q.id)+'" rows="2" placeholder="Reply to Assistant">'+esc(ANS_DRAFT[q.id]||'')+'</textarea><button class="btn sm" data-a="askAnswer" data-v="'+esc(q.id)+'" '+(ASK_BUSY?'disabled':'')+'>Answer</button>'));}}html+='<article class="b36-assist-turn">'+outer(f)+'</article>';}return '<div class="beta-chathead b3-chathead">'+messageTabs()+'<div class="b36-assist-caption"><span>Both parents can see this conversation.</span>'+action('homeOpen',ic('gear',17),'ai','aria-label="Assistant settings"')+'</div></div><div class="beta-thread b36-assist-thread">'+(rows.length<all.length?btn('betaAssistantOlder','Load older requests'):'')+(html||'<div class="empty">Ask the Assistant about your family plans, tasks or meals.</div>')+'</div><div class="beta-composer b3-composer b36-assist-composer">'+(aiCanUse()?askComposer('Shared Assistant',2):'<div class="small muted">The Assistant is not enabled for your account. Open Assistant settings.</div>')+'</div>';}
+  A.betaAssistant=()=>{sheets.slice().reverse().forEach(d=>d.close());if(view!=='messages'){B.previous=view;B.y=viewY();}view='messages';FABON=false;B.tab='assistant';chatPinned=true;render();requestAnimationFrame(chatBottom);};
   A.betaAssistantOlder=()=>{const t=chatScroll(),y=t?.scrollTop||0,h=t?.scrollHeight||0;assistantLimit+=80;render();const next=chatScroll();if(next)next.scrollTop=y+next.scrollHeight-h;};
   function conversation() {
     if(B.tab==='assistant')return assistantConversation();
@@ -240,7 +240,7 @@
     return section('Shared lists'+(active.length?' · '+active.length+' open':''),cards||'<div class="b31-listempty">No open lists.</div>',action('homeOpen','All lists ›','lists'));
   };
   const taskStamp=t=>{const r=byId('Settings','app|beta.doneAt|'+t.id);return Number(r?.value)||0;};
-  const recentlyDone=t=>t.status==='Done'&&t.doneOn===TODAY&&Date.now()-taskStamp(t)<3600000&&taskStamp(t)>0;
+  const recentlyDone=t=>t.status==='Done'&&Date.now()-taskStamp(t)<3600000&&taskStamp(t)>0;
   const mailingKey=t=>String(t.source||'').match(/^mailing:([^:]+)(?::(?:Paul|Shana))?$/)?.[1]||'';
   function betaTasks(rows){
     const result=[],groups=new Map();for(const t of rows){const k=mailingKey(t);if(k){if(!groups.has(k))groups.set(k,[]);groups.get(k).push(t);}else{const names=list(t.assignee);result.push(names.includes('Paul')&&names.includes('Shana')?{...t,assignee:''}:t);}}
@@ -257,7 +257,7 @@
   const oldTodoDone=A.todoDone;
   A.todoDone=async id=>{const t=byId('Todos',id);if(!t)return;const completing=t.status!=='Done';if(completing)await write({t:'Settings',row:{id:'app|beta.doneAt|'+id,value:String(Date.now())}});await oldTodoDone(id);const after=byId('Todos',id);if(!after||after.status!=='Done')await write({t:'Settings',del:'app|beta.doneAt|'+id});};
   A.betaMailDone=async k=>{const rows=S.Todos.filter(t=>mailingKey(t)===k),done=rows.every(t=>t.status==='Done'),at=Date.now(),ops=[];for(const t of rows){ops.push({t:'Todos',row:{id:t.id,status:done?'Open':'Done',doneOn:done?'':TODAY,doneBy:done?'':ME}});ops.push(done?{t:'Settings',del:'app|beta.doneAt|'+t.id}:{t:'Settings',row:{id:'app|beta.doneAt|'+t.id,value:String(at)}});}if(ops.length)await write(ops);};
-  setInterval(()=>{if(ME&&view==='todo'&&!typingNow()&&!sheets.length)render();},60000);
+  setInterval(()=>{if(ME&&view==='todo'&&!liveBusy()&&!sheets.length)render();},60000);
   vTodo=()=>{
     if(!TD.who)TD.who=[ME,''];const native=TD.menu?parseHTML(original.todo()):null,menu=native?.querySelector('.rbar'),tasks=betaTasks(S.Todos),open=tasks.filter(t=>t.status!=='Done'),done=tasks.filter(t=>t.status==='Done'),isDone=TD.tab==='done';
     const all=(isDone?done:open.concat(done.filter(recentlyDone))).filter(t=>TD.who.includes(t.assignee)&&(!TD.type||t.type===TD.type)).sort((a,b)=>isDone?String(b.doneOn||'').localeCompare(a.doneOn||''):String(a.due||'9999').localeCompare(b.due||'9999'));
@@ -302,7 +302,7 @@
   A.betaInsertField=k=>{const t=$('b36-template');if(!t)return;const a=t.selectionStart??t.value.length,b=t.selectionEnd??a,token='['+k+']';t.setRangeText(token,a,b,'end');t.focus({preventScroll:true});templatePreview();};
   A.betaTemplateReset=()=>{const t=$('b36-template');if(t){t.value='Hey [First Name]! Are you still at this address?\n\n[Mailing Address]';templatePreview();}};
   A.betaTemplateSave=async()=>{const t=$('b36-template');if(!t||!t.value.trim())return toast('Enter a message first.');await write({t:'Settings',row:{id:'app|confirmText',value:t.value.trim()}});toast('Address confirmation text saved');};
-  const nativeContactHome=A.homeOpen;A.homeOpen=k=>{const x=nativeContactHome(k);if(k==='betaContactSettings')templatePreview();return x;};
+  const nativeContactHome=A.homeOpen;A.homeOpen=k=>{if(k==='betaContactSettings'){sheet(PAGES.betaContactSettings());templatePreview();return;}return nativeContactHome(k);};
   A.betaCheckAddress=(v,el)=>{const c=ctx(el),r=byId(c.t,c.id),h=c.t==='Households'?r:byId('Households',r?.household);if(!h)return toast('No household address saved.');if(!hhCells(h).length)return toast('No adult phone number saved.');if(CONF)return toast('Finish the current address confirmation first.');CONF={q:[h.id],none:[],i:0,tpl:confirmTpl(),to:{},opened:{},res:{same:0,moved:0,skip:0}};if(c.t==='Contacts'&&hhCells(h).some(x=>x.id===r.id))CONF.to[h.id]=r.id;confirmOpen();};
   const oldContactCard=CARD.Contacts,oldHouseholdCard=CARD.Households;
   const checkAddressButton='<div class="actions"><button class="btn gray" data-a="betaCheckAddress">'+ic('msg',17)+' Check address via text</button></div>';
@@ -325,13 +325,17 @@
       target.append(e);
     }
     for(const actions of main.querySelectorAll('.actions')){if(actions.querySelector('[data-a="edit"],[data-a="link"],[data-a="del"]'))actions.classList.add('b32-detail-actions');}
+    main.querySelectorAll('[data-a="link"]').forEach(e=>e.remove());
     const comments=support.querySelector('.b32-comments');
     if(comments){
-      const h=comments.querySelector('h3'),n=cmts(t,id).filter(c=>c.system!=='1').length;if(h)h.textContent='Comments'+(n?' · '+n:'');
-      const input=comments.querySelector('.cin');if(input){input.placeholder='Write a comment…';const row=input.closest('.row');row?.classList.add('b32-comment-entry');const send=row?.querySelector('[data-a="comment"]');if(send){send.innerHTML=ic('up',19);send.setAttribute('aria-label','Send comment');}}
-      const notify=comments.querySelector('.cnotify')?.closest('label');if(notify)notify.classList.add('b32-comment-notify');
-    }
-    const photos=support.querySelector('.b32-attachments');if(photos){const add=photos.querySelector('[data-a="photoPick"]');if(add){add.innerHTML=ic('clip',17)+' '+(t==='gifts'?'Add photo':'Attach');add.classList.add('b32-attach-button');}}
+      const h=comments.querySelector('h3'),n=cmts(t,id).filter(c=>c.system!=='1').length;
+      if(h){h.textContent='Comments'+(n?' · '+n:'');const head=node('div','b36-comment-heading');h.before(head);head.append(h);const reaction=comments.querySelector('.pfoot');if(reaction){head.append(reaction);reaction.style.margin='0';}}
+      const input=comments.querySelector('.cin'),row=input?.closest('.row');
+      if(input){input.placeholder='Add a comment…';row?.classList.add('b32-comment-entry');const send=row?.querySelector('[data-a="comment"]');if(send){send.innerHTML=ic('up',19);send.setAttribute('aria-label','Send comment');}}
+      comments.querySelector('.cnotify')?.closest('label')?.remove();
+      const photos=support.querySelector('.b32-attachments');if(photos){const add=photos.querySelector('[data-a="photoPick"]');if(add&&row){add.innerHTML=ic('clip',20);add.setAttribute('aria-label','Attach a photo or file');add.className='b36-comment-attach';row.prepend(add);}photos.querySelector('h3')?.remove();photos.querySelectorAll('.actions').forEach(e=>{if(!e.children.length)e.remove();});if(photos.textContent.trim()||photos.querySelector('img,button,a')){const box=node('div','b36-comment-files');box.append(...photos.childNodes);if(row)row.before(box);else comments.append(box);}photos.remove();}
+    }else{const photos=support.querySelector('.b32-attachments');const add=photos?.querySelector('[data-a="photoPick"]');if(add){add.innerHTML=ic('clip',17)+' Attach';add.classList.add('b32-attach-button');}}
+    // Existing linked records remain available; only the manual Link action is removed.
     return '<div class="b32-grabber" aria-hidden="true"></div>'+main.outerHTML+support.outerHTML;
   };
   openCard=(t,id,date)=>{const d=nativeOpenCard(t,id,date);if(d)d.classList.add('b32-detail-card');return d;};
