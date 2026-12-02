@@ -271,3 +271,24 @@ dialog:not(.splash) .li{min-height:48px}
 .b3-chatmenu button .ic{color:var(--b2-blue);flex:none}
 @media(max-width:520px){.b2-calgrid{min-width:560px}.b2-calday{min-height:65px}.b2-calcontrols .b2-action{min-width:34px}.b2-calendar{margin-right:0}.b2-calmonth h2{font-size:20px}}
 @media(min-width:650px){.b2-calgrid{min-width:0}.b2-minievent{font-size:12px}.b2-agendarow{grid-template-columns:82px minmax(0,1fr)}}
+
+/* 0.3.1: reserve actual navigation height, never overlay the chat composer. */
+body.b31-chat-layout{height:var(--b31-height,100dvh)!important;min-height:0;max-height:var(--b31-height,100dvh);overflow:hidden}
+body.b31-chat-layout>header{flex:0 0 auto;position:relative;top:auto}
+body.b31-chat-layout>nav.bottom{position:relative;inset:auto;flex:0 0 auto;width:100%;background:var(--b2-card)}
+body.b31-chat-layout>main#view.b3-chat-active{display:grid;grid-template-rows:auto minmax(0,1fr) auto;flex:1 1 0%;min-height:0;height:auto;padding:0!important;overflow:hidden}
+body.b31-chat-layout #view .b3-chathead{position:relative;min-height:0;max-height:40vh;overflow:auto}
+body.b31-chat-layout #view .beta-thread{min-height:0;height:auto;overflow-y:auto}
+body.b31-chat-layout #view .b3-composer{position:relative;inset:auto;flex:none;min-height:64px;z-index:6;margin:0!important;padding:9px 12px 10px!important;background:white}
+body.b31-chat-layout #view .b3-inputrow{min-height:44px}
+body.b31-chat-layout #view .b3-inputrow textarea{display:block;width:100%;min-height:44px}
+body.b31-chat-layout.b31-keyboard>nav.bottom{display:none}
+body.b31-chat-layout.b31-keyboard #view .b3-chathead{max-height:30vh}
+.b31-listcard+.b31-listcard{border-top:1px solid var(--b2-border)}
+.b31-listtitle{display:flex;align-items:center;gap:10px;width:100%;min-height:60px;padding:10px 14px;background:none;border:0;text-align:left;color:var(--b2-ink)}
+.b31-listtitle b{display:block;font-size:15px;font-weight:650}
+.b31-listtitle small{display:block;font-size:12px;color:var(--b2-muted);margin-top:3px}
+.b31-listitems{padding:0 14px 8px}
+.b31-listitems label{display:flex;gap:12px;align-items:center;min-height:44px;margin:0;padding:5px 0;border-top:1px solid #edf0f4;font-size:15px;line-height:1.4;font-weight:400}
+.b31-listitems input{appearance:auto;width:23px;height:23px;flex:none;accent-color:var(--b2-blue);margin:0}
+.b31-listempty{padding:14px;color:var(--b2-muted);font-size:14px}
