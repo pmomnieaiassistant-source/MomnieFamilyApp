@@ -292,3 +292,55 @@ body.b31-chat-layout.b31-keyboard #view .b3-chathead{max-height:30vh}
 .b31-listitems label{display:flex;gap:12px;align-items:center;min-height:44px;margin:0;padding:5px 0;border-top:1px solid #edf0f4;font-size:15px;line-height:1.4;font-weight:400}
 .b31-listitems input{appearance:auto;width:23px;height:23px;flex:none;accent-color:var(--b2-blue);margin:0}
 .b31-listempty{padding:14px;color:var(--b2-muted);font-size:14px}
+
+/* 0.3.2: compact lists and a proper scroll runway for floating task controls. */
+#view[data-screen="todo"] .b32-task-tail{height:max(180px,38vh);height:max(180px,38dvh);pointer-events:none}
+#view[data-screen="todo"] .b31-listtitle{min-height:68px;padding:12px 14px}
+#view[data-screen="todo"] .b31-listtitle .ic{flex:none}
+#view[data-screen="todo"] .b31-listtitle small{font-size:13px;margin-top:4px}
+#view[data-screen="todo"] .b31-listtitle:active{background:var(--b2-soft)}
+/* The viewport is fixed only inside the conversation, never across the other tabs. */
+body.b31-chat-layout{position:fixed;top:var(--b32-top,0px);left:0;right:0;width:100%;margin:0;overscroll-behavior:none}
+body.b31-chat-layout #view.b3-chat-active{min-height:0;overflow:hidden;overflow-anchor:none}
+body.b31-chat-layout #view .beta-thread{overflow-anchor:none;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+body.b31-chat-layout #view .b3-composer{flex-shrink:0}
+body.b31-chat-layout #view .b3-inputrow textarea{scroll-margin:0;touch-action:manipulation}
+body.b31-chat-layout.b31-keyboard #view .b3-composer{padding-bottom:9px!important}
+body.b31-chat-layout.b31-keyboard>header{padding-bottom:5px}
+body.b31-chat-layout.b31-keyboard #view .b3-chathead{max-height:min(30vh,145px)}
+/* Shared bottom-sheet design, only for actual detail cards. */
+body dialog.b32-detail-card:not(.splash){background:#f3f5f9;color:var(--b2-ink);padding:12px 14px calc(22px + env(safe-area-inset-bottom));border-radius:26px 26px 0 0;max-height:90dvh;box-shadow:0 -10px 40px #17243b20}
+.b32-grabber{width:36px;height:4px;border-radius:4px;background:#c5cdd9;margin:0 auto 15px;pointer-events:none}
+.b32-detail-card .b32-detail-main{background:white;border:1px solid var(--b2-border);border-radius:18px;padding:18px 15px;margin-bottom:15px;overflow-wrap:anywhere}
+.b32-detail-card .b32-detail-main>h2{font-size:23px;letter-spacing:-.55px;font-weight:720;line-height:1.3;margin:0 30px 12px 0}
+.b32-detail-card .b32-detail-kicker{font-size:11px;font-weight:700;letter-spacing:.7px;color:var(--b2-muted);margin:0 0 7px}
+.b32-detail-card .b32-detail-main .kv{margin-top:0;padding:11px 0;border-bottom:1px solid #edf0f4;font-size:15px;line-height:1.45}
+.b32-detail-card .b32-detail-main .kv span{color:var(--b2-muted);font-size:12px;margin-bottom:4px;font-weight:600}
+.b32-detail-card .b32-detail-main .b32-detail-actions{border-top:1px solid var(--b2-border);padding-top:13px;margin-top:18px;display:flex;gap:7px;flex-wrap:wrap}
+.b32-detail-card .b32-detail-actions .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;background:#f1f4f9;color:#42536e;font-size:13px;font-weight:650;border:1px solid #e4e8ef;padding:8px 11px;border-radius:10px}
+.b32-detail-card .b32-detail-actions .btn .ic{width:16px;height:16px}
+.b32-detail-card .b32-detail-actions .btn[data-a="edit"]{background:#edf2fc;color:var(--b2-blue);border-color:#dbe4f5}
+.b32-detail-card .b32-detail-actions .btn[data-a="del"]{background:transparent;color:#b4233a;border-color:#e9dce0}
+.b32-detail-support{display:flex;flex-direction:column;gap:12px}
+.b32-detail-support:empty{display:none}
+.b32-detail-card .b32-detail-section{background:white;border:1px solid var(--b2-border);border-radius:16px;padding:14px}
+.b32-detail-card .b32-detail-section>h3{font-size:16px;font-weight:680;letter-spacing:-.15px;margin:0 0 10px;color:var(--b2-ink)}
+.b32-detail-card .b32-detail-section .phgrid{gap:8px}
+.b32-detail-card .b32-attach-button{color:var(--b2-blue);background:var(--b2-soft);font-size:13px;display:inline-flex;gap:7px;align-items:center;min-height:42px;padding:8px 12px}
+.b32-detail-card .b32-comments .cm{padding:9px 0;line-height:1.45;border-bottom:1px solid #edf0f4;font-size:14px}
+.b32-detail-card .b32-comments .cm.sys{color:var(--b2-muted);font-size:12px;line-height:1.45}
+.b32-detail-card .b32-comment-entry{display:flex;align-items:center;gap:8px;margin-top:12px!important}
+.b32-detail-card .b32-comment-entry .cin{flex:1;min-width:0;width:100%;min-height:44px;padding:10px 12px;background:#f6f8fb;border:1px solid var(--b2-border);border-radius:22px;font-size:16px;margin:0}
+.b32-detail-card .b32-comment-entry .btn{flex:none;width:42px;height:42px;min-height:42px;padding:0;border-radius:50%;display:grid;place-items:center}
+.b32-detail-card .b32-comment-notify{font-size:12px;font-weight:500;color:var(--b2-muted);margin-top:10px!important}
+.b32-detail-card .b32-comment-notify input{width:17px;height:17px;accent-color:var(--b2-blue)}
+.b32-detail-card .b32-listprogress{display:grid;grid-template-columns:1fr auto;gap:6px;color:var(--b2-muted);font-size:13px;margin-bottom:14px}
+.b32-detail-card .b32-listprogress b{color:var(--b2-ink);font-weight:650}
+.b32-detail-card .b32-listprogress .b2-progress{grid-column:1/-1;height:6px;margin-top:3px}
+.b32-detail-card .b32-checklist .lbox{margin:0}
+.b32-detail-card .b32-checklist label.check-row{display:flex;gap:12px;align-items:center;border-top:1px solid #edf0f4;margin:0;min-height:47px;padding:11px 0;font-weight:500;font-size:16px}
+.b32-detail-card .b32-checklist input{width:22px;height:22px;flex:none;accent-color:var(--b2-blue);margin:0}
+.b32-detail-card .b32-checklist .ldone{opacity:.75}
+.b32-detail-card .b32-listadd{margin:14px 0 0;gap:8px}
+.b32-detail-card .b32-listadd input{flex:1;min-width:0;width:100%;background:#f6f8fb}
+.b32-detail-card .b32-listadd .btn{flex:none;min-height:44px;white-space:nowrap;display:inline-flex;align-items:center;gap:4px}
