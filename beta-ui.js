@@ -29,7 +29,7 @@
       if (!explicit && !local && !model && !guess) return [];
       if (local?.state==='dismissed' || (!local && model?.status==='dismissed')) return [];
       const answered=explicit && qAsked(m).every(n=>qAnswers(m)[n]);
-      const status=local?.state||(m.resolved==='1'||answered?'resolved':model?.status||'open');
+      const status=local?.state==='open'?'open':m.resolved==='1'||answered?'resolved':local?.state||model?.status||'open';
       const owner=explicit?qAsked(m).filter(n=>!qAnswers(m)[n]).join(', '):model?.owner|| (guess==='action'&&!/\byou\b/i.test(m.text)?'Unassigned':m.from===ME?other():ME);
       return [{m,explicit,status,owner,kind:explicit?'Question':model?.kind||local?.kind||(guess==='action'?'Action':'Question'),summary:model?.summary||m.text,reason:model?.reason||'',evidence:model?.evidence_id||'',source:explicit?'Question':local?'Manual':model?'Assistant':'Possible'}];
     });
@@ -89,7 +89,7 @@
   A.betaInfo=()=>sheet('<h2>Close the Loop</h2><p>Questions and possible action items remain visible until resolved. Ordinary messages stay in order.</p><p class="small muted">This beta uses existing question answers plus conservative on-device suggestions. Optional AI analysis is available only after an isolated analysis endpoint is configured and both parents opt in. Manual tracking is shared via existing settings; AI analysis results are shared between both beta users while both have opted in.</p><div class="actions"><button class="btn gray" data-a="betaConsent">'+(st('beta.analysisConsent','')==='1'?'Disable AI analysis':'Opt in to AI analysis')+'</button><button class="btn" data-a="betaScan">Review with AI</button></div>');
   A.betaConsent=()=>{if(st('beta.analysisConsent','')==='1'){write([{t:'Settings',row:{id:ME+'|beta.analysisConsent',value:''}},...S.Settings.filter(x=>String(x.id).startsWith('app|beta.ai|')).map(x=>({t:'Settings',del:x.id}))]); B.lastScan='';toast('AI analysis disabled and annotations cleared');}else if(confirm('Allow the family Assistant to analyze your in-app conversation with the other parent? Both parents must opt in. The configured AI provider receives relevant messages.')){setSt('beta.analysisConsent','1');toast('Opted in; both parents must agree.');}};
   async function scan(force=false) {
-    if(!ME||B.scanning||B.busy||document.hidden||typingNow())return;
+    if(!ME||B.scanning||B.busy||document.hidden||typingNow()||busy||outbox.length)return;
     const url=window.MOMNIE_BETA_ANALYSIS_URL; if(!url){if(force)toast('AI analysis endpoint not configured yet.');return;}
     if(!bothConsent()){if(force)toast('Both parents must opt in first.');return;}
     const tl=timeline(), sig=JSON.stringify(tl.map(x=>[x.id,x.time,x.text,x.m.resolved]));if(!force&&sig===B.lastScan)return;B.scanning=true;
@@ -99,7 +99,7 @@
   function notify() {
     if(!ME)return;
     const tl=timeline(), s=new Set(tl.map(x=>x.id));
-    if(B.lastMe!==ME){B.lastMe=ME;B.known=s;if(!store.get(key('seen')))markSeen();return;}
+    if(B.lastMe!==ME){B.lastMe=ME;B.known=s;if(!store.get(key('seen')))markSeen();if(window.MOMNIE_BETA_ANALYSIS_URL&&bothConsent())setTimeout(()=>scan(),3000);return;}
     const fresh=tl.filter(x=>x.who!==ME&&!B.known.has(x.id));B.known=s;
     if(view==='messages'&&B.tab==='chat'&&!typingNow())markSeen();
     else if(fresh.length&&!document.hidden){const x=fresh[fresh.length-1];$('betaBanner')?.remove();const b=document.createElement('button');b.id='betaBanner';b.className='beta-banner';b.dataset.a='betaMessages';b.innerHTML='<b>'+esc(x.who)+'</b><span>'+esc(x.text.slice(0,110))+'</span>';document.body.append(b);setTimeout(()=>b.remove(),6500);}
@@ -122,10 +122,11 @@
   document.querySelectorAll('nav.bottom button').forEach(b=>{const s=b.querySelector('span');if(s&&TITLES[b.dataset.v])s.textContent=TITLES[b.dataset.v];});
   const hdr=$('hdrAsk');hdr.insertAdjacentHTML('beforebegin','<button class="icon-btn beta-msg" id="betaMsg" data-a="betaMessages" aria-label="Messages"></button>');
   const back=document.createElement('button');back.id='betaBack';back.className='icon-btn';back.dataset.a='betaBack';back.setAttribute('aria-label','Back');back.innerHTML=ic('left',22);back.hidden=true;$('title').before(back);
-  render=()=>{const was=view==='messages',v=$('view'),y=v.scrollTop,atEnd=v.scrollHeight-v.clientHeight-y<110; if(was&&ME){$('title').textContent='Messages';$('hdrAsk').style.display=aiCanUse()?'':'none';document.querySelectorAll('nav.bottom button').forEach(b=>b.className=b.dataset.v==='home'?'on':'');v.innerHTML=conversation();stackFitAll();stackWatch();if(B.tab==='chat')scrollToY(atEnd?v.scrollHeight:y);else scrollToY(y);}else original.render();back.hidden=!was;$('betaMsg').hidden=!ME;notify();badge();};
+  render=()=>{const was=view==='messages',v=$('view'),y=v.scrollTop,atEnd=v.scrollHeight-v.clientHeight-y<110; if(was&&ME){$('title').textContent='Messages';$('hdrAsk').style.display=aiCanUse()?'':'none';document.querySelectorAll('nav.bottom button').forEach(b=>b.className=b.dataset.v==='home'?'on':'');v.innerHTML=conversation();stackFitAll();stackWatch();if(B.tab==='chat')scrollToY(atEnd?v.scrollHeight:y);else scrollToY(y);}else original.render();v.classList.toggle('beta-messages',was);back.hidden=!was;$('betaMsg').hidden=!ME;notify();badge();};
   A.nav=v=>{if(view==='messages'){B.tab='chat';}original.nav(v);};
   // Keep production notification registrations out of the beta; the service worker is independently scoped.
   pushInit=async()=>{if(!('serviceWorker' in navigator))return;try{swReg=await navigator.serviceWorker.register('sw.js',{updateViaCache:'none'});watchForUpdates();}catch(_){}};
+  setInterval(()=>{if(window.MOMNIE_BETA_ANALYSIS_URL&&ME&&bothConsent())scan();},60000);
   const betaSplash=splash;
   splash=force=>{betaSplash(force);if(!force&&ME&&!get('welcome',false)){put('welcome',true);const d=sheet('<div class="small muted b">MOMNIE BETA · WHAT\'S NEW</div><h2>Welcome to the beta</h2><p>Today, Planner, Tasks and Family have a new layout. Tap Messages to keep the conversation going; hold + for the Assistant.</p><p class="small muted">This version shares live family data. AI conversation analysis is not enabled until separately configured.</p><button class="btn" data-a="close">Got it</button>','splash');}};
 })();
