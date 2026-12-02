@@ -16,8 +16,13 @@
   const seen = () => new Set(get('seen',[]));
   const unseen = () => { const s=seen(); return timeline().filter(x=>x.who!==ME&&!s.has(x.id)); };
   const markSeen = () => put('seen',timeline().map(x=>x.id));
-  const bothConsent=()=>ADULTS.every(n=>(byId('Settings',n+'|beta.analysisConsent')||{}).value==='1');
-  const aiResults=()=>bothConsent()?S.Settings.filter(x=>String(x.id).startsWith('app|beta.ai|')).flatMap(x=>{try{return [JSON.parse(x.value)];}catch(_){return [];}}):[];
+  const participation=n=>(byId('Settings',n+'|beta.analysisSince')||{}).value||'';
+  const participating=n=>/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(participation(n));
+  const analysisActive=()=>ADULTS.some(participating);
+  const participationKey=()=>JSON.stringify(ADULTS.map(n=>[n,participation(n)]));
+  const notice='Close the Loop uses the family AI Assistant (Claude) to review new in-app messages for open questions, commitments and answers. Sending a message after this notice enables AI review of your new messages in the family app. You can pause your participation at any time in Close the Loop settings. It does not read SMS or iMessage.';
+  const noteSend=()=>{if(!participation(ME)){setSt('beta.analysisSince',stamp());B.lastScan='';}};
+  const aiResults=()=>analysisActive()?S.Settings.filter(x=>String(x.id).startsWith('app|beta.ai|')).flatMap(x=>{try{return [JSON.parse(x.value)];}catch(_){return [];}}):[];
   const manual = () => Object.fromEntries(S.Settings.filter(x=>String(x.id).startsWith('app|beta.track|')).flatMap(x=>{try{return [[x.id.slice('app|beta.track|'.length),JSON.parse(x.value)]];}catch(_){return [];}}));
   const looks = s => /\?\s*$|^(?:can|could|would|will|did|do|does|are|is|have|has|should|when|where|who|what|how)\b/i.test(s.trim()) ? 'question' : /\b(?:we need to|we should|please remember to|don't forget to|can you|could you|would you)\b/i.test(s) ? 'action' : '';
   const isQuestion = m => m.kind==='question' && !qShared(m);
@@ -60,7 +65,7 @@
     }
     const reply=B.reply&&byId('Messages',B.reply);
     return '<div class="beta-chathead"><div class="beta-head"><h2>'+esc(other())+'</h2>'+btn('betaInfo','Close the Loop')+'</div><div class="seg beta-seg">'+['chat','activity'].map(k=>'<button data-a="betaTab" data-v="'+k+'" class="'+(B.tab===k?'on':'')+'">'+(k==='chat'?'Conversation':'Activity')+'</button>').join('')+'</div>'+(B.tab==='chat'?trackPanel()+'<div class="beta-searchrow">'+btn('betaSearch',B.search?'Search: '+esc(B.search):'Search conversation')+(B.search?btn('betaClearSearch','Clear'):'')+'</div>':'')+'</div>'+
-    (B.tab==='activity'?activityHTML():'<div class="beta-thread">'+(rows.length<all.length?btn('betaOlder','Load older messages'):'')+(html||'<div class="empty">No messages yet.</div>')+'</div><div class="beta-composer">'+(reply?'<div class="row small muted"><span class="grow">Replying to '+esc(reply.text.slice(0,90))+'</span>'+btn('betaUnreply','×')+'</div>':'')+'<div class="row"><textarea id="betaDraft" rows="2" aria-label="Message" placeholder="Write a message…">'+esc(B.draft)+'</textarea><button class="btn sm" data-a="betaSend" aria-label="Send message">'+ic('send',17)+' Send</button></div><div class="row"><label class="beta-check"><input type="checkbox" data-c="betaRequire" '+(B.require?'checked':'')+'> Needs response</label>'+btn('betaComposeMore','More options')+'</div></div>');
+    (B.tab==='activity'?activityHTML():'<div class="beta-thread">'+(rows.length<all.length?btn('betaOlder','Load older messages'):'')+(html||'<div class="empty">No messages yet.</div>')+'</div><div class="beta-composer">'+(reply?'<div class="row small muted"><span class="grow">Replying to '+esc(reply.text.slice(0,90))+'</span>'+btn('betaUnreply','×')+'</div>':'')+'<div class="row"><textarea id="betaDraft" rows="2" aria-label="Message" placeholder="Write a message…">'+esc(B.draft)+'</textarea><button class="btn sm" data-a="betaSend" aria-label="Send message">'+ic('send',17)+' Send</button></div><div class="row"><label class="beta-check"><input type="checkbox" data-c="betaRequire" '+(B.require?'checked':'')+'> Needs response</label>'+btn('betaComposeMore','More options')+'</div><div class="beta-sub" style="margin-top:4px">'+(participation(ME)==='paused'?'AI review paused for your messages.':participating(ME)?'AI reviews new messages when the analyzer is available.':'Sending enables AI review of your new in-app messages. '+btn('betaInfo','Learn more'))+'</div></div>');
   }
   A.betaMessages=()=>{if(view!=='messages'){B.previous=view;B.y=viewY();}FABON=false;view='messages';B.tab='chat';markSeen();render();requestAnimationFrame(()=>scrollToY($('view').scrollHeight));};
   A.betaBack=()=>{view=B.previous==='messages'?'feed':B.previous;render();scrollToY(B.y);};
@@ -75,9 +80,11 @@
   A.betaRequire=v=>{B.require=v==='1';};
   document.addEventListener('input',e=>{if(e.target.id==='betaDraft')B.draft=e.target.value;});
   A.betaComposeMore=()=>editForm('Messages',null,{text:B.draft,visibility:'adults',tags:other(),kind:B.require?'question':'',answerType:'text'});
+  const originalMessageSave=SAVE.Messages;
+  SAVE.Messages=async(v,mode)=>{if(!v.id&&v.text&&v.text.trim()){noteSend();}return originalMessageSave(v,mode);};
   A.betaSend=async()=>{const t=B.draft.trim();if(!t||B.busy)return;B.busy=true;const reply=B.reply, req=B.require;
     try {
-      if(reply && byId('Messages',reply) && !req) await write({t:'Comments',row:{id:nid(),table:'Messages',ref:reply,text:t,who:ME,time:stamp()},log:L('comment','replied to a message','convo',{table:'Messages',ref:reply})},{notify:'on'});
+      if(reply && byId('Messages',reply) && !req) {noteSend(); await write({t:'Comments',row:{id:nid(),table:'Messages',ref:reply,text:t,who:ME,time:stamp()},log:L('comment','replied to a message','convo',{table:'Messages',ref:reply})},{notify:'on'});}
       else await SAVE.Messages({text:t,tags:other(),visibility:'adults',kind:req?'question':'',answerType:req?'text':''},'on');
       B.draft='';B.reply='';B.require=false;render();requestAnimationFrame(()=>scrollToY($('view').scrollHeight));
     } finally {B.busy=false;}
@@ -86,24 +93,25 @@
     '<div class="actions" style="flex-direction:column">'+(m.kind==='question'?'<button class="btn" data-a="open" data-t="Messages" data-id="'+esc(id)+'">Answer or view original question</button>':'')+
     ['open','in_progress','resolved','dismissed'].map(k=>'<button class="btn gray" data-a="betaStatus" data-v="'+k+'" data-id="'+esc(id)+'">'+({open:'Keep open / reopen',in_progress:'In progress',resolved:'Mark resolved',dismissed:'Not an issue'})[k]+'</button>').join('')+'</div><p class="small muted">Manual tracking decisions are shared with the other beta user. Answer original questions to complete their existing task.</p>');};
   A.betaStatus=(state,el)=>{const id=el.dataset.id,m=byId('Messages',id);if(!m)return;write({t:'Settings',row:{id:'app|beta.track|'+id,value:JSON.stringify({state,kind:looks(m.text)==='action'?'Action':'Question',by:ME,at:stamp()})}});A.close(null,el);render();};
-  A.betaInfo=()=>sheet('<h2>Close the Loop</h2><p>Questions and possible action items remain visible until resolved. Ordinary messages stay in order.</p><p class="small muted">This beta uses existing question answers plus conservative on-device suggestions. Optional AI analysis is available only after an isolated analysis endpoint is configured and both parents opt in. Manual tracking is shared via existing settings; AI analysis results are shared between both beta users while both have opted in.</p><div class="actions"><button class="btn gray" data-a="betaConsent">'+(st('beta.analysisConsent','')==='1'?'Disable AI analysis':'Opt in to AI analysis')+'</button><button class="btn" data-a="betaScan">Review with AI</button></div>');
-  A.betaConsent=()=>{if(st('beta.analysisConsent','')==='1'){write([{t:'Settings',row:{id:ME+'|beta.analysisConsent',value:''}},...S.Settings.filter(x=>String(x.id).startsWith('app|beta.ai|')).map(x=>({t:'Settings',del:x.id}))]); B.lastScan='';toast('AI analysis disabled and annotations cleared');}else if(confirm('Allow the family Assistant to analyze your in-app conversation with the other parent? Both parents must opt in. The configured AI provider receives relevant messages.')){setSt('beta.analysisConsent','1');toast('Opted in; both parents must agree.');}};
+  A.betaInfo=()=>sheet('<h2>Close the Loop</h2><p>'+esc(notice)+'</p><p class="small muted">Questions stay in the conversation until resolved. The beta can suggest questions locally even when the separate AI analyzer is not configured. Automatic AI reviews never create tasks or change plans.</p><div class="actions"><button class="btn gray" data-a="betaConsent">'+(participation(ME)==='paused'?'Resume on next send':'Pause AI review of my messages')+'</button><button class="btn" data-a="betaScan">Review with AI</button></div>');
+  A.betaConsent=()=>{if(participation(ME)==='paused'){setSt('beta.analysisSince','');toast('AI review will resume when you send your next message.');}else{write([{t:'Settings',row:{id:ME+'|beta.analysisSince',value:'paused'}},...S.Settings.filter(x=>String(x.id).startsWith('app|beta.ai|')).map(x=>({t:'Settings',del:x.id}))]); B.lastScan='';toast('AI review of your messages paused; annotations cleared.');}};
   async function scan(force=false) {
     if(!ME||B.scanning||B.busy||document.hidden||typingNow()||busy||outbox.length)return;
     const url=window.MOMNIE_BETA_ANALYSIS_URL; if(!url){if(force)toast('AI analysis endpoint not configured yet.');return;}
-    if(!bothConsent()){if(force)toast('Both parents must opt in first.');return;}
-    const tl=timeline(), sig=JSON.stringify(tl.map(x=>[x.id,x.time,x.text,x.m.resolved]));if(!force&&sig===B.lastScan)return;B.scanning=true;
-    try {const res=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'beta_conversation',passcode:PIN,open_ids:openItems().map(x=>x.m.id)})});const j=await res.json();if(!j.ok)throw Error(j.error||'AI review failed');if(!bothConsent())return;const prior=new Map(aiResults().map(x=>[x.message_id,JSON.stringify(x)]));const changes=(j.items||[]).filter(x=>byId('Messages',x.message_id)&&prior.get(x.message_id)!==JSON.stringify(x)).map(x=>({t:'Settings',row:{id:'app|beta.ai|'+x.message_id,value:JSON.stringify(x)}}));B.lastScan=sig;if(changes.length)await write(changes);else if(!typingNow())render();if(force)toast('Conversation reviewed');}catch(e){if(force)toast(e.message);}finally{B.scanning=false;}
+    if(!analysisActive()){if(force)toast('AI review starts when a parent sends a message after the notice.');return;}
+    const policy=participationKey();
+    const tl=timeline(), sig=JSON.stringify([policy,tl.map(x=>[x.id,x.time,x.text,x.m.resolved])]);if(!force&&sig===B.lastScan)return;B.scanning=true;
+    try {const res=await fetch(url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'beta_conversation',passcode:PIN,open_ids:openItems().map(x=>x.m.id)})});const j=await res.json();if(!j.ok)throw Error(j.error||'AI review failed');if(policy!==participationKey())return;const prior=new Map(aiResults().map(x=>[x.message_id,JSON.stringify(x)]));const changes=(j.items||[]).filter(x=>byId('Messages',x.message_id)&&prior.get(x.message_id)!==JSON.stringify(x)).map(x=>({t:'Settings',row:{id:'app|beta.ai|'+x.message_id,value:JSON.stringify(x)}}));B.lastScan=sig;if(changes.length)await write(changes);else if(!typingNow())render();if(force)toast('Conversation reviewed');}catch(e){if(force)toast(e.message);}finally{B.scanning=false;}
   }
   A.betaScan=()=>scan(true);
   function notify() {
     if(!ME)return;
     const tl=timeline(), s=new Set(tl.map(x=>x.id));
-    if(B.lastMe!==ME){B.lastMe=ME;B.known=s;if(!store.get(key('seen')))markSeen();if(window.MOMNIE_BETA_ANALYSIS_URL&&bothConsent())setTimeout(()=>scan(),3000);return;}
+    if(B.lastMe!==ME){B.lastMe=ME;B.known=s;if(!store.get(key('seen')))markSeen();if(window.MOMNIE_BETA_ANALYSIS_URL&&analysisActive())setTimeout(()=>scan(),3000);return;}
     const fresh=tl.filter(x=>x.who!==ME&&!B.known.has(x.id));B.known=s;
     if(view==='messages'&&B.tab==='chat'&&!typingNow())markSeen();
     else if(fresh.length&&!document.hidden){const x=fresh[fresh.length-1];$('betaBanner')?.remove();const b=document.createElement('button');b.id='betaBanner';b.className='beta-banner';b.dataset.a='betaMessages';b.innerHTML='<b>'+esc(x.who)+'</b><span>'+esc(x.text.slice(0,110))+'</span>';document.body.append(b);setTimeout(()=>b.remove(),6500);}
-    if(window.MOMNIE_BETA_ANALYSIS_URL&&bothConsent()){clearTimeout(B.timer);B.timer=setTimeout(()=>scan(),3000);}
+    if(window.MOMNIE_BETA_ANALYSIS_URL&&analysisActive()){clearTimeout(B.timer);B.timer=setTimeout(()=>scan(),3000);}
   }
   vFeed=()=>{const f=parseHTML(original.feed()),hero=f.querySelector('.hero'), fab=f.querySelector('.fabwrap');const wrap=document.createDocumentFragment();if(hero){const alerts=[...hero.querySelectorAll('.alert.red,.alert.amber')];if(alerts.length){const attention=document.createElement('section');attention.className='beta-panel beta-track';attention.innerHTML='<h2>Needs attention</h2>';for(const a of alerts)attention.append(a);wrap.append(attention);}wrap.append(hero);}return outer(wrap)+trackPanel(true)+'<div class="beta-shortcuts">'+btn('dailyOpen',ic('list',18)+' Daily checklist')+btn('betaGroceries',ic('cart',18)+' Groceries')+'</div>'+preview()+ (fab?fab.outerHTML:feedFab());};
   A.betaGroceries=()=>{DT='groc';A.nav('meals');};
@@ -126,7 +134,7 @@
   A.nav=v=>{if(view==='messages'){B.tab='chat';}original.nav(v);};
   // Keep production notification registrations out of the beta; the service worker is independently scoped.
   pushInit=async()=>{if(!('serviceWorker' in navigator))return;try{swReg=await navigator.serviceWorker.register('sw.js',{updateViaCache:'none'});watchForUpdates();}catch(_){}};
-  setInterval(()=>{if(window.MOMNIE_BETA_ANALYSIS_URL&&ME&&bothConsent())scan();},60000);
+  setInterval(()=>{if(window.MOMNIE_BETA_ANALYSIS_URL&&ME&&analysisActive())scan();},60000);
   const betaSplash=splash;
-  splash=force=>{betaSplash(force);if(!force&&ME&&!get('welcome',false)){put('welcome',true);const d=sheet('<div class="small muted b">MOMNIE BETA · WHAT\'S NEW</div><h2>Welcome to the beta</h2><p>Today, Planner, Tasks and Family have a new layout. Tap Messages to keep the conversation going; hold + for the Assistant.</p><p class="small muted">This version shares live family data. AI conversation analysis is not enabled until separately configured.</p><button class="btn" data-a="close">Got it</button>','splash');}};
+  splash=force=>{betaSplash(force);if(!force&&ME&&!get('notice-v2',false)){const d=sheet('<div class="small muted b">WHAT’S NEW · CLOSE THE LOOP</div><h2>Meet your conversation Assistant</h2><p>'+esc(notice)+'</p><p>It highlights unanswered questions, identifies possible to-dos and notes when an issue is settled — without interrupting your conversation.</p><p class="small muted">AI review starts when the separate analyzer is configured. You can keep messaging normally in the meantime.</p><button class="btn" data-a="close">Got it</button>','splash');d.addEventListener('close',()=>put('notice-v2',true));}if(!force&&ME&&!get('welcome',false)){put('welcome',true);const d=sheet('<div class="small muted b">MOMNIE BETA · WHAT\'S NEW</div><h2>Welcome to the beta</h2><p>Today, Planner, Tasks and Family have a new layout. Tap Messages to keep the conversation going; hold + for the Assistant.</p><p class="small muted">This version shares live family data. AI conversation analysis is not enabled until separately configured.</p><button class="btn" data-a="close">Got it</button>','splash');}};
 })();
