@@ -161,6 +161,44 @@
   const section=(title,body,action='')=>'<section class="b2-section">'+pageTitle(title,'',action)+'<div class="b2-surface">'+body+'</div></section>';
   const action=(a,label,v='',extra='')=>'<button type="button" class="b2-action" data-a="'+a+'" data-v="'+esc(v)+'" '+extra+'>'+label+'</button>';
   const miniIcon=(n)=>'<span class="b2-icon">'+ic(n,19)+'</span>';
+  // Today preferences are saved per signed-in parent, not as shared app settings.
+  const todayOptions=[
+    ['Reminders',[
+      ['cook','When I’m cooking dinner','Every day you are assigned to cook.','meals','You’re making dinner tonight: pasta'],
+      ['away','Dinner absences','When someone is not home for dinner.','home','Someone won’t be home for dinner'],
+      ['partnerWork','Other parent’s work location','Home or office and expected end time.','building','Other parent in office until 5 PM'],
+      ['birthdays','Birthdays','Family and friends’ birthdays.','cake','A friend’s birthday today'],
+      ['tasks','Tasks and daily checklist','Outstanding and due-soon tasks.','todo','3 outstanding to-dos · 1 due today'],
+      ['messages','Outstanding messages','Questions and messages needing your attention.','msg','A message needs your response'],
+      ['rides','Unassigned rides','School and activity pickups and drop-offs.','car','School pickup not assigned'],
+      ['care','Unconfirmed caretakers','Childcare still needing confirmation.','care','Caretaker not confirmed'],
+      ['conflicts','Schedule conflicts','Overlapping commitments.','alert','Two events overlap at 4 PM'],
+      ['proposals','Event proposals','Plans awaiting your confirmation.','planner','An event needs your confirmation'],
+      ['vacations','Vacation reminders','Upcoming or current time away.','sun','Vacation starts tomorrow']
+    ]],
+    ['Today card sections',[
+      ['weather','Weather and weather reminders','Forecast and weather rules.'],
+      ['work','My work location','Quick Home/Office control.'],
+      ['plan','Daily schedule','School runs, events and dinner.'],
+      ['ai','Assistant summary','AI-written headline, when available.']
+    ]]
+  ];
+  const todayKeys=new Set(todayOptions.flatMap(([,rows])=>rows.map(r=>r[0])));
+  const todayOn=k=>st('beta.today.'+k,'1')!=='0';
+  const previewToday=()=>{
+    const reminders=todayOptions[0][1].filter(r=>todayOn(r[0])).map(([k,l,d,icon,example])=>'<div class="b39-preview-rem '+(['rides','care','conflicts'].includes(k)?'urgent':'')+'">'+ic(icon,13)+'<span>'+esc(example)+'</span></div>').join('');
+    return '<div class="b39-preview-card"><div class="b39-preview-date">WEDNESDAY, DECEMBER 2</div><div class="b39-preview-greet">Good morning, '+esc(ME)+'</div>'+
+      (todayOn('ai')?'<div class="b39-preview-ai">'+ic('spark',13)+' A busy afternoon ahead.</div>':'')+
+      (todayOn('weather')?'<div class="b39-preview-weather">'+ic('cloudsun',24)+'<b>42°</b><span>Partly cloudy · High 48°</span></div>':'')+
+      (reminders?'<div class="b39-preview-label">Reminders</div><div class="b39-preview-reminders">'+reminders+'</div>':'')+
+      ((todayOn('plan')||todayOn('work'))?'<div class="b39-preview-label">Today’s plan</div><div class="b39-preview-reminders">'+(todayOn('work')?'<div class="b39-preview-work">'+ic('building',14)+'<span>My work location</span><b>Office</b><small>Home</small></div>':'')+(todayOn('plan')?'<div class="b39-preview-rem"><span>3:00 PM</span><b>School pickup</b></div><div class="b39-preview-rem"><span>6:00 PM</span><b>Family dinner</b></div>':'')+'</div>':'')+'</div>';
+  };
+  function todaySettingsHTML(){return '<div class="b39-settings-head"><h2>Today Card</h2><div class="small muted">Make Today yours. Changes affect only '+esc(ME)+' and save automatically.</div><div class="b39-preview-caption"><b>Live preview</b><span>Sample day · scroll to see more</span></div><div class="b39-preview-window" aria-label="Example Today card" id="b39-preview">'+previewToday()+'</div></div><div class="b39-settings-controls">'+todayOptions.map(([heading,rows])=>'<h3>'+esc(heading)+'</h3><div class="b39-options">'+rows.map(([k,label,desc])=>'<label class="b39-option"><span><b>'+esc(label)+'</b><small>'+esc(desc)+'</small></span><input type="checkbox" role="switch" data-c="betaTodayToggle" data-k="'+k+'" '+(todayOn(k)?'checked':'')+'></label>').join('')+'</div>').join('')+'<button class="btn gray" data-a="betaTodayReset">Reset to defaults</button><p class="small muted">These choices do not change notifications, family assignments or the Planner. The AI summary may still mention relevant plans.</p></div>';}
+  const refreshTodayPreview=()=>{const p=$('b39-preview');if(p){const y=p.scrollTop;p.innerHTML=previewToday();p.scrollTop=y;}};
+  A.betaTodayToggle=(v,el)=>{const k=el.dataset.k;if(!ME||!todayKeys.has(k))return;setSt('beta.today.'+k,v==='1'?'1':'0');refreshTodayPreview();};
+  A.betaTodayReset=()=>{if(!ME)return;write([...todayKeys].map(k=>({t:'Settings',row:{id:ME+'|beta.today.'+k,value:'1'}})));document.querySelectorAll('dialog.b39-today-settings input[data-c="betaTodayToggle"]').forEach(e=>e.checked=true);refreshTodayPreview();};
+  SETTINGS.unshift(['betaTodaySettings','feed','Today Card','Personalize your reminders and daily overview']);
+  const todayHomeOpen=A.homeOpen;A.homeOpen=k=>k==='betaTodaySettings'?sheet(todaySettingsHTML(),'b39-today-settings'):todayHomeOpen(k);
   vFeed=()=>{
     const f=parseHTML(original.feed()),hero=f.querySelector('.hero'),fab=f.querySelector('.fabwrap');
     if(!hero)return original.feed();
@@ -176,12 +214,12 @@
           remBody.append(a);
         }}else remBody.append(c);}
     }
-    const my=myOpen();for(const x of my.slice(0,3)){remBody.append(node('button','alert plain b2-message-reminder',ic('msg',17)+'<span class="grow">'+esc(x.summary)+'</span><span class="b2-muted">›</span>'));const e=remBody.lastElementChild;e.type='button';e.dataset.a='betaJump';e.dataset.v=x.m.id;}
+    const my=todayOn('messages')?myOpen():[];for(const x of my.slice(0,3)){remBody.append(node('button','alert plain b2-message-reminder',ic('msg',17)+'<span class="grow">'+esc(x.summary)+'</span><span class="b2-muted">›</span>'));const e=remBody.lastElementChild;e.type='button';e.dataset.a='betaJump';e.dataset.v=x.m.id;}
     if(my.length>3){remBody.append(node('div','b2-more',action('betaMessages','See all '+my.length+' outstanding messages ›')));}
-    out.append(greeting);if(weather.children.length)out.append(weather);
+    out.append(greeting);if(todayOn('weather')&&weather.children.length)out.append(weather);
     if(remBody.children.length){rem.append(node('div','b2-heading','<h2>Reminders</h2>'),remBody);out.append(rem);}
-    if(plan){const p=node('section','b2-section b2-todayplan');const ph=plan.querySelector('.ph');if(ph){const heading=node('div','b2-heading');const title=ph.querySelector('span');heading.innerHTML='<h2>'+esc(title?.textContent||'Today’s plan')+'</h2>'+action('planDay','Planner ›',plan.dataset.v);p.append(heading);ph.remove();}plan.classList.add('b2-surface');const me=personOf(ME);if(me){const home=workWhere(me,TODAY)==='home',working=worksOn(me,TODAY);const work=node('div','b36-worktoday','<div class="grow"><b>'+ic('building',16)+' Today’s work location</b><small>'+(!working?'Not scheduled to work today':home?'Working from home':'Working in the office')+'</small></div>'+ (working?wfhHTML(me,TODAY,{home}):action('workDay','Set work day',me.id+'|'+TODAY)));plan.prepend(work);}p.append(plan);out.append(p);}
-    const foot=hero.querySelector('.aifoot');if(foot)out.append(foot);
+    if(plan&&(todayOn('plan')||todayOn('work'))){const p=node('section','b2-section b2-todayplan');const ph=plan.querySelector('.ph');if(ph){const heading=node('div','b2-heading');const title=ph.querySelector('span');heading.innerHTML='<h2>'+esc(title?.textContent||'Today’s plan')+'</h2>'+action('planDay','Planner ›',plan.dataset.v);p.append(heading);ph.remove();}plan.classList.add('b2-surface');if(!todayOn('plan'))plan.replaceChildren();const me=personOf(ME);if(me&&todayOn('work')){const home=workWhere(me,TODAY)==='home',working=worksOn(me,TODAY);const work=node('div','b36-worktoday','<div class="grow"><b>'+ic('building',16)+' Today’s work location</b><small>'+(!working?'Not scheduled to work today':home?'Working from home':'Working in the office')+'</small></div>'+ (working?wfhHTML(me,TODAY,{home}):action('workDay','Set work day',me.id+'|'+TODAY)));plan.prepend(work);}p.append(plan);out.append(p);}
+    const foot=hero.querySelector('.aifoot');if(foot&&todayOn('ai'))out.append(foot);
     return '<div class="b2-page b2-today">'+outer(out)+'</div>'+plusMenu(FEED_ADD().filter(x=>x[2]!=='fabGroc').map(x=>x[2]==='fabPost'?['Message','msg','fabPost']:x),'Add something');
   };
   // Real calendar overview with a selected day's agenda, plus a full chronological agenda mode.
