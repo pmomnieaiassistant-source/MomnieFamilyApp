@@ -6,8 +6,8 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
 <meta name="apple-mobile-web-app-title" content="Momnie Family">
-<meta name="theme-color" media="(prefers-color-scheme: light)" content="#eef2f7">
-<meta name="theme-color" media="(prefers-color-scheme: dark)" content="#0b1220">
+<meta name="theme-color" content="#eef2f7">
+<meta name="color-scheme" content="light">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="icon" href="icons/icon-192.png">
@@ -17,10 +17,8 @@
   /* Day: light background, deep blue. Night (phone in Dark Mode): dark navy, very light blue. */
   :root { --bg:#eef2f7; --card:#fff; --text:#0f172a; --muted:#475569; --line:#dfe5ee; --soft:#eef2f8; --accent:#1e40af; --onacc:#fff; --accsoft:#dde6fb; --asst:#6b3fc4; --asstbg:#f3eefe;
           --green:#0f6b3e; --red:#b4233a; --amber:#7a4b00; --redbg:#ffe8ec; --amberbg:#fdecc8; --greenbg:#dcf3e6; --grad:var(--accent); --blur:rgba(238,242,247,.86);
-          --shadow:0 1px 2px rgba(15,23,42,.05), 0 6px 18px rgba(15,23,42,.07); --shadow-sm:0 1px 3px rgba(15,23,42,.12); color-scheme:light dark; }
-  @media (prefers-color-scheme: dark) { :root { --asst:#c9b6ff; --asstbg:#221a3d; --bg:#0b1220; --card:#151e30; --text:#f1f5f9; --muted:#a3b3ca; --line:#24314b; --soft:#1d2840; --accent:#bfdbfe; --onacc:#0b1220; --accsoft:#1f3052;
-          --green:#86e3b7; --red:#ff9aab; --amber:#f5c66b; --redbg:#3d1219; --amberbg:#3a2a07; --greenbg:#0f3326; --blur:rgba(11,18,32,.86);
-          --shadow:0 8px 22px rgba(0,0,0,.35); --shadow-sm:0 1px 3px rgba(0,0,0,.4); } }
+          --shadow:0 1px 2px rgba(15,23,42,.05), 0 6px 18px rgba(15,23,42,.07); --shadow-sm:0 1px 3px rgba(15,23,42,.12); color-scheme:light; }   /* light only: no dark scheme */
+
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
   body { margin:0; font:16px -apple-system,"SF Pro Text","Inter",system-ui,sans-serif; background:var(--bg); color:var(--text);
          -webkit-font-smoothing:antialiased; }
@@ -266,8 +264,7 @@
   .wkt { border:0; border-radius:12px; padding:7px 9px; font:inherit; font-size:13px; line-height:1.2; font-weight:600; text-align:left; overflow:hidden; min-height:44px; display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; word-break:break-word; }
   .wkt.camp { background:#e3f4e8; color:#1f6f37; } .wkt.away { background:repeating-linear-gradient(135deg, #eceff3 0 6px, #e2e6ec 6px 12px); color:#7a8494; }
   .wkt.gap { background:#fde8eb; color:#b3263b; box-shadow:inset 0 0 0 1.5px #f2a3ae; } .wkt.partial { background:#fdf1dc; color:#8a5a00; } .wkt.school { background:transparent; color:var(--muted); font-weight:500; }
-  @media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) .wkt.camp { background:#173a24; color:#8fdba6; } :root:not([data-theme="light"]) .wkt.gap { background:#3a1a20; color:#f3a3af; box-shadow:inset 0 0 0 1.5px #6b2a35; } :root:not([data-theme="light"]) .wkt.partial { background:#3a2c12; color:#f0c674; } :root:not([data-theme="light"]) .wkt.away { background:repeating-linear-gradient(135deg, #222a36 0 6px, #1c232e 6px 12px); color:#8b95a5; } }
-  :root[data-theme="dark"] .wkt.camp { background:#173a24; color:#8fdba6; } :root[data-theme="dark"] .wkt.gap { background:#3a1a20; color:#f3a3af; box-shadow:inset 0 0 0 1.5px #6b2a35; } :root[data-theme="dark"] .wkt.partial { background:#3a2c12; color:#f0c674; } :root[data-theme="dark"] .wkt.away { background:repeating-linear-gradient(135deg, #222a36 0 6px, #1c232e 6px 12px); color:#8b95a5; }
+
   .offlist { display:flex; flex-wrap:wrap; gap:6px; margin-top:10px; } .soffbox { margin:6px 0 0; } .soffbox .li { padding:10px 14px; } .wkd b { font-size:13px; } .wkd .muted { font-size:12px; font-weight:500; } .offmonth { margin-top:14px; } .offhead { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:6px; }
   .offgrid { display:grid; grid-template-columns:repeat(5, 1fr); gap:6px; } .offgrid > span { text-align:center; font-size:11px; font-weight:700; color:var(--muted); }
   .offday { border:1px solid var(--line); background:var(--card); color:var(--text); border-radius:10px; padding:8px 0; font:inherit; font-size:15px; } .offday.on { background:#e0566a; border-color:#e0566a; color:#fff; font-weight:700; } .offday.today { outline:2px solid var(--accent); outline-offset:-2px; } .cc.gap { background:#e0566a; } .cc.off { background:var(--line); }
@@ -512,7 +509,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.69 · Dec 2, 2026';
+const APP_VERSION = '16.70 · Dec 2, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
