@@ -509,7 +509,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '16.70 · Dec 2, 2026';
+const APP_VERSION = '16.71 · Dec 2, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -2867,11 +2867,11 @@ function campsSchedTab() { const ks = campKids(), st = campStats();
     const tap = w.s === 'camp' && w.camps.length === 1 ? `data-a="open" data-t="Camps" data-id="${esc(w.camps[0].id)}"` : w.s === 'gap' || w.s === 'partial' ? `data-a="campBook" data-v="${esc(k)}|${wk.w}"` : `data-a="campWeek" data-v="${wk.w}"`;
     return `<button class="wkt ${w.s}" ${tap}>${w.s === 'camp' ? esc(nm) : w.s === 'away' ? 'Away' : w.s === 'partial' ? 'Partly' + (nm ? ': ' + esc(nm) : '') : w.s === 'gap' ? '+ Add' + (w.days < 5 ? ' · ' + w.offs.map(d => DAYS[dowIdx(d)]).join(', ') : '') : 'School'}</button>`; };
   const sections = groups.map(g => { const offW = k => g.weeks.filter(wk => weekStatus(k, wk).s !== 'school').length, filled = k => g.weeks.filter(wk => ['camp', 'away'].includes(weekStatus(k, wk).s)).length;
-    const kk = ks.filter(k => offW(k) > 0), inSchool = ks.filter(k => !offW(k));
+    const kk = ks;   // every kid gets a column, even one with school that whole break
     return `<div class="sect">${esc(g.name)} <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">· ${fmtDate(g.weeks[0].w)} – ${fmtDate(addDays(g.weeks[g.weeks.length - 1].w, 4))}</span></div>
-      <div class="box wkgrid" style="--n:${kk.length}"><div class="wkrow head"><span></span>${kk.map(k => `<span>${esc(k)} <i class="${filled(k) === offW(k) ? 'muted' : 'red'}">${filled(k)}/${offW(k)}</i></span>`).join('')}</div>` +
+      <div class="box wkgrid" style="--n:${kk.length}"><div class="wkrow head"><span></span>${kk.map(k => `<span>${esc(k)} ${offW(k) ? `<i class="${filled(k) === offW(k) ? 'muted' : 'red'}">${filled(k)}/${offW(k)}</i>` : '<i class="muted">school</i>'}</span>`).join('')}</div>` +
       g.weeks.map((wk, n) => `<div class="wkrow"><span class="wkd" data-a="campWeek" data-v="${wk.w}"><b>Week ${n + 1}</b><br><span class="muted">${fmtDate(wk.w)}</span></span>${kk.map(k => tile(k, wk)).join('')}</div>`).join('') +
-      (inSchool.length ? `<div class="small muted" style="padding:6px 2px 0">${esc(joinNames(inSchool))} ${inSchool.length === 1 ? 'has' : 'have'} school these weeks.</div>` : '') + `</div>`; }).join('');
+      `</div>`; }).join('');
   const smallHTML = small.length ? `<div class="sect">Single days off</div><div class="box">` + small.map(wk => { const ds = wk.days.filter((d, i) => ks.some(k => wk.per[k][i])), gapKids = ks.filter(k => ['gap', 'partial'].includes(weekStatus(k, wk).s));
       return `<div class="li" data-a="campWeek" data-v="${wk.w}"><div class="grow"><div class="ti">${ds.map(fmtDay).join(', ')}</div><div class="small muted">${esc(wk.why.join(' · '))}</div></div><span class="small ${gapKids.length ? 'red' : 'muted'}">${gapKids.length ? 'Not covered' : 'All set'}</span></div>`; }).join('') + `</div>` : '';
   const due = campSess().flatMap(r => CAMP_DUE.filter(([k]) => r[k] && r[k] >= TODAY).map(([k, l, amt]) => ({ d: r[k], r, l, a: amt && r[amt] }))).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 8)
