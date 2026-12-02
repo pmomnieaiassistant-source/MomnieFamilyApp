@@ -1,0 +1,20 @@
+{
+  "framework": null,
+  "buildCommand": "mkdir -p dist && cp index.html manifest.json sw.js config.js beta-ui.js beta-ui.css dist/ && cp -R icons fonts dist/",
+  "outputDirectory": "dist",
+  "headers": [
+    {
+      "source": "/(.*)",
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    }
+  ]
+}
