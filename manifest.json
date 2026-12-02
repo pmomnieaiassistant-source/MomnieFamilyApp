@@ -1,12 +1,27 @@
 {
-  "name": "Momnie Family",
-  "short_name": "Momnie Family",
+  "name": "Momnie Family Beta",
+  "short_name": "Momnie Beta",
   "scope": "./",
   "display": "standalone",
   "background_color": "#eef2f7",
   "theme_color": "#eef2f7",
   "icons": [
-    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
-    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
-  ]
+    {
+      "src": "icons/beta-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ],
+  "id": "./"
 }
