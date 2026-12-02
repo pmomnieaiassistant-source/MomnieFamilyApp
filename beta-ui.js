@@ -222,13 +222,21 @@
   };
   A.betaFamilyNow=()=>{B.familyNow=!B.familyNow;render();};
   // Tasks: daily checklist progress + visible scope and completion toggles, grouped by deadline.
+  const sharedLists=()=>{
+    const active=S.Lists.map(r=>({r,items:listItems(r)})).filter(x=>x.items.some(i=>!i.d)).sort((a,b)=>String(b.r.time||'').localeCompare(String(a.r.time||'')));
+    const cards=active.map(({r,items})=>{
+      const remaining=items.filter(x=>!x.d).length;
+      return '<div class="b31-listcard"><button class="b31-listtitle" data-a="open" data-t="Lists" data-id="'+esc(r.id)+'">'+miniIcon('list')+'<span class="grow"><b>'+esc(r.title)+'</b><small>'+remaining+' remaining · '+(items.length-remaining)+' of '+items.length+' done</small></span>'+ic('chev',18)+'</button><div class="b31-listitems">'+items.map((x,i)=>x.d?'':'<label><input type="checkbox" data-c="listTick" data-k="'+esc(r.id)+'|'+i+'"><span>'+esc(x.t)+'</span></label>').join('')+'</div></div>';
+    }).join('');
+    return section('Shared lists'+(active.length?' · '+active.length:''),cards||'<div class="b31-listempty">No unfinished lists.</div>',action('homeOpen','All lists ›','lists'));
+  };
   vTodo=()=>{
     if(!TD.who)TD.who=[ME,''];const native=TD.menu?parseHTML(original.todo()):null,menu=native?.querySelector('.rbar'),open=S.Todos.filter(t=>t.status!=='Done'),done=S.Todos.filter(t=>t.status==='Done'),isDone=TD.tab==='done';
     const all=(isDone?done:open).filter(t=>TD.who.includes(t.assignee)&&(!TD.type||t.type===TD.type)).sort((a,b)=>isDone?String(b.doneOn||'').localeCompare(a.doneOn||''):String(a.due||'9999').localeCompare(b.due||'9999'));
     const daily=dailyToday(),completed=daily.filter(dailyDone).length;
     const top='<div class="b2-taskheader">'+pageTitle(isDone?'Completed':'Your tasks',all.length+' '+(isDone?'completed':'open')+' · '+open.filter(t=>TD.who.includes(t.assignee)&&t.due&&t.due<TODAY).length+' overdue',action('betaTaskFilter',ic('menu',20),'','aria-label="Task filters"'))+'</div>';
     let groups=[];if(isDone)groups=[['Recently completed',all.slice(0,60)]];else if(TD.sort==='type'){groups=[...new Set(all.map(t=>t.type))].map(k=>[(byId('TodoTypes',k)||{}).name||'Other',all.filter(t=>t.type===k)]);}else groups=[['Overdue',all.filter(t=>t.due&&t.due<TODAY)],['Today',all.filter(t=>t.due===TODAY)],['Upcoming',all.filter(t=>t.due>TODAY)],['No due date',all.filter(t=>!t.due)]];
-    return '<div class="b2-page b2-tasks">'+top+groups.filter(g=>g[1].length).map(([n,rows])=>section(n+' · '+rows.length,rows.map(todoRow).join(''))).join('')+(!all.length?'<div class="b2-empty">'+(isDone?'Nothing completed yet.':'You’re all caught up.')+'</div>':'')+section('Shared lists','<button class="b2-listlink" data-a="homeOpen" data-v="lists">'+miniIcon('list')+'<span class="grow">View family lists</span>'+ic('chev',18)+'</button>')+'</div>'+plusMenu(TODO_ADD(),'Add a task')+'<button class="padtab" data-a="dailyOpen" aria-label="Open the daily checklist"><span class="rings"></span><span class="lbl2">Daily checklist</span></button>';
+    return '<div class="b2-page b2-tasks">'+top+sharedLists()+groups.filter(g=>g[1].length).map(([n,rows])=>section(n+' · '+rows.length,rows.map(todoRow).join(''))).join('')+(!all.length?'<div class="b2-empty">'+(isDone?'Nothing completed yet.':'You’re all caught up.')+'</div>':'')+'</div>'+plusMenu(TODO_ADD(),'Add a task')+'<button class="padtab" data-a="dailyOpen" aria-label="Open the daily checklist"><span class="rings"></span><span class="lbl2">Daily checklist</span></button>';
   };
   A.betaTaskFilter=()=>sheet(()=>'<h2>Task filters</h2><div class="b3-filterlabel">Status</div><div class="b2-seg">'+[['open','Open'],['done','Done']].map(([k,l])=>'<button class="'+(TD.tab===k?'on':'')+'" data-a="tdTab" data-v="'+k+'">'+l+'</button>').join('')+'</div><div class="b3-filterlabel">Assigned to</div><div class="b3-filterlist">'+[[ME,'Mine'],['','Unassigned'],[other(),other()]].map(([k,l])=>'<label><span class="grow">'+esc(l)+'</span><input type="checkbox" data-c="betaTaskWho" data-k="'+esc(k)+'" '+(TD.who.includes(k)?'checked':'')+'></label>').join('')+'</div><div class="b3-filterlabel">Type</div><div class="rmtags">'+[['','All types'],...S.TodoTypes.map(t=>[t.id,t.name])].map(([k,l])=>'<button class="chip '+(TD.type===k?'on':'')+'" data-a="betaTaskType" data-v="'+esc(k)+'">'+esc(l)+'</button>').join('')+'</div><div class="b3-filterlabel">Sort by</div><div class="b2-seg">'+[['date','Due date'],['type','Type']].map(([k,l])=>'<button class="'+(TD.sort===k?'on':'')+'" data-a="betaTaskSort" data-v="'+k+'">'+l+'</button>').join('')+'</div><div class="actions"><button class="btn gray" data-a="betaTaskReset">Reset</button><button class="btn" data-a="close">Done</button></div>','b3-filter-sheet');
   A.betaTaskWho=(on,el)=>{const k=el.dataset.k;TD.who=on?[...new Set(TD.who.concat(k))]:TD.who.filter(x=>x!==k);refresh();};
@@ -254,7 +262,27 @@
   document.querySelectorAll('nav.bottom button').forEach(b=>{const s=b.querySelector('span');if(s&&TITLES[b.dataset.v])s.textContent=TITLES[b.dataset.v];});
   const hdr=$('hdrAsk');hdr.insertAdjacentHTML('beforebegin','<button class="icon-btn beta-msg" id="betaMsg" data-a="betaMessages" aria-label="Messages"></button>');
   const back=document.createElement('button');back.id='betaBack';back.className='icon-btn';back.dataset.a='betaBack';back.setAttribute('aria-label','Back');back.innerHTML=ic('left',22);back.hidden=true;$('title').before(back);
-  render=()=>{const was=view==='messages',v=$('view'),old=chatScroll(),oldCalendar=v.querySelector('.b2-calendar'),calX=oldCalendar?.scrollLeft||0,y=old?old.scrollTop:v.scrollTop,atEnd=!old||old.scrollHeight-old.clientHeight-y<110; if(was&&ME){$('title').textContent='Messages';$('hdrAsk').style.display=aiCanUse()?'':'none';document.querySelectorAll('nav.bottom button').forEach(b=>b.className=b.dataset.v==='home'?'on':'');v.innerHTML=conversation();stackFitAll();stackWatch();if(B.tab==='chat'){const t=chatScroll();if(t)t.scrollTop=atEnd?t.scrollHeight:y;}else scrollToY(y);}else original.render();v.classList.toggle('beta-messages',was);v.classList.toggle('b3-chat-active',was&&B.tab==='chat');v.dataset.screen=view;if(view==='planner'){const calendar=v.querySelector('.b2-calendar');if(calendar)calendar.scrollLeft=calX;}back.hidden=!was;$('betaMsg').hidden=!ME;notify();badge();};
+  // Reserve actual space for the composer and tabs, including iOS keyboard resize.
+  let chatViewportFrame=0, chatFullHeight=0;
+  function fitChatViewport(){
+    const active=view==='messages'&&B.tab==='chat'&&!!ME;
+    document.body.classList.toggle('b31-chat-layout',active);
+    if(!active){chatFullHeight=0;document.body.classList.remove('b31-keyboard');document.body.style.removeProperty('--b31-height');return;}
+    const vv=window.visualViewport,height=vv?.height||window.innerHeight,focused=document.activeElement?.id==='betaDraft';
+    if(!focused)chatFullHeight=height;else chatFullHeight=Math.max(chatFullHeight,height);
+    document.body.style.setProperty('--b31-height',Math.round(height)+'px');
+    document.body.classList.toggle('b31-keyboard',focused&&Math.max(chatFullHeight,window.innerHeight)-height>100);
+  }
+  function queueChatFit(){cancelAnimationFrame(chatViewportFrame);chatViewportFrame=requestAnimationFrame(()=>{const t=chatScroll(),nearEnd=!!t&&t.scrollHeight-t.scrollTop-t.clientHeight<100;fitChatViewport();if(nearEnd)chatBottom();});}
+  window.visualViewport?.addEventListener('resize',queueChatFit);
+  window.addEventListener('resize',queueChatFit);
+  document.addEventListener('focusin',queueChatFit);document.addEventListener('focusout',queueChatFit);
+  render=()=>{const was=view==='messages',v=$('view'),old=chatScroll(),oldCalendar=v.querySelector('.b2-calendar'),calX=oldCalendar?.scrollLeft||0,y=old?old.scrollTop:v.scrollTop,atEnd=!old||old.scrollHeight-old.clientHeight-y<110;
+    const chat=was&&B.tab==='chat'&&!!ME;v.classList.toggle('beta-messages',was);v.classList.toggle('b3-chat-active',chat);v.dataset.screen=view;fitChatViewport();
+    if(was&&ME){$('title').textContent='Messages';$('hdrAsk').style.display=aiCanUse()?'':'none';document.querySelectorAll('nav.bottom button').forEach(b=>b.className=b.dataset.v==='home'?'on':'');v.innerHTML=conversation();stackFitAll();stackWatch();if(chat){const t=chatScroll();if(t)t.scrollTop=atEnd?t.scrollHeight:y;}else scrollToY(y);}
+    else original.render();
+    if(view==='planner'){const calendar=v.querySelector('.b2-calendar');if(calendar)calendar.scrollLeft=calX;}back.hidden=!was;$('betaMsg').hidden=!ME;notify();badge();
+  };
   A.nav=v=>{if(view==='messages'){B.tab='chat';}if(v==='planner'){B.selectedDay=TODAY;}original.nav(v);};
   // Keep production notification registrations out of the beta; the service worker is independently scoped.
   pushInit=async()=>{if(!('serviceWorker' in navigator))return;try{swReg=await navigator.serviceWorker.register('sw.js',{updateViaCache:'none'});watchForUpdates();}catch(_){}};
