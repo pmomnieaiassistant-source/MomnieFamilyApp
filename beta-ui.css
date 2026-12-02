@@ -349,3 +349,63 @@ body dialog.b32-detail-card:not(.splash){background:#f3f5f9;color:var(--b2-ink);
 body>nav.bottom{z-index:12;touch-action:manipulation;pointer-events:auto}
 body>nav.bottom>button{touch-action:manipulation;pointer-events:auto}
 body>nav.bottom>button>*{pointer-events:none}
+
+/* 0.3.6: compact daily view, shared Assistant, direct controls and unified detail footer. */
+.b2-today{padding-top:10px}
+.b2-today .b2-greeting{margin-bottom:10px;padding:2px 0}
+.b2-today .b2-greeting>div:nth-of-type(2){font-size:25px!important;color:var(--b2-blue)}
+.b2-today .b2-weather{padding:10px 13px;margin-bottom:13px;background:linear-gradient(145deg,#e9f1fc,#fff 76%);border-color:#d5e1f2}
+.b2-today .b2-weather .wxrow{margin-top:3px}
+.b2-today .b2-weather .tiles3>div{padding:5px 8px}
+.b2-today .b2-section{margin-bottom:13px}
+.b2-today .b2-heading{margin-bottom:5px;min-height:30px}
+.b2-today .b2-reminders .alert{padding:8px 12px;min-height:40px;font-size:13px}
+.b2-today .b2-reminders .alert.red{color:#9c2639;background:#fff4f5!important}
+.b2-today .b2-reminders .alert.amber{color:#80581f;background:#fff9ec!important}
+.b2-today .b2-todayplan .prow{min-height:40px;padding:8px 0;font-size:14px}
+.b2-today .b2-todayplan .plan{background:linear-gradient(180deg,#eff4fd 0,#fff 90px)}
+.b36-worktoday{display:flex;align-items:center;gap:8px;padding:10px 0;border-bottom:1px solid #dce5f2}
+.b36-worktoday b{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:650;color:var(--b2-blue)}
+.b36-worktoday small{display:block;color:var(--b2-muted);font-size:12px;margin-top:4px}
+.b36-worktoday .wseg,.b36-work-controls .wseg{display:flex;flex-shrink:0;margin:0}
+.b36-worktoday .wseg button,.b36-work-controls .wseg button{min-height:36px;padding:7px 8px;font-size:12px}
+.b36-work-controls{display:flex;align-items:center;gap:3px;flex-shrink:0}
+.b36-work-controls .icon-btn{width:28px;height:36px}
+.b36-date-reset{background:none;border:0;text-align:left;color:var(--b2-ink);padding:0;min-height:44px}
+.b2-calcontrols .b2-action:nth-child(3){background:transparent;border:0;min-height:42px}
+.b2-tasks .check.sq{border-radius:7px}
+.b2-tasks .done .ti{color:var(--b2-muted);text-decoration:line-through}
+.b2-tasks .done .check{background:#1e40af;color:#fff}
+.b2-tasks .done .small{opacity:.8}
+.b36-message-tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;background:#e7ebf2;padding:4px;border-radius:14px}
+.b36-message-tabs button{display:flex;align-items:center;justify-content:center;gap:8px;border:0;background:transparent;color:#66758a;border-radius:10px;padding:8px;min-height:51px;text-align:left;font-size:14px;font-weight:650}
+.b36-message-tabs button.on{background:white;color:#1e40af;box-shadow:0 1px 4px #17243b12}
+.b36-message-tabs .av{width:30px;height:30px}
+.b36-message-tabs small{display:block;font-size:10px;font-weight:400;margin-top:3px}
+.b36-family-tools{display:flex;justify-content:flex-end;gap:3px;margin:2px 0 -2px}
+.b36-family-tools .b3-chat-icon{height:32px;width:36px}
+.b36-assist-caption{display:flex;align-items:center;justify-content:space-between;color:var(--b2-muted);font-size:12px;padding:2px 0}
+.b36-assist-caption .b2-action{min-height:30px}
+.b36-assist-thread .b36-assist-turn{display:flex;flex-direction:column;gap:7px;margin-bottom:6px;flex:none}
+.b36-assist-turn .bub{max-width:92%;padding:11px 13px;margin:0;border:1px solid var(--b2-border);border-radius:15px;font-size:15px;line-height:1.45}
+.b36-assist-turn .bub.me{align-self:flex-end;background:#e2eafb;color:var(--b2-ink)}
+.b36-assist-turn .bub.ai{align-self:flex-start;background:white;border-left:3px solid #8b62c7}
+.b36-assist-turn .bub .small{margin-bottom:5px;font-size:11px}
+.b36-assist-turn .bub textarea{width:100%;font-size:16px;resize:vertical;border:1px solid var(--b2-border);background:#f6f8fb}
+.b36-assist-composer textarea[data-askdraft]{width:100%;max-height:110px;min-height:46px;font-size:16px;resize:none;border:1px solid var(--b2-border);background:#f6f8fb;padding:10px;border-radius:13px}
+.b36-assist-composer .askbar{display:flex;gap:6px;align-items:center;flex-wrap:wrap;margin-top:5px}
+.b36-assist-composer .askbar .btn{min-height:36px;font-size:13px}
+.b36-assist-answer{display:flex;flex-direction:column;gap:5px;margin-top:8px}
+.b36-assist-answer .btn{align-self:flex-end}
+.b36-fieldchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:9px}
+.b36-fieldchips .chip{font-size:12px;min-height:34px;color:var(--b2-blue);background:var(--b2-soft)}
+.b36-template-preview{white-space:pre-wrap;line-height:1.5;padding:13px;background:#f0f4fa;border-radius:12px;font-size:15px}
+#b36-template{width:100%;margin-top:10px;font-size:16px;min-height:130px}
+.b32-detail-card .b36-comment-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}
+.b32-detail-card .b36-comment-heading h3{font-size:16px;font-weight:680;margin:0}
+.b32-detail-card .b36-comment-heading .pfoot{display:flex;align-items:center}
+.b32-detail-card .b36-comment-heading .rxb{min-height:34px;min-width:34px}
+.b32-detail-card .b36-comment-attach{border:0;background:transparent;color:var(--b2-blue);width:36px;height:42px;flex:none;display:grid;place-items:center;padding:0}
+.b32-detail-card .b36-comment-files{margin-top:10px;padding-top:6px;border-top:1px solid var(--b2-border)}
+.b32-detail-card .b36-comment-files:empty{display:none}
+@media(max-width:380px){.b36-message-tabs button{gap:4px;padding:5px}.b36-work-controls .wseg button{padding:6px 5px}.b36-worktoday small{font-size:11px}}
