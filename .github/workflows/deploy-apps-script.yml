@@ -20,6 +20,24 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check the script for mistakes before deploying
+        # Stops here if any script file has a syntax error or appsscript.json is broken,
+        # so the working version stays live. Prints file names only, never contents.
+        run: |
+          bad=0; tmp="$RUNNER_TEMP/syntax"; mkdir -p "$tmp"
+          for f in apps-script/*.gs apps-script/*.js; do
+            [ -f "$f" ] || continue
+            cp "$f" "$tmp/check.js"
+            if node --check "$tmp/check.js" 2> "$tmp/err.txt"; then echo "OK: $(basename "$f")"
+            else line=$(grep -oE 'check\.js:[0-9]+' "$tmp/err.txt" | head -1 | cut -d: -f2); echo "::error::$(basename "$f") has a syntax error near line ${line:-?}. Not deploying."; bad=1; fi
+          done
+          if [ -f apps-script/appsscript.json ]; then
+            if python3 -c "import json,sys; json.load(open(sys.argv[1]))" apps-script/appsscript.json 2>/dev/null; then echo "OK: appsscript.json"
+            else echo "::error::appsscript.json is not valid JSON. Not deploying."; bad=1; fi
+          fi
+          rm -rf "$tmp"
+          exit $bad
+
       - name: Check setup
         id: check
         env:

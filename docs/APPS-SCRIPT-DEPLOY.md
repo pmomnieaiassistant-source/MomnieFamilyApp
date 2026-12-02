@@ -28,6 +28,8 @@ The project has two files, `Code.gs` and `Push.js` (iPhone push notifications). 
 
 Every merge to `main` that changes `apps-script/` deploys automatically. Check the run under the repo's Actions tab. To deploy without a change, run "Deploy Apps Script" from the Actions tab.
 
+Before deploying, the workflow checks every `.gs`/`.js` file in `apps-script/` for syntax errors and checks that `appsscript.json` is valid JSON. If anything is broken, the run fails with "has a syntax error near line N. Not deploying." and the previous version stays live. Fix the file and push again. This catches typos such as a missing bracket, not logic mistakes.
+
 If the login ever stops working (Google revokes it, or you change your password), run `clasp login --no-localhost` again and update the `CLASP_RC_B64` secret.
 
 The workflow uses clasp 3. A login made with clasp 2 (which saves `token` instead of `tokens.default`) will not work with it, so log in with clasp 3. Check with `clasp --version`.
