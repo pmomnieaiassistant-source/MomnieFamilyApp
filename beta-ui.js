@@ -24,7 +24,7 @@
   const notice='The family AI Assistant (Claude) reviews in-app messages to identify questions, commitments and agreed plans, and can update your shared family schedule and tasks. Sending a message after this notice enables review of your new messages. It does not read SMS or iMessage.';
   const noteSend=when=>{if(!participating(ME)&&(get('notice-v3',false)||view==='messages')){setSt('beta.analysisSince',when||stamp());B.lastScan='';}};
   const analyzerOn=()=>aiCanUse();
-  const aiResults=()=>analysisActive()?S.Settings.filter(x=>String(x.id).startsWith('app|beta.ai|')).flatMap(x=>{try{return [JSON.parse(x.value)];}catch(_){return [];}}):[];
+  const aiResults=()=>analysisActive()?S.Settings.filter(x=>String(x.id).startsWith('app|beta.ai|')).flatMap(x=>{try{const v=JSON.parse(x.value);return v&&typeof v==='object'&&!Array.isArray(v)&&typeof v.message_id==='string'?[v]:[];}catch(_){return [];}}):[];
   const manual = () => Object.fromEntries(S.Settings.filter(x=>String(x.id).startsWith('app|beta.track|')).flatMap(x=>{try{return [[x.id.slice('app|beta.track|'.length),JSON.parse(x.value)]];}catch(_){return [];}}));
   const looks = s => /\?\s*$|^(?:can|could|would|will|did|do|does|are|is|have|has|should|when|where|who|what|how)\b/i.test(s.trim()) ? 'question' : /\b(?:we need to|we should|please remember to|don't forget to|can you|could you|would you)\b/i.test(s) ? 'action' : '';
   const isQuestion = m => m.kind==='question' && !qShared(m);
@@ -45,8 +45,8 @@
     });
   }
   const openItems = () => tracked().filter(x=>x.status!=='resolved');
-  const myOpen = () => openItems().filter(x=>x.owner===ME||x.owner==='Unassigned'||x.owner.split(', ').includes(ME));
-  const label = x => x.status==='resolved'?'Resolved':x.status==='in_progress'?'In progress':x.source==='Possible'?'Possible '+x.kind.toLowerCase():x.kind+' open';
+  const myOpen = () => openItems().filter(x=>x.owner===ME||x.owner==='Unassigned'||String(x.owner||'').split(', ').includes(ME));
+  const label = x => x.status==='resolved'?'Resolved':x.status==='in_progress'?'In progress':x.source==='Possible'?'Possible '+String(x.kind||'Question').toLowerCase():x.kind+' open';
   const link = (id,txt) => btn('betaJump',esc(txt),'data-v="'+esc(id)+'"');
   const count = () => unseen().length;
   function badge() { const h=$('betaMsg'); if(!h||!ME)return; const n=count(), o=myOpen().length; h.innerHTML=ic('msg',23)+(n?'<i>'+Math.min(n,99)+'</i>':o?'<i class="beta-dot"></i>':''); h.setAttribute('aria-label','Messages: '+n+' unread, '+o+' outstanding'); }
@@ -338,9 +338,45 @@
     const chat=was&&B.tab==='chat'&&!!ME;v.classList.toggle('beta-messages',was);v.classList.toggle('b3-chat-active',chat);v.dataset.screen=view;fitChatViewport();
     if(was&&ME){$('title').textContent='Messages';$('hdrAsk').style.display=aiCanUse()?'':'none';document.querySelectorAll('nav.bottom button').forEach(b=>b.className=b.dataset.v==='home'?'on':'');paintConversation(v,chat);if(!chat){stackFitAll();stackWatch();scrollToY(y);}}
     else original.render();
-    if(view==='planner'){const calendar=v.querySelector('.b2-calendar');if(calendar)calendar.scrollLeft=calX;}back.hidden=!was;$('betaMsg').hidden=!ME;notify();badge();
+    if(view==='planner'){const calendar=v.querySelector('.b2-calendar');if(calendar)calendar.scrollLeft=calX;}back.hidden=!was;$('betaMsg').hidden=!ME;try{notify();}catch(e){console.warn('Beta notification refresh failed',e.name);}try{badge();}catch(e){console.warn('Beta message badge refresh failed',e.name);}
   };
-  A.nav=v=>{if(view==='messages'){B.tab='chat';}if(v==='planner'){B.selectedDay=TODAY;}original.nav(v);};
+  // Tab navigation is independent of the general click dispatcher and swipe suppression.
+  const tabNames=new Set(['feed','planner','todo','meals','home']);
+  function navigateTab(v){
+    if(!tabNames.has(v))return original.nav(v);
+    const input=$('betaDraft');if(input&&document.activeElement===input)input.blur();
+    cancelAnimationFrame(chatViewportFrame);
+    B.tab='chat';FABON=false;
+    if(v==='planner')B.selectedDay=TODAY;
+    try{original.nav(v);}
+    catch(e){
+      console.warn('Beta tab render failed',v,e.name);
+      // A failing redesigned view must not strand the user on the previous tab.
+      // Render the original view for this visit, leaving all data and other tabs unchanged.
+      view=v;fitChatViewport();const el=$('view');
+      el.classList.remove('beta-messages','b3-chat-active');el.dataset.screen=v;
+      back.hidden=true;$('title').textContent=TITLES[v];
+      document.querySelectorAll('nav.bottom button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+      try{const fn=({feed:original.feed,planner:original.planner,todo:original.todo,meals:original.dinner,home:original.home})[v];el.innerHTML=fn();stackFitAll();stackWatch();scrollToY(0);toast('Showing the standard layout for this tab.');}
+      catch(err){console.warn('Standard tab render failed',v,err.name);el.innerHTML='<div class="empty">This tab could not load.<br><br><button class="btn" data-a="nav" data-v="'+v+'">Try again</button></div>';}
+    }
+  }
+  A.nav=navigateTab;
+  const bottomNav=document.querySelector('nav.bottom');
+  let tabPress=null,lastTouchTab=null;
+  bottomNav.addEventListener('pointerdown',e=>{const b=e.target.closest?.('button[data-a="nav"]');if(!b||e.button>0||e.pointerType==='mouse')return;tabPress={id:e.pointerId,v:b.dataset.v,x:e.clientX,y:e.clientY};});
+  bottomNav.addEventListener('pointercancel',()=>{tabPress=null;});
+  bottomNav.addEventListener('pointerup',e=>{
+    const p=tabPress;tabPress=null;const b=e.target.closest?.('button[data-a="nav"]');
+    if(!p||p.id!==e.pointerId||!b||p.v!==b.dataset.v||Math.hypot(e.clientX-p.x,e.clientY-p.y)>15)return;
+    lastTouchTab={v:p.v,at:Date.now()};navigateTab(p.v);
+  });
+  bottomNav.addEventListener('click',e=>{
+    const b=e.target.closest?.('button[data-a="nav"]');if(!b)return;
+    e.preventDefault();e.stopPropagation();
+    if(lastTouchTab&&lastTouchTab.v===b.dataset.v&&Date.now()-lastTouchTab.at<750){lastTouchTab=null;return;}
+    navigateTab(b.dataset.v);
+  });
   // Keep production notification registrations out of the beta; the service worker is independently scoped.
   pushInit=async()=>{if(!('serviceWorker' in navigator))return;try{swReg=await navigator.serviceWorker.register('sw.js',{updateViaCache:'none'});watchForUpdates();}catch(_){}};
   setInterval(()=>{if(ME&&analyzerOn()&&analysisActive())scan();},60000);
