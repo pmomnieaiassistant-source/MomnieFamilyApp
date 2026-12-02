@@ -1006,7 +1006,7 @@ const mailWho = tags => { const tg = list(tags); return tg.length ? tg.join(', '
 let MS = { tags: [], n: '25', which: 'left' }, MFILT = 'left', ENV = null;
 // ----- Confirm addresses by text: pick households (select mode, or a tag), then text each one, one at a time -----
 let CSEL = null, CSELT = 'households';   // null = not selecting; otherwise a Set of household ids (or person ids in the People view)
-const CONFIRM_DEFAULT = 'Hey, are you guys still at <address>?';
+const CONFIRM_DEFAULT = 'Hey [First Name]! Are you still at this address?\n\n[Mailing Address]';
 const confirmTpl = () => ((byId('Settings', 'app|confirmText') || {}).value || CONFIRM_DEFAULT);
 const hhCells = h => hhPeople(h).filter(c => c.role !== 'kid' && String(c.phone || '').replace(/\D/g, '').length >= 10);
 /** Fills <first name>, <last name>, <town>, <address>, <household> for the person being texted. */
@@ -2070,7 +2070,7 @@ A.confirmSetup = () => { CMENU = false; render(); const picked = CSEL && CSEL.si
     v._n = withCell.length; v._none = fresh.length - withCell.length;
     return (picked ? [] : [F('tags', 'Who (pick tags, or none for everyone)', 'multi', () => allTags(), { re: 1 })]).concat([
       F('skip', `Skip ones confirmed in the last…`, 'sel', [['6', '6 months'], ['12', 'Year'], ['24', '2 years'], ['never', "Don't skip any"]], { re: 1 }),
-      F('tpl', `The text · ${v._n} household${v._n === 1 ? '' : 's'} to text${v._none ? ` (${v._none} with no cell number)` : ''}`, 'area', null, { hint: 'You can use <first name>, <last name>, <town>, <address> and <household>.' })]); };
+      F('tpl', `The text · ${v._n} household${v._n === 1 ? '' : 's'} to text${v._none ? ` (${v._none} with no cell number)` : ''}`, 'area', null, { hint: 'Customize the default in Settings → Contacts. You can use [First Name], [Mailing Address], and the other smart fields.' })]); };
   form(picked ? `Confirm ${picked.length} address${picked.length === 1 ? '' : 'es'}` : 'Confirm addresses by text', fields, { skip: '12', tpl: confirmTpl(), tags: '' },
     x => { need((x.tpl || '').trim(), 'Write the message first.'); if ((x.tpl || '') !== confirmTpl()) write({ t: 'Settings', row: { id: 'app|confirmText', value: x.tpl.trim() } });
       const pool = picked ? picked.map(id => byId('Households', id)).filter(Boolean) : S.Households.filter(h => !list(x.tags).length || tagsOf(h).some(t => list(x.tags).includes(t)));
@@ -2719,6 +2719,7 @@ A.todoDone = async id => {
   if (done && r.repeat) { let due = repNext(r.due || TODAY, r.repeat), guard = 0; while (due && due <= TODAY && guard++ < 1000) due = repNext(due, r.repeat);
     if (due) ops.push({ t: 'Todos', row: Object.assign({}, r, { id: nid(), due, status: 'Open', doneOn: '', doneBy: '', created: '', addedBy: r.addedBy }) }); }
   if (done && (r.source || '').startsWith('upkeep:')) { const h = byId('HouseCards', r.source.slice(7)); if (h && +h.everyMonths) ops.push({ t: 'HouseCards', row: { id: h.id, nextDue: addMonths(h.nextDue && h.nextDue > TODAY ? h.nextDue : TODAY, +h.everyMonths) } }); }
+  ops.push(done ? {t:'Settings',row:{id:'app|beta.doneAt|'+id,value:String(Date.now())}} : {t:'Settings',del:'app|beta.doneAt|'+id});
   if (await write(ops)) toast(done ? (pay ? 'Marked paid' : 'Done ✓') : 'Reopened');
 };
 // "Plan it": an event on the Planner for this year's dates, linked back to the annual tradition.
