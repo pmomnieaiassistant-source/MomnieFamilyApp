@@ -58,7 +58,7 @@
   function activityHTML() { const f=parseHTML(original.feed()); f.querySelector('.hero')?.remove(); f.querySelector('.fabwrap')?.remove(); const ids=new Set(messageRows().map(m=>String(m.id)));f.querySelectorAll('[data-t="Messages"][data-id]').forEach(e=>{if(ids.has(e.dataset.id)){const post=e.closest('.post');if(post&&!post.closest('.stk'))(post.closest('.swipe')||post).remove();}});return outer(f); }
 
   const quoteFor=x=>{if(!x.c)return null;const target=replyTarget(x.c);return (target&&timeline().find(y=>y.id===target))||{who:x.m.from,text:x.m.text,id:'m:'+x.ref};};
-  const messageTabs=()=>'<div class="b36-message-tabs" role="tablist"><button role="tab" aria-selected="'+(B.tab!=='assistant')+'" class="'+(B.tab!=='assistant'?'on':'')+'" data-a="betaTab" data-v="chat">'+avatar(other())+'<span>'+esc(other())+'</span></button><button role="tab" aria-selected="'+(B.tab==='assistant')+'" class="'+(B.tab==='assistant'?'on':'')+'" data-a="betaTab" data-v="assistant">'+ic('question',23)+'<span>Assistant<small>Shared AI conversation</small></span></button></div>';
+  const messageTabs=()=>'<div class="b36-message-tabs" role="tablist"><button role="tab" aria-selected="'+(B.tab!=='assistant')+'" class="'+(B.tab!=='assistant'?'on':'')+'" data-a="betaTab" data-v="chat">'+avatar(other())+'<span>'+esc(other())+'</span></button><button role="tab" aria-selected="'+(B.tab==='assistant')+'" class="'+(B.tab==='assistant'?'on':'')+'" data-a="betaTab" data-v="assistant">'+ic('spark',23)+'<span>Assistant<small>Shared AI conversation</small></span></button></div>';
   let assistantLimit=80;
   function assistantConversation(){const all=S.ai_requests.slice().sort((a,b)=>String(a.time||'').localeCompare(String(b.time||''))),rows=all.slice(-assistantLimit);let day='',html='';for(const q of rows){const d=String(q.time||'').slice(0,10);if(d!==day){day=d;html+='<div class="beta-date">'+esc(d?fmtLong(d):'Earlier')+'</div>';}const f=parseHTML(askChat(q));const answered=[...f.querySelectorAll('.small.muted')].find(e=>e.textContent.startsWith('You answered:'));if(answered)answered.textContent=answered.textContent.replace(/^You answered:/,'Reply:');if(q.status==='question'&&q.question&&aiCanUse()&&q.who!==ME){const b=f.querySelector('.bub.ai');if(b){for(const e of [...b.querySelectorAll(':scope > .small.muted')])if(e.textContent.startsWith('Waiting on '))e.remove();b.append(node('div','b36-assist-answer','<textarea data-askans="'+esc(q.id)+'" rows="2" placeholder="Reply to Assistant">'+esc(ANS_DRAFT[q.id]||'')+'</textarea><button class="btn sm" data-a="askAnswer" data-v="'+esc(q.id)+'" '+(ASK_BUSY?'disabled':'')+'>Answer</button>'));}}html+='<article class="b36-assist-turn">'+outer(f)+'</article>';}return '<div class="beta-chathead b3-chathead">'+messageTabs()+'<div class="b36-assist-caption"><span>Both parents can see this conversation.</span>'+action('homeOpen',ic('gear',17),'ai','aria-label="Assistant settings"')+'</div></div><div class="beta-thread b36-assist-thread">'+(rows.length<all.length?btn('betaAssistantOlder','Load older requests'):'')+(html||'<div class="empty">Ask the Assistant about your family plans, tasks or meals.</div>')+'</div><div class="beta-composer b3-composer b36-assist-composer">'+(aiCanUse()?askComposer('Shared Assistant',2):'<div class="small muted">The shared history is visible. To send requests, enable this parent in Assistant settings.</div>')+'</div>';}
   A.betaAssistant=()=>{sheets.slice().reverse().forEach(d=>d.close());if(view!=='messages'){B.previous=view;B.y=viewY();}view='messages';FABON=false;B.tab='assistant';chatPinned=true;render();requestAnimationFrame(chatBottom);};
@@ -292,7 +292,7 @@
   const templateFields=['First Name','Last Name','Full Name','Mailing Address','Street Address','City','State','ZIP Code','Household'];
   const betaTemplate=(tpl,h,c)=>{const street=[h.street,h.street2].filter(Boolean).join(', '),v={'first name':c?.first||'','last name':c?.last||'','full name':cName(c||{}),'mailing address':addrLines(h).join('\n'),'street address':street,city:h.city||'',state:h.state||'','zip code':h.zip||'',household:addrName(h),town:h.city||'',address:[street,h.city].filter(Boolean).join(', ')};return String(tpl).replace(/\[([^\]]+)\]|<([^>]+)>/g,(m,a,b)=>Object.prototype.hasOwnProperty.call(v,(a||b).trim().toLowerCase())?v[(a||b).trim().toLowerCase()]:m).trim();};
   confirmMsg=betaTemplate;
-  if(!SETTINGS.some(x=>x[0]==='betaContactSettings'))SETTINGS.push(['betaContactSettings','users','Contacts','Address confirmation text']);
+  if(!SETTINGS.some(x=>x[0]==='betaContactSettings'))SETTINGS.unshift(['betaContactSettings','users','Contacts','Address confirmation text']);
   PAGES.betaContactSettings=()=>'<h2>Contacts</h2><h3>Address confirmation message</h3><p class="small muted">Tap a field to insert it at the cursor. This default is shared by both parents.</p><textarea id="b36-template" rows="5" aria-label="Address confirmation template">'+esc(confirmTpl())+'</textarea><div class="b36-fieldchips">'+templateFields.map(k=>'<button class="chip" data-a="betaInsertField" data-v="'+esc(k)+'">['+esc(k)+']</button>').join('')+'</div><h3>Preview</h3><div id="b36-template-preview" class="b36-template-preview"></div><div class="actions"><button class="btn gray" data-a="betaTemplateReset">Reset</button><button class="btn" data-a="betaTemplateSave">Save</button></div>';
   const sampleHouse={street:'123 Main Street',city:'Boston',state:'MA',zip:'02108',country:'United States',style:'custom',addressee:'The Smith Family'},sampleContact={first:'John',last:'Smith'};
   const templatePreview=()=>{const t=$('b36-template'),p=$('b36-template-preview');if(t&&p)p.textContent=betaTemplate(t.value,sampleHouse,sampleContact);};
@@ -381,10 +381,26 @@
     if(send)send.disabled=!B.draft.trim()||B.busy;
     if(atEnd){chatPinned=true;chatBottom();}else oldThread.scrollTop=y;
   }
+  // Use the existing authenticated data cache on cold start. Keep a lightweight
+  // in-memory copy of each successfully rendered tab as a read-only fallback.
+  const tabCopies=new Map();
+  let tabCopyOwner='';
+  const resetTabCopies=()=>{if(tabCopyOwner!==ME||!PIN){tabCopies.clear();tabCopyOwner=ME||'';}};
+  const tabSections={feed:['Today','Reminders','Today’s plan'],planner:['Agenda','Schedule'],todo:['Shared lists','Overdue','Upcoming'],meals:['Tonight','Week menu'],home:['Your family','Household','Tools']};
+  function loadingTab(v,error=''){
+    const el=$('view');el.classList.remove('beta-messages','b3-chat-active');el.dataset.screen=v;fitChatViewport();
+    $('title').textContent=TITLES[v]||'Momnie';back.hidden=true;
+    document.querySelectorAll('nav.bottom button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+    const cached=ME&&PIN&&tabCopies.get(v);
+    const status=error?'<div class="b37-load-status"><span>Could not refresh this tab.</span><button class="b2-action" data-a="reload">Retry</button></div>':'<div class="b37-load-status" role="status"><span class="b37-loading-dot"></span>Loading '+esc(TITLES[v]||'family data')+'…</div>';
+    el.innerHTML=status+(cached?'<div class="b37-last-copy" inert aria-label="Last available view">'+cached+'</div>':'<div class="b2-page b37-skeleton" aria-hidden="true">'+(tabSections[v]||['Loading']).map((name,i)=>'<section><h2>'+esc(name)+'</h2><div class="b2-surface"><i></i><i></i>'+(i===0?'<i></i>':'')+'</div></section>').join('')+'</div>');
+    el.scrollTop=0;
+  }
   render=()=>{const was=view==='messages',v=$('view'),oldCalendar=v.querySelector('.b2-calendar'),calX=oldCalendar?.scrollLeft||0,y=v.scrollTop;
+    resetTabCopies();if(!ME&&PIN&&apiUrl()){loadingTab(view,betaBootError);return;}
     const chat=was&&B.tab!=='activity'&&!!ME;v.classList.toggle('beta-messages',was);v.classList.toggle('b3-chat-active',chat);v.dataset.screen=view;fitChatViewport();
     if(was&&ME){$('title').textContent='Messages';$('hdrAsk').style.display=aiCanUse()?'':'none';document.querySelectorAll('nav.bottom button').forEach(b=>b.className=b.dataset.v==='home'?'on':'');paintConversation(v,chat);if(!chat){stackFitAll();stackWatch();scrollToY(y);}}
-    else original.render();
+    else {try{original.render();if(ME&&PIN&&tabNames.has(view)){const copy=v.cloneNode(true);copy.querySelectorAll('.fabwrap,.fab,.padtab,.rmenu,.rshade').forEach(e=>e.remove());tabCopies.set(view,copy.innerHTML);}}catch(e){if(ME&&PIN&&tabNames.has(view)&&loading){loadingTab(view);return;}throw e;}}
     if(view==='planner'){const calendar=v.querySelector('.b2-calendar');if(calendar)calendar.scrollLeft=calX;}back.hidden=!was;$('betaMsg').hidden=!ME;try{notify();}catch(e){console.warn('Beta notification refresh failed',e.name);}try{badge();}catch(e){console.warn('Beta message badge refresh failed',e.name);}
   };
   // Tab navigation is independent of the general click dispatcher and swipe suppression.
@@ -395,6 +411,7 @@
     cancelAnimationFrame(chatViewportFrame);
     B.tab='chat';FABON=false;
     if(v==='planner')B.selectedDay=TODAY;
+    if(!ME&&PIN&&apiUrl()){view=v;loadingTab(v,betaBootError);return;}
     try{original.nav(v);}
     catch(e){
       console.warn('Beta tab render failed',v,e.name);
