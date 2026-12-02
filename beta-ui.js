@@ -17,7 +17,7 @@
   const unseen = () => { const s=seen(); return timeline().filter(x=>x.who!==ME&&!s.has(x.id)); };
   const markSeen = () => put('seen',timeline().map(x=>x.id));
   const aiResults = () => get('analysis',[]);
-  const manual = () => get('manual',{});
+  const manual = () => Object.fromEntries(S.Settings.filter(x=>String(x.id).startsWith('app|beta.track|')).flatMap(x=>{try{return [[x.id.slice('app|beta.track|'.length),JSON.parse(x.value)]];}catch(_){return [];}}));
   const looks = s => /\?\s*$|^(?:can|could|would|will|did|do|does|are|is|have|has|should|when|where|who|what|how)\b/i.test(s.trim()) ? 'question' : /\b(?:we need to|we should|please remember to|don't forget to|can you|could you|would you)\b/i.test(s) ? 'action' : '';
   const isQuestion = m => m.kind==='question' && !qShared(m);
   function tracked() {
@@ -28,7 +28,7 @@
       if (!explicit && !local && !model && !guess) return [];
       if (local?.state==='dismissed' || (!local && model?.status==='dismissed')) return [];
       const answered=explicit && qAsked(m).every(n=>qAnswers(m)[n]);
-      const status=m.resolved==='1'||answered?'resolved':local?.state||model?.status||'open';
+      const status=local?.state||(m.resolved==='1'||answered?'resolved':model?.status||'open');
       const owner=explicit?qAsked(m).filter(n=>!qAnswers(m)[n]).join(', '):model?.owner|| (guess==='action'&&!/\byou\b/i.test(m.text)?'Unassigned':m.from===ME?other():ME);
       return [{m,explicit,status,owner,kind:explicit?'Question':model?.kind||local?.kind||(guess==='action'?'Action':'Question'),summary:model?.summary||m.text,reason:model?.reason||'',evidence:model?.evidence_id||'',source:explicit?'Question':local?'Manual':model?'Assistant':'Possible'}];
     });
@@ -44,7 +44,7 @@
     return '<section class="beta-panel beta-preview"><div class="beta-head"><h2>Messages</h2>'+btn('betaMessages','See all ›')+'</div><div class="beta-sub">'+esc(other())+' · '+n+' unread · '+o+' outstanding</div>'+ (latest.length?latest.map(x=>'<button class="beta-previewrow" data-a="betaMessages"><span class="beta-avatar">'+esc(x.who.slice(0,1))+'</span><span class="grow"><b>'+esc(x.who===ME?'You':x.who)+'</b><span class="beta-ellipsis">'+esc(x.text)+'</span></span><span class="small muted">'+esc(ago(x.time))+'</span></button>').join(''):'<p class="small muted">Start a conversation.</p>')+'</section>';
   }
   const trackPanel = (small=false) => { const arr=small?myOpen():openItems(); if(small&&!arr.length)return ''; return '<section class="beta-panel beta-track"><div class="beta-head"><h2>'+ (small?'Needs your attention':'Outstanding')+' <span class="beta-count">'+arr.length+'</span></h2>'+ (small?btn('betaMessages','Messages ›'):btn('betaExpand',B.expanded?'Hide':'Show','aria-expanded="'+B.expanded+'"'))+'</div>'+ ((small||B.expanded)?arr.slice(0,small?3:1000).map(x=>'<div class="beta-trackrow"><span class="grow">'+link(x.m.id,x.summary)+'<span class="beta-sub">'+esc(label(x))+' · '+esc(x.owner||'Unassigned')+' · '+esc(ago(x.m.time))+'</span></span>'+ (small?'':btn('betaTrack','Review','data-v="'+esc(x.m.id)+'"'))+'</div>').join(''):'')+ (!small&&B.expanded&&!arr.length?'<p class="small muted">No outstanding items.</p>':'')+'</section>'; };
-  function activityHTML() { const f=parseHTML(original.feed()); f.querySelector('.hero')?.remove(); f.querySelector('.fabwrap')?.remove(); return outer(f); }
+  function activityHTML() { const f=parseHTML(original.feed()); f.querySelector('.hero')?.remove(); f.querySelector('.fabwrap')?.remove(); f.querySelectorAll('.post [data-t="Messages"]').forEach(e=>e.closest('.swipe')?.remove()); f.querySelectorAll('.post[data-t="Messages"]').forEach(e=>e.closest('.swipe')?.remove()); return outer(f); }
   function conversation() {
     const all=timeline(), rows=all.slice(-B.visible), map=new Map(tracked().map(x=>[x.m.id,x]));
     let day='', html='';
@@ -75,15 +75,15 @@
   A.betaSend=async()=>{const t=B.draft.trim();if(!t||B.busy)return;B.busy=true;const reply=B.reply, req=B.require;
     try {
       if(reply && byId('Messages',reply) && !req) await write({t:'Comments',row:{id:nid(),table:'Messages',ref:reply,text:t,who:ME,time:stamp()},log:L('comment','replied to a message','convo',{table:'Messages',ref:reply})},{notify:'on'});
-      else await write({t:'Messages',row:{id:nid(),from:ME,time:stamp(),text:t,tags:other(),visibility:'adults',kind:req?'question':'',answerType:req?'text':'',resolved:'',resolvedBy:''}},{notify:'on'});
+      else await SAVE.Messages({text:t,tags:other(),visibility:'adults',kind:req?'question':'',answerType:req?'text':''},'on');
       B.draft='';B.reply='';B.require=false;render();requestAnimationFrame(()=>scrollToY($('view').scrollHeight));
     } finally {B.busy=false;}
   };
   A.betaTrack=id=>{const m=byId('Messages',id);if(!m)return;const x=tracked().find(y=>y.m.id===id);sheet(()=>'<h2>Close the Loop</h2><p>'+esc(m.text)+'</p><p class="small muted">'+esc(x?label(x)+' · '+(x.owner||'Unassigned'):'Not tracked')+'</p>'+ (x?.reason?'<p>'+esc(x.reason)+'</p>':'')+(x?.evidence?'<p class="small muted">Evidence: '+esc(timeline().find(z=>z.id===x.evidence)?.text||'Earlier reply')+'</p>':'')+
     '<div class="actions" style="flex-direction:column">'+(m.kind==='question'?'<button class="btn" data-a="open" data-t="Messages" data-id="'+esc(id)+'">Answer or view original question</button>':'')+
-    ['open','in_progress','resolved','dismissed'].map(k=>'<button class="btn gray" data-a="betaStatus" data-v="'+k+'" data-id="'+esc(id)+'">'+({open:'Keep open / reopen',in_progress:'In progress',resolved:'Mark resolved',dismissed:'Not an issue'})[k]+'</button>').join('')+'</div><p class="small muted">Beta tracking decisions are saved on this device. Existing question answers are shared through the original app.</p>');};
-  A.betaStatus=(state,el)=>{const id=el.dataset.id,m=byId('Messages',id);if(!m)return;const overrides=manual();overrides[id]={state,kind:looks(m.text)==='action'?'Action':'Question'};put('manual',overrides);A.close(null,el);render();};
-  A.betaInfo=()=>sheet('<h2>Close the Loop</h2><p>Questions and possible action items remain visible until resolved. Ordinary messages stay in order.</p><p class="small muted">This beta uses existing question answers plus conservative on-device suggestions. Optional AI analysis is available only after an isolated analysis endpoint is configured and both parents opt in. Manual beta tracking is local to this device.</p><div class="actions"><button class="btn gray" data-a="betaConsent">'+(st('beta.analysisConsent','')==='1'?'Disable AI analysis':'Opt in to AI analysis')+'</button><button class="btn" data-a="betaScan">Review with AI</button></div>');
+    ['open','in_progress','resolved','dismissed'].map(k=>'<button class="btn gray" data-a="betaStatus" data-v="'+k+'" data-id="'+esc(id)+'">'+({open:'Keep open / reopen',in_progress:'In progress',resolved:'Mark resolved',dismissed:'Not an issue'})[k]+'</button>').join('')+'</div><p class="small muted">Manual tracking decisions are shared with the other beta user. Answer original questions to complete their existing task.</p>');};
+  A.betaStatus=(state,el)=>{const id=el.dataset.id,m=byId('Messages',id);if(!m)return;write({t:'Settings',row:{id:'app|beta.track|'+id,value:JSON.stringify({state,kind:looks(m.text)==='action'?'Action':'Question',by:ME,at:stamp()})}});A.close(null,el);render();};
+  A.betaInfo=()=>sheet('<h2>Close the Loop</h2><p>Questions and possible action items remain visible until resolved. Ordinary messages stay in order.</p><p class="small muted">This beta uses existing question answers plus conservative on-device suggestions. Optional AI analysis is available only after an isolated analysis endpoint is configured and both parents opt in. Manual tracking is shared via existing settings; AI analysis results remain local to this device.</p><div class="actions"><button class="btn gray" data-a="betaConsent">'+(st('beta.analysisConsent','')==='1'?'Disable AI analysis':'Opt in to AI analysis')+'</button><button class="btn" data-a="betaScan">Review with AI</button></div>');
   A.betaConsent=()=>{if(st('beta.analysisConsent','')==='1'){setSt('beta.analysisConsent','');put('analysis',[]);toast('AI analysis disabled');}else if(confirm('Allow the family Assistant to analyze your in-app conversation with the other parent? Both parents must opt in. The configured AI provider receives relevant messages.')){setSt('beta.analysisConsent','1');toast('Opted in; both parents must agree.');}};
   async function scan(force=false) {
     if(!ME||B.busy||document.hidden)return;
@@ -98,7 +98,7 @@
     const tl=timeline(), s=new Set(tl.map(x=>x.id));
     if(B.lastMe!==ME){B.lastMe=ME;B.known=s;if(!store.get(key('seen')))markSeen();return;}
     const fresh=tl.filter(x=>x.who!==ME&&!B.known.has(x.id));B.known=s;
-    if(view==='messages'&&B.tab==='chat')markSeen();
+    if(view==='messages'&&B.tab==='chat'&&!typingNow())markSeen();
     else if(fresh.length&&!document.hidden){const x=fresh[fresh.length-1];$('betaBanner')?.remove();const b=document.createElement('button');b.id='betaBanner';b.className='beta-banner';b.dataset.a='betaMessages';b.innerHTML='<b>'+esc(x.who)+'</b><span>'+esc(x.text.slice(0,110))+'</span>';document.body.append(b);setTimeout(()=>b.remove(),6500);}
     if(window.MOMNIE_BETA_ANALYSIS_URL){clearTimeout(B.timer);B.timer=setTimeout(()=>scan(),3000);}
   }
