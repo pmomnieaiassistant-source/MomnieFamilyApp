@@ -205,6 +205,7 @@
       for(const card of [...f.querySelectorAll('.dcard')]){const id=card.dataset.menu,m=byId('Menus',id)||weekNights(MW).find(x=>x.id===id);if(!m)continue;const isToday=m.date===TODAY,cov=m.recipeId&&coverOf('Recipes',m.recipeId);card.classList.add('b2-night');if(isToday){card.classList.add('b2-tonight');const title=node('div','b2-kicker','TONIGHT');card.prepend(title);if(cov)card.prepend(node('div','b2-mealphoto','<img src="'+esc(photoSrc(cov.fileId,900))+'" alt="" loading="lazy">'));}
       if(m.date>=TODAY&&!card.querySelector('.dchg'))card.append(node('div','b2-mealactions',action('mSelect','Choose / change',id)+action('mRandom',ic('shuffle',15)+' Random',id)));}
       const hint=[...f.querySelectorAll('.row.pad')].find(e=>e.textContent.includes('Swipe a night'));if(hint)hint.remove();
+      const tonight=f.querySelector('.b2-tonight'),weekbar=f.querySelector('.weekbar');if(tonight&&weekbar){weekbar.before(tonight);weekbar.before(node('div','b2-heading b2-mealweek','<h2>Week menu</h2>'));}
     }else if(DT==='groc'){
       const items=grocItems(),checked=gchk(),n=items.filter(i=>checked.has(i.key)).length,rows=[...f.querySelectorAll('.li')].filter(e=>e.querySelector('[data-a="gcheck"]'));
       if(tabs){const summary=node('section','b2-shopsummary b2-surface',pageTitle('Shopping list',(items.length-n)+' remaining · '+n+' checked')+'<div class="b2-progress"><i style="width:'+(items.length?100*n/items.length:0)+'%"></i></div>');tabs.after(summary);}
