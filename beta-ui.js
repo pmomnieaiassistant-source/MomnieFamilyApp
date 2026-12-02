@@ -96,25 +96,27 @@
   A.betaExpand=()=>{B.expanded=!B.expanded;render();};
   A.betaOlder=()=>{const t=chatScroll(),h=t?.scrollHeight||0,y=t?.scrollTop||0;B.visible+=80;render();const next=chatScroll();if(next)next.scrollTop=y+next.scrollHeight-h;};
   A.betaJump=id=>{if(view!=='messages'){B.previous=view;B.y=viewY();view='messages';}B.tab='chat';B.expanded=false;B.search='';B.visible=Math.max(B.visible,timeline().length);markSeen();render();requestAnimationFrame(()=>{const el=$('beta-m-'+id);if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.add('beta-highlight');setTimeout(()=>el.classList.remove('beta-highlight'),2500);}});};
-  A.betaReply=id=>{B.reply=id;B.tab='chat';render();requestAnimationFrame(()=>{$('betaDraft')?.focus();chatBottom();});};
+  A.betaReply=id=>{B.reply=id;B.tab='chat';chatPinned=true;render();$('betaDraft')?.focus({preventScroll:true});queueChatFit();};
   A.betaUnreply=()=>{B.reply='';render();};
 
   document.addEventListener('input',e=>{if(e.target.id==='betaDraft'){B.draft=e.target.value;const send=$('view').querySelector('.b3-send');if(send)send.disabled=!B.draft.trim();e.target.style.height='auto';e.target.style.height=Math.min(120,e.target.scrollHeight)+'px';}});
+  document.addEventListener('pointerdown',e=>{if(e.target.closest?.('.b3-send')&&document.activeElement?.id==='betaDraft')e.preventDefault();});
   const originalMessageSave=SAVE.Messages;
   const chatScroll=()=>$('view').querySelector('.beta-thread');
   const chatBottom=()=>{const t=chatScroll();if(t)t.scrollTop=t.scrollHeight;};
   A.betaSend=async()=>{const t=B.draft.trim();if(!t||B.busy)return;B.busy=true;
     const reply=B.reply&&timeline().find(x=>x.id===B.reply),when=stamp();
     if(B.reply&&!reply){B.busy=false;toast('That message is no longer available.');return;}
+    const oldDraft=B.draft,oldReply=B.reply;B.draft='';B.reply='';chatPinned=true;render();
     try {
       noteSend();
       if(reply){const id=nid(),ops=[{t:'Comments',row:{id,table:'Messages',ref:reply.ref,text:t,who:ME,time:when},log:L('comment','replied to a message','convo',{table:'Messages',ref:reply.ref})},{t:'Settings',row:{id:'app|beta.reply|'+id,value:JSON.stringify(reply.id)}}];await write(ops,{notify:'on'});}
       else await originalMessageSave({id:'',text:t,from:ME,time:when,tags:'',visibility:'adults',kind:'',answerType:''},'on');
-      B.draft='';B.reply='';render();requestAnimationFrame(chatBottom);
+      chatPinned=true;render();requestAnimationFrame(chatBottom);
       // The established production engine already reviews in-app conversations under its existing settings.
       // Trigger the native path after sync rather than adding an independent writer or inventing a pickup.
       if(nativeReviewEnabled())reviewNativeSoon();
-    }catch(e){toast(e.message||'Could not send message');}finally{B.busy=false;}
+    }catch(e){if(!B.draft){B.draft=oldDraft;B.reply=oldReply;}toast(e.message||'Could not send message');}finally{B.busy=false;const send=$('view').querySelector('.b3-send');if(send)send.disabled=!B.draft.trim();if(view==='messages')render();}
   };
   let nativeReviewTimer=0,nativeReviewBusy=false,nativeReviewAgain=false;
   function reviewNativeSoon(){clearTimeout(nativeReviewTimer);nativeReviewTimer=setTimeout(async()=>{if(!nativeReviewEnabled())return;if(nativeReviewBusy){nativeReviewAgain=true;return;}nativeReviewBusy=true;try{await outboxEmpty();if(outbox.length)return;const r=await api('ai_convo');if(r.convo?.actions?.length){await load();}else if(!typingNow())render();}catch(_){}finally{nativeReviewBusy=false;if(nativeReviewAgain){nativeReviewAgain=false;reviewNativeSoon();}}},1400);}
@@ -226,9 +228,9 @@
     const active=S.Lists.map(r=>({r,items:listItems(r)})).filter(x=>x.items.some(i=>!i.d)).sort((a,b)=>String(b.r.time||'').localeCompare(String(a.r.time||'')));
     const cards=active.map(({r,items})=>{
       const remaining=items.filter(x=>!x.d).length;
-      return '<div class="b31-listcard"><button class="b31-listtitle" data-a="open" data-t="Lists" data-id="'+esc(r.id)+'">'+miniIcon('list')+'<span class="grow"><b>'+esc(r.title)+'</b><small>'+remaining+' remaining · '+(items.length-remaining)+' of '+items.length+' done</small></span>'+ic('chev',18)+'</button><div class="b31-listitems">'+items.map((x,i)=>x.d?'':'<label><input type="checkbox" data-c="listTick" data-k="'+esc(r.id)+'|'+i+'"><span>'+esc(x.t)+'</span></label>').join('')+'</div></div>';
+      return '<div class="b31-listcard"><button class="b31-listtitle" data-a="open" data-t="Lists" data-id="'+esc(r.id)+'">'+miniIcon('list')+'<span class="grow"><b>'+esc(r.title)+'</b><small>'+remaining+' open · '+(items.length-remaining)+' of '+items.length+' done</small></span>'+ic('chev',18)+'</button></div>';
     }).join('');
-    return section('Shared lists'+(active.length?' · '+active.length:''),cards||'<div class="b31-listempty">No unfinished lists.</div>',action('homeOpen','All lists ›','lists'));
+    return section('Shared lists'+(active.length?' · '+active.length+' open':''),cards||'<div class="b31-listempty">No open lists.</div>',action('homeOpen','All lists ›','lists'));
   };
   vTodo=()=>{
     if(!TD.who)TD.who=[ME,''];const native=TD.menu?parseHTML(original.todo()):null,menu=native?.querySelector('.rbar'),open=S.Todos.filter(t=>t.status!=='Done'),done=S.Todos.filter(t=>t.status==='Done'),isDone=TD.tab==='done';
@@ -236,7 +238,7 @@
     const daily=dailyToday(),completed=daily.filter(dailyDone).length;
     const top='<div class="b2-taskheader">'+pageTitle(isDone?'Completed':'Your tasks',all.length+' '+(isDone?'completed':'open')+' · '+open.filter(t=>TD.who.includes(t.assignee)&&t.due&&t.due<TODAY).length+' overdue',action('betaTaskFilter',ic('menu',20),'','aria-label="Task filters"'))+'</div>';
     let groups=[];if(isDone)groups=[['Recently completed',all.slice(0,60)]];else if(TD.sort==='type'){groups=[...new Set(all.map(t=>t.type))].map(k=>[(byId('TodoTypes',k)||{}).name||'Other',all.filter(t=>t.type===k)]);}else groups=[['Overdue',all.filter(t=>t.due&&t.due<TODAY)],['Today',all.filter(t=>t.due===TODAY)],['Upcoming',all.filter(t=>t.due>TODAY)],['No due date',all.filter(t=>!t.due)]];
-    return '<div class="b2-page b2-tasks">'+top+sharedLists()+groups.filter(g=>g[1].length).map(([n,rows])=>section(n+' · '+rows.length,rows.map(todoRow).join(''))).join('')+(!all.length?'<div class="b2-empty">'+(isDone?'Nothing completed yet.':'You’re all caught up.')+'</div>':'')+'</div>'+plusMenu(TODO_ADD(),'Add a task')+'<button class="padtab" data-a="dailyOpen" aria-label="Open the daily checklist"><span class="rings"></span><span class="lbl2">Daily checklist</span></button>';
+    return '<div class="b2-page b2-tasks">'+top+sharedLists()+groups.filter(g=>g[1].length).map(([n,rows])=>section(n+' · '+rows.length,rows.map(todoRow).join(''))).join('')+(!all.length?'<div class="b2-empty">'+(isDone?'Nothing completed yet.':'You’re all caught up.')+'</div>':'')+'<div class="b32-task-tail" aria-hidden="true"></div></div>'+plusMenu(TODO_ADD(),'Add a task')+'<button class="padtab" data-a="dailyOpen" aria-label="Open the daily checklist"><span class="rings"></span><span class="lbl2">Daily checklist</span></button>';
   };
   A.betaTaskFilter=()=>sheet(()=>'<h2>Task filters</h2><div class="b3-filterlabel">Status</div><div class="b2-seg">'+[['open','Open'],['done','Done']].map(([k,l])=>'<button class="'+(TD.tab===k?'on':'')+'" data-a="tdTab" data-v="'+k+'">'+l+'</button>').join('')+'</div><div class="b3-filterlabel">Assigned to</div><div class="b3-filterlist">'+[[ME,'Mine'],['','Unassigned'],[other(),other()]].map(([k,l])=>'<label><span class="grow">'+esc(l)+'</span><input type="checkbox" data-c="betaTaskWho" data-k="'+esc(k)+'" '+(TD.who.includes(k)?'checked':'')+'></label>').join('')+'</div><div class="b3-filterlabel">Type</div><div class="rmtags">'+[['','All types'],...S.TodoTypes.map(t=>[t.id,t.name])].map(([k,l])=>'<button class="chip '+(TD.type===k?'on':'')+'" data-a="betaTaskType" data-v="'+esc(k)+'">'+esc(l)+'</button>').join('')+'</div><div class="b3-filterlabel">Sort by</div><div class="b2-seg">'+[['date','Due date'],['type','Type']].map(([k,l])=>'<button class="'+(TD.sort===k?'on':'')+'" data-a="betaTaskSort" data-v="'+k+'">'+l+'</button>').join('')+'</div><div class="actions"><button class="btn gray" data-a="betaTaskReset">Reset</button><button class="btn" data-a="close">Done</button></div>','b3-filter-sheet');
   A.betaTaskWho=(on,el)=>{const k=el.dataset.k;TD.who=on?[...new Set(TD.who.concat(k))]:TD.who.filter(x=>x!==k);refresh();};
@@ -262,24 +264,78 @@
   document.querySelectorAll('nav.bottom button').forEach(b=>{const s=b.querySelector('span');if(s&&TITLES[b.dataset.v])s.textContent=TITLES[b.dataset.v];});
   const hdr=$('hdrAsk');hdr.insertAdjacentHTML('beforebegin','<button class="icon-btn beta-msg" id="betaMsg" data-a="betaMessages" aria-label="Messages"></button>');
   const back=document.createElement('button');back.id='betaBack';back.className='icon-btn';back.dataset.a='betaBack';back.setAttribute('aria-label','Back');back.innerHTML=ic('left',22);back.hidden=true;$('title').before(back);
+  // Shared detail-card system: retain original content and controls, separate supporting sections.
+  const nativeCardHTML=cardHTML,nativeOpenCard=openCard,nativeListCard=CARD.Lists;
+  CARD.Lists=r=>{
+    const items=listItems(r),done=items.filter(x=>x.d).length;
+    return '<div class="b32-detail-kicker">SHARED LIST</div><h2>'+esc(r.title)+'</h2><div class="b32-listprogress"><span>'+done+' of '+items.length+' complete</span><b>'+(items.length-done)+' open</b><div class="b2-progress"><i style="width:'+(items.length?100*done/items.length:0)+'%"></i></div></div><div class="b32-checklist">'+listBox(r)+'</div><div class="row b32-listadd"><input placeholder="Add an item" aria-label="Add an item" onkeydown="if(event.key===\'Enter\')this.nextElementSibling.click()"><button class="btn sm" data-a="listAdd">'+ic('plus',17)+' Add</button></div>'+std();
+  };
+  cardHTML=(t,id,date)=>{
+    const raw=nativeCardHTML(t,id,date);if(raw===null)return null;
+    const f=parseHTML(raw),main=node('section','b32-detail-main'),support=node('div','b32-detail-support');
+    let target=main;
+    for(const e of [...f.childNodes]){
+      if(e.nodeType===1&&e.tagName==='H3'&&['Photos and files','Photos','Linked','Comments'].includes(e.textContent.trim())){
+        const group=node('section','b32-detail-section');const heading=e.textContent.trim();group.classList.add(heading==='Comments'?'b32-comments':heading==='Linked'?'b32-links':'b32-attachments');support.append(group);target=group;
+      }
+      target.append(e);
+    }
+    for(const actions of main.querySelectorAll('.actions')){if(actions.querySelector('[data-a="edit"],[data-a="link"],[data-a="del"]'))actions.classList.add('b32-detail-actions');}
+    const comments=support.querySelector('.b32-comments');
+    if(comments){
+      const h=comments.querySelector('h3'),n=cmts(t,id).filter(c=>c.system!=='1').length;if(h)h.textContent='Comments'+(n?' · '+n:'');
+      const input=comments.querySelector('.cin');if(input){input.placeholder='Write a comment…';const row=input.closest('.row');row?.classList.add('b32-comment-entry');const send=row?.querySelector('[data-a="comment"]');if(send){send.innerHTML=ic('up',19);send.setAttribute('aria-label','Send comment');}}
+      const notify=comments.querySelector('.cnotify')?.closest('label');if(notify)notify.classList.add('b32-comment-notify');
+    }
+    const photos=support.querySelector('.b32-attachments');if(photos){const add=photos.querySelector('[data-a="photoPick"]');if(add){add.innerHTML=ic('clip',17)+' '+(t==='gifts'?'Add photo':'Attach');add.classList.add('b32-attach-button');}}
+    return '<div class="b32-grabber" aria-hidden="true"></div>'+main.outerHTML+support.outerHTML;
+  };
+  openCard=(t,id,date)=>{const d=nativeOpenCard(t,id,date);if(d)d.classList.add('b32-detail-card');return d;};
   // Reserve actual space for the composer and tabs, including iOS keyboard resize.
-  let chatViewportFrame=0, chatFullHeight=0;
+  let chatViewportFrame=0,chatFullHeight=0,chatPinned=true;
   function fitChatViewport(){
     const active=view==='messages'&&B.tab==='chat'&&!!ME;
     document.body.classList.toggle('b31-chat-layout',active);
-    if(!active){chatFullHeight=0;document.body.classList.remove('b31-keyboard');document.body.style.removeProperty('--b31-height');return;}
+    if(!active){chatFullHeight=0;document.body.classList.remove('b31-keyboard');document.body.style.removeProperty('--b31-height');document.body.style.removeProperty('--b32-top');return;}
     const vv=window.visualViewport,height=vv?.height||window.innerHeight,focused=document.activeElement?.id==='betaDraft';
-    if(!focused)chatFullHeight=height;else chatFullHeight=Math.max(chatFullHeight,height);
+    if(!chatFullHeight)chatFullHeight=Math.max(height,window.innerHeight);
+    chatFullHeight=Math.max(chatFullHeight,height);
     document.body.style.setProperty('--b31-height',Math.round(height)+'px');
-    document.body.classList.toggle('b31-keyboard',focused&&Math.max(chatFullHeight,window.innerHeight)-height>100);
+    document.body.style.setProperty('--b32-top',Math.max(0,Math.round(vv?.offsetTop||0))+'px');
+    document.body.classList.toggle('b31-keyboard',focused&&chatFullHeight-height>100);
   }
-  function queueChatFit(){cancelAnimationFrame(chatViewportFrame);chatViewportFrame=requestAnimationFrame(()=>{const t=chatScroll(),nearEnd=!!t&&t.scrollHeight-t.scrollTop-t.clientHeight<100;fitChatViewport();if(nearEnd)chatBottom();});}
+  function queueChatFit(){
+    if(view!=='messages'||B.tab!=='chat')return;
+    cancelAnimationFrame(chatViewportFrame);chatViewportFrame=requestAnimationFrame(()=>{fitChatViewport();if(chatPinned)chatBottom();});
+  }
   window.visualViewport?.addEventListener('resize',queueChatFit);
+  window.visualViewport?.addEventListener('scroll',queueChatFit);
   window.addEventListener('resize',queueChatFit);
-  document.addEventListener('focusin',queueChatFit);document.addEventListener('focusout',queueChatFit);
-  render=()=>{const was=view==='messages',v=$('view'),old=chatScroll(),oldCalendar=v.querySelector('.b2-calendar'),calX=oldCalendar?.scrollLeft||0,y=old?old.scrollTop:v.scrollTop,atEnd=!old||old.scrollHeight-old.clientHeight-y<110;
+  document.addEventListener('focusin',e=>{if(e.target.id==='betaDraft'){chatPinned=true;queueChatFit();}});
+  document.addEventListener('focusout',e=>{if(e.target.id==='betaDraft')queueChatFit();});
+  document.addEventListener('scroll',e=>{if(e.target===chatScroll()){const t=e.target;chatPinned=t.scrollHeight-t.scrollTop-t.clientHeight<100;}},true);
+  // Keep the exact same textarea node across writes and live sync. Replacing a focused
+  // input causes iOS Safari to dismiss/reopen the keyboard and jump the conversation.
+  function paintConversation(v,chat){
+    const oldThread=chatScroll(),oldComposer=v.querySelector('.b3-composer'),oldHead=v.querySelector('.b3-chathead');
+    const next=parseHTML(conversation());
+    if(!chat||!oldThread||!oldComposer||!oldHead){v.replaceChildren(next);if(chat){chatPinned=true;chatBottom();}return;}
+    const nextThread=next.querySelector('.beta-thread'),nextComposer=next.querySelector('.b3-composer'),nextHead=next.querySelector('.b3-chathead');
+    if(!nextThread||!nextComposer||!nextHead){v.replaceChildren(next);return;}
+    const y=oldThread.scrollTop,atEnd=chatPinned||oldThread.scrollHeight-oldThread.clientHeight-y<100;
+    if(oldHead.innerHTML!==nextHead.innerHTML)oldHead.replaceChildren(...nextHead.childNodes);
+    if(oldThread.innerHTML!==nextThread.innerHTML)oldThread.replaceChildren(...nextThread.childNodes);
+    const currentReply=oldComposer.querySelector('.b3-replypreview'),newReply=nextComposer.querySelector('.b3-replypreview');
+    if(currentReply&&newReply){if(currentReply.innerHTML!==newReply.innerHTML)currentReply.replaceWith(newReply);}
+    else if(currentReply)currentReply.remove();else if(newReply)oldComposer.prepend(newReply);
+    const input=oldComposer.querySelector('#betaDraft'),send=oldComposer.querySelector('.b3-send');
+    if(input&&input.value!==B.draft){input.value=B.draft;input.style.height='auto';input.style.height=Math.min(120,input.scrollHeight)+'px';}
+    if(send)send.disabled=!B.draft.trim()||B.busy;
+    if(atEnd){chatPinned=true;chatBottom();}else oldThread.scrollTop=y;
+  }
+  render=()=>{const was=view==='messages',v=$('view'),oldCalendar=v.querySelector('.b2-calendar'),calX=oldCalendar?.scrollLeft||0,y=v.scrollTop;
     const chat=was&&B.tab==='chat'&&!!ME;v.classList.toggle('beta-messages',was);v.classList.toggle('b3-chat-active',chat);v.dataset.screen=view;fitChatViewport();
-    if(was&&ME){$('title').textContent='Messages';$('hdrAsk').style.display=aiCanUse()?'':'none';document.querySelectorAll('nav.bottom button').forEach(b=>b.className=b.dataset.v==='home'?'on':'');v.innerHTML=conversation();stackFitAll();stackWatch();if(chat){const t=chatScroll();if(t)t.scrollTop=atEnd?t.scrollHeight:y;}else scrollToY(y);}
+    if(was&&ME){$('title').textContent='Messages';$('hdrAsk').style.display=aiCanUse()?'':'none';document.querySelectorAll('nav.bottom button').forEach(b=>b.className=b.dataset.v==='home'?'on':'');paintConversation(v,chat);if(!chat){stackFitAll();stackWatch();scrollToY(y);}}
     else original.render();
     if(view==='planner'){const calendar=v.querySelector('.b2-calendar');if(calendar)calendar.scrollLeft=calX;}back.hidden=!was;$('betaMsg').hidden=!ME;notify();badge();
   };
