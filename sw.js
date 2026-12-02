@@ -1,5 +1,5 @@
 // Momnie Beta: cache only this host/scope; no push registration.
-const VERSION='momnie-beta-0.3.2';
+const VERSION='momnie-beta-0.3.3';
 const ROOT=new URL(self.registration.scope);
 const SHELL=['./','index.html','manifest.json','config.js','beta-ui.js','beta-ui.css','icons/beta-icon.svg','icons/icon-192.png','icons/apple-touch-icon.png'];
 self.addEventListener('install',e=>e.waitUntil(caches.open(VERSION).then(c=>c.addAll(SHELL.map(p=>new Request(new URL(p,ROOT),{cache:'reload'})))).then(()=>self.skipWaiting())));
