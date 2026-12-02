@@ -58,7 +58,13 @@
   function activityHTML() { const f=parseHTML(original.feed()); f.querySelector('.hero')?.remove(); f.querySelector('.fabwrap')?.remove(); const ids=new Set(messageRows().map(m=>String(m.id)));f.querySelectorAll('[data-t="Messages"][data-id]').forEach(e=>{if(ids.has(e.dataset.id)){const post=e.closest('.post');if(post&&!post.closest('.stk'))(post.closest('.swipe')||post).remove();}});return outer(f); }
 
   const quoteFor=x=>{if(!x.c)return null;const target=replyTarget(x.c);return (target&&timeline().find(y=>y.id===target))||{who:x.m.from,text:x.m.text,id:'m:'+x.ref};};
+  const messageTabs=()=>'<div class="b36-message-tabs" role="tablist"><button role="tab" aria-selected="'+(B.tab!=='assistant')+'" class="'+(B.tab!=='assistant'?'on':'')+'" data-a="betaTab" data-v="chat">'+avatar(other())+'<span>'+esc(other())+'</span></button><button role="tab" aria-selected="'+(B.tab==='assistant')+'" class="'+(B.tab==='assistant'?'on':'')+'" data-a="betaTab" data-v="assistant">'+ic('question',23)+'<span>Assistant<small>Shared AI conversation</small></span></button></div>';
+  let assistantLimit=80;
+  function assistantConversation(){const all=S.ai_requests.slice().sort((a,b)=>String(a.time||'').localeCompare(String(b.time||''))),rows=all.slice(-assistantLimit);let day='',html='';for(const q of rows){const d=String(q.time||'').slice(0,10);if(d!==day){day=d;html+='<div class="beta-date">'+esc(d?fmtLong(d):'Earlier')+'</div>';}const f=parseHTML(askChat(q));if(q.status==='question'&&q.question&&aiCanUse()&&q.who!==ME){const b=f.querySelector('.bub.ai');if(b){for(const e of [...b.querySelectorAll(':scope > .small.muted')])if(e.textContent.startsWith('Waiting on '))e.remove();b.append(node('div','b36-assist-answer','<textarea data-askans="'+esc(q.id)+'" rows="2" placeholder="Reply to Assistant">'+esc(ANS_DRAFT[q.id]||'')+'</textarea><button class="btn sm" data-a="askAnswer" data-v="'+esc(q.id)+'" '+(ASK_BUSY?'disabled':'')+'>Answer</button>'));}}html+='<article class="b36-assist-turn">'+outer(f)+'</article>';}return '<div class="beta-chathead b3-chathead">'+messageTabs()+'<div class="b36-assist-caption"><span>Both parents can see this conversation.</span>'+action('homeOpen',ic('gear',17),'ai','aria-label="Assistant settings"')+'</div></div><div class="beta-thread b36-assist-thread">'+(rows.length<all.length?btn('betaAssistantOlder','Load older requests'):'')+(html||'<div class="empty">Ask the Assistant about your family plans, tasks or meals.</div>')+'</div><div class="beta-composer b3-composer b36-assist-composer">'+(aiCanUse()?askComposer('Shared Assistant',2):'<div class="small muted">The Assistant is not enabled for your account. Open Assistant settings.</div>')+'</div>';}
+  A.betaAssistant=()=>{if(view!=='messages'){B.previous=view;B.y=viewY();}view='messages';FABON=false;B.tab='assistant';chatPinned=true;render();requestAnimationFrame(chatBottom);};
+  A.betaAssistantOlder=()=>{const t=chatScroll(),y=t?.scrollTop||0,h=t?.scrollHeight||0;assistantLimit+=80;render();const next=chatScroll();if(next)next.scrollTop=y+next.scrollHeight-h;};
   function conversation() {
+    if(B.tab==='assistant')return assistantConversation();
     const all=timeline().filter(x=>!B.search||[x.text,x.who].join(' ').toLowerCase().includes(B.search.toLowerCase())),rows=all.slice(-B.visible),map=new Map(tracked().map(x=>[x.m.id,x]));let day='',html='';
     for(const x of rows){
       const d=(x.time||'').slice(0,10);if(day!==d){day=d;html+='<div class="beta-date">'+esc(d?fmtLong(d):'Earlier')+'</div>';}
@@ -70,7 +76,7 @@
         (applied?'<button class="b3-planannotation" data-a="betaPlan" data-v="'+esc(applied.id)+'">'+ic('spark',14)+'<span>'+esc(applied.summary)+'</span>'+ic('chev',13)+'</button>':'')+'</article>';
     }
     const reply=B.reply&&timeline().find(x=>x.id===B.reply);
-    return '<div class="beta-chathead b3-chathead"><div class="b3-chatperson">'+avatar(other())+'<div class="grow"><b>'+esc(other())+'</b><small>Family conversation</small></div><button class="b3-chat-icon" data-a="betaSearch" aria-label="Search messages">'+ic('search',20)+'</button><button class="b3-chat-icon" data-a="betaChatMenu" aria-label="Conversation options">'+ic('menu',20)+'</button></div>'+
+    return '<div class="beta-chathead b3-chathead">'+messageTabs()+'<div class="b36-family-tools"><button class="b3-chat-icon" data-a="betaSearch" aria-label="Search messages">'+ic('search',20)+'</button><button class="b3-chat-icon" data-a="betaChatMenu" aria-label="Conversation options">'+ic('menu',20)+'</button></div>'+
       (B.tab==='activity'?'<div class="b3-activityback">'+btn('betaTab','‹ Back to conversation','data-v="chat"')+'</div>':trackPanel()+(B.search?'<div class="beta-searchrow"><span>Search: '+esc(B.search)+'</span>'+btn('betaClearSearch','Clear')+'</div>':''))+'</div>'+
       (B.tab==='activity'?activityHTML():'<div class="beta-thread">'+(rows.length<all.length?btn('betaOlder','Load older messages'):'')+(html||'<div class="empty">No messages yet. Start the conversation.</div>')+'</div><div class="beta-composer b3-composer">'+(reply?'<div class="b3-replypreview"><span class="grow"><b>Replying to '+esc(reply.who)+'</b><small>'+esc(reply.text.slice(0,140))+'</small></span>'+btn('betaUnreply','×','aria-label="Cancel reply"')+'</div>':'')+'<div class="b3-inputrow"><textarea id="betaDraft" rows="1" aria-label="Message" placeholder="Message">'+esc(B.draft)+'</textarea><button class="b3-send" data-a="betaSend" aria-label="Send message" '+(!B.draft.trim()?'disabled':'')+'><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button></div></div>');
   }
@@ -91,7 +97,7 @@
   document.addEventListener('keydown',e=>{const target=e.target.closest?.('.b3-hold');if(target&&(e.key==='Enter'||e.key===' ')){e.preventDefault();A.betaMessageMenu(target.dataset.message);}});
   A.betaMessages=()=>{if(view!=='messages'){B.previous=view;B.y=viewY();}FABON=false;view='messages';B.tab='chat';markSeen();render();requestAnimationFrame(chatBottom);};
   A.betaBack=()=>{view=B.previous==='messages'?'feed':B.previous;render();scrollToY(B.y);};
-  A.betaTab=k=>{B.tab=k;render();if(k==='chat')chatBottom();else scrollToY(0);};
+  A.betaTab=k=>{if(k==='assistant')return A.betaAssistant();B.tab=k;chatPinned=true;render();if(k==='chat')chatBottom();else scrollToY(0);};
   A.betaSearch=()=>{const q=prompt('Search conversation',B.search);if(q!==null){B.search=q.trim();B.visible=Math.max(B.visible,80);render();scrollToY(0);}};
   A.betaClearSearch=()=>{B.search='';render();chatBottom();};
   A.betaExpand=()=>{B.expanded=!B.expanded;render();};
@@ -284,6 +290,24 @@
   document.querySelectorAll('nav.bottom button').forEach(b=>{const s=b.querySelector('span');if(s&&TITLES[b.dataset.v])s.textContent=TITLES[b.dataset.v];});
   const hdr=$('hdrAsk');hdr.insertAdjacentHTML('beforebegin','<button class="icon-btn beta-msg" id="betaMsg" data-a="betaMessages" aria-label="Messages"></button>');
   const back=document.createElement('button');back.id='betaBack';back.className='icon-btn';back.dataset.a='betaBack';back.setAttribute('aria-label','Back');back.innerHTML=ic('left',22);back.hidden=true;$('title').before(back);
+  const oldHomeOpen=A.homeOpen;A.homeOpen=k=>k==='assistant'?A.betaAssistant():oldHomeOpen(k);
+  const templateFields=['First Name','Last Name','Full Name','Mailing Address','Street Address','City','State','ZIP Code','Household'];
+  const betaTemplate=(tpl,h,c)=>{const street=[h.street,h.street2].filter(Boolean).join(', '),v={'first name':c?.first||'','last name':c?.last||'','full name':cName(c||{}),'mailing address':addrLines(h).join('\n'),'street address':street,city:h.city||'',state:h.state||'','zip code':h.zip||'',household:addrName(h),town:h.city||'',address:[street,h.city].filter(Boolean).join(', ')};return String(tpl).replace(/\[([^\]]+)\]|<([^>]+)>/g,(m,a,b)=>Object.prototype.hasOwnProperty.call(v,(a||b).trim().toLowerCase())?v[(a||b).trim().toLowerCase()]:m).trim();};
+  confirmMsg=betaTemplate;
+  if(!SETTINGS.some(x=>x[0]==='betaContactSettings'))SETTINGS.push(['betaContactSettings','users','Contacts','Address confirmation text']);
+  PAGES.betaContactSettings=()=>'<h2>Contacts</h2><h3>Address confirmation message</h3><p class="small muted">Tap a field to insert it at the cursor. This default is shared by both parents.</p><textarea id="b36-template" rows="5" aria-label="Address confirmation template">'+esc(confirmTpl())+'</textarea><div class="b36-fieldchips">'+templateFields.map(k=>'<button class="chip" data-a="betaInsertField" data-v="'+esc(k)+'">['+esc(k)+']</button>').join('')+'</div><h3>Preview</h3><div id="b36-template-preview" class="b36-template-preview"></div><div class="actions"><button class="btn gray" data-a="betaTemplateReset">Reset</button><button class="btn" data-a="betaTemplateSave">Save</button></div>';
+  const sampleHouse={street:'123 Main Street',city:'Boston',state:'MA',zip:'02108',country:'United States',style:'custom',addressee:'The Smith Family'},sampleContact={first:'John',last:'Smith'};
+  const templatePreview=()=>{const t=$('b36-template'),p=$('b36-template-preview');if(t&&p)p.textContent=betaTemplate(t.value,sampleHouse,sampleContact);};
+  document.addEventListener('input',e=>{if(e.target.id==='b36-template')templatePreview();});
+  A.betaInsertField=k=>{const t=$('b36-template');if(!t)return;const a=t.selectionStart??t.value.length,b=t.selectionEnd??a,token='['+k+']';t.setRangeText(token,a,b,'end');t.focus({preventScroll:true});templatePreview();};
+  A.betaTemplateReset=()=>{const t=$('b36-template');if(t){t.value='Hey [First Name]! Are you still at this address?\n\n[Mailing Address]';templatePreview();}};
+  A.betaTemplateSave=async()=>{const t=$('b36-template');if(!t||!t.value.trim())return toast('Enter a message first.');await write({t:'Settings',row:{id:'app|confirmText',value:t.value.trim()}});toast('Address confirmation text saved');};
+  const nativeContactHome=A.homeOpen;A.homeOpen=k=>{const x=nativeContactHome(k);if(k==='betaContactSettings')templatePreview();return x;};
+  A.betaCheckAddress=(v,el)=>{const c=ctx(el),r=byId(c.t,c.id),h=c.t==='Households'?r:byId('Households',r?.household);if(!h)return toast('No household address saved.');if(!hhCells(h).length)return toast('No adult phone number saved.');if(CONF)return toast('Finish the current address confirmation first.');CONF={q:[h.id],none:[],i:0,tpl:confirmTpl(),to:{},opened:{},res:{same:0,moved:0,skip:0}};if(c.t==='Contacts'&&hhCells(h).some(x=>x.id===r.id))CONF.to[h.id]=r.id;confirmOpen();};
+  const oldContactCard=CARD.Contacts,oldHouseholdCard=CARD.Households;
+  const checkAddressButton='<div class="actions"><button class="btn gray" data-a="betaCheckAddress">'+ic('msg',17)+' Check address via text</button></div>';
+  CARD.Contacts=(r,...args)=>oldContactCard(r,...args)+(r.household?checkAddressButton:'');
+  CARD.Households=(r,...args)=>oldHouseholdCard(r,...args)+checkAddressButton;
   // Shared detail-card system: retain original content and controls, separate supporting sections.
   const nativeCardHTML=cardHTML,nativeOpenCard=openCard,nativeListCard=CARD.Lists;
   CARD.Lists=r=>{
@@ -314,10 +338,10 @@
   // Reserve actual space for the composer and tabs, including iOS keyboard resize.
   let chatViewportFrame=0,chatFullHeight=0,chatPinned=true;
   function fitChatViewport(){
-    const active=view==='messages'&&B.tab==='chat'&&!!ME;
+    const active=view==='messages'&&B.tab!=='activity'&&!!ME;
     document.body.classList.toggle('b31-chat-layout',active);
     if(!active){chatFullHeight=0;document.body.classList.remove('b31-keyboard');document.body.style.removeProperty('--b31-height');document.body.style.removeProperty('--b32-top');return;}
-    const vv=window.visualViewport,height=vv?.height||window.innerHeight,focused=document.activeElement?.id==='betaDraft';
+    const vv=window.visualViewport,height=vv?.height||window.innerHeight,focused=!!document.activeElement?.matches('#betaDraft,[data-askdraft],[data-askans]');
     if(!chatFullHeight)chatFullHeight=Math.max(height,window.innerHeight);
     chatFullHeight=Math.max(chatFullHeight,height);
     document.body.style.setProperty('--b31-height',Math.round(height)+'px');
@@ -325,20 +349,22 @@
     document.body.classList.toggle('b31-keyboard',focused&&chatFullHeight-height>100);
   }
   function queueChatFit(){
-    if(view!=='messages'||B.tab!=='chat')return;
+    if(view!=='messages'||B.tab==='activity')return;
     cancelAnimationFrame(chatViewportFrame);chatViewportFrame=requestAnimationFrame(()=>{fitChatViewport();if(chatPinned)chatBottom();});
   }
   window.visualViewport?.addEventListener('resize',queueChatFit);
   window.visualViewport?.addEventListener('scroll',queueChatFit);
   window.addEventListener('resize',queueChatFit);
-  document.addEventListener('focusin',e=>{if(e.target.id==='betaDraft'){chatPinned=true;queueChatFit();}});
-  document.addEventListener('focusout',e=>{if(e.target.id==='betaDraft')queueChatFit();});
+  document.addEventListener('focusin',e=>{if(e.target.matches?.('#betaDraft,[data-askdraft],[data-askans]')){chatPinned=true;queueChatFit();}});
+  document.addEventListener('focusout',e=>{if(e.target.matches?.('#betaDraft,[data-askdraft],[data-askans]'))queueChatFit();});
   document.addEventListener('scroll',e=>{if(e.target===chatScroll()){const t=e.target;chatPinned=t.scrollHeight-t.scrollTop-t.clientHeight<100;}},true);
   // Keep the exact same textarea node across writes and live sync. Replacing a focused
   // input causes iOS Safari to dismiss/reopen the keyboard and jump the conversation.
   function paintConversation(v,chat){
     const oldThread=chatScroll(),oldComposer=v.querySelector('.b3-composer'),oldHead=v.querySelector('.b3-chathead');
     const next=parseHTML(conversation());
+    const oldAssistant=!!oldComposer?.classList.contains('b36-assist-composer'),newAssistant=B.tab==='assistant';if(oldAssistant!==newAssistant){v.replaceChildren(next);chatPinned=true;chatBottom();return;}
+    if(newAssistant&&oldThread&&oldComposer&&oldHead){const nt=next.querySelector('.beta-thread'),nc=next.querySelector('.b3-composer'),nh=next.querySelector('.b3-chathead'),y=oldThread.scrollTop,atEnd=chatPinned||oldThread.scrollHeight-oldThread.clientHeight-y<100;const focused=document.activeElement;if(!oldThread.contains(focused)&&nt&&oldThread.innerHTML!==nt.innerHTML)oldThread.replaceChildren(...nt.childNodes);if(nh&&oldHead.innerHTML!==nh.innerHTML)oldHead.replaceChildren(...nh.childNodes);if(nc){const oldInput=oldComposer.querySelector('[data-askdraft]'),newInput=nc.querySelector('[data-askdraft]');if(oldInput&&newInput){if(oldInput.value!==ASK_DRAFT)oldInput.value=ASK_DRAFT;const bar=oldComposer.querySelector('.askbar'),nb=nc.querySelector('.askbar');if(bar&&nb&&bar.innerHTML!==nb.innerHTML)bar.replaceChildren(...nb.childNodes);}else if(oldComposer.innerHTML!==nc.innerHTML)oldComposer.replaceChildren(...nc.childNodes);}if(atEnd)chatBottom();else oldThread.scrollTop=y;return;}
     if(!chat||!oldThread||!oldComposer||!oldHead){v.replaceChildren(next);if(chat){chatPinned=true;chatBottom();}return;}
     const nextThread=next.querySelector('.beta-thread'),nextComposer=next.querySelector('.b3-composer'),nextHead=next.querySelector('.b3-chathead');
     if(!nextThread||!nextComposer||!nextHead){v.replaceChildren(next);return;}
@@ -354,7 +380,7 @@
     if(atEnd){chatPinned=true;chatBottom();}else oldThread.scrollTop=y;
   }
   render=()=>{const was=view==='messages',v=$('view'),oldCalendar=v.querySelector('.b2-calendar'),calX=oldCalendar?.scrollLeft||0,y=v.scrollTop;
-    const chat=was&&B.tab==='chat'&&!!ME;v.classList.toggle('beta-messages',was);v.classList.toggle('b3-chat-active',chat);v.dataset.screen=view;fitChatViewport();
+    const chat=was&&B.tab!=='activity'&&!!ME;v.classList.toggle('beta-messages',was);v.classList.toggle('b3-chat-active',chat);v.dataset.screen=view;fitChatViewport();
     if(was&&ME){$('title').textContent='Messages';$('hdrAsk').style.display=aiCanUse()?'':'none';document.querySelectorAll('nav.bottom button').forEach(b=>b.className=b.dataset.v==='home'?'on':'');paintConversation(v,chat);if(!chat){stackFitAll();stackWatch();scrollToY(y);}}
     else original.render();
     if(view==='planner'){const calendar=v.querySelector('.b2-calendar');if(calendar)calendar.scrollLeft=calX;}back.hidden=!was;$('betaMsg').hidden=!ME;try{notify();}catch(e){console.warn('Beta notification refresh failed',e.name);}try{badge();}catch(e){console.warn('Beta message badge refresh failed',e.name);}
@@ -363,7 +389,7 @@
   const tabNames=new Set(['feed','planner','todo','meals','home']);
   function navigateTab(v){
     if(!tabNames.has(v))return original.nav(v);
-    const input=$('betaDraft');if(input&&document.activeElement===input)input.blur();
+    const input=document.activeElement;if(input?.matches('#betaDraft,[data-askdraft],[data-askans]'))input.blur();
     cancelAnimationFrame(chatViewportFrame);
     B.tab='chat';FABON=false;
     if(v==='planner')B.selectedDay=TODAY;
