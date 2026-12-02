@@ -21,7 +21,7 @@
   const analysisActive=()=>ADULTS.some(participating);
   const participationKey=()=>JSON.stringify(ADULTS.map(n=>[n,participation(n)]));
   const notice='Close the Loop uses the family AI Assistant (Claude) to review new in-app messages for open questions, commitments and answers. Sending a message after this notice enables AI review of your new messages in the family app. You can pause your participation at any time in Close the Loop settings. It does not read SMS or iMessage.';
-  const noteSend=()=>{if(!participation(ME)){setSt('beta.analysisSince',stamp());B.lastScan='';}};
+  const noteSend=()=>{if(!participation(ME)&&(get('notice-v2',false)||view==='messages')){setSt('beta.analysisSince',stamp());B.lastScan='';}};
   const aiResults=()=>analysisActive()?S.Settings.filter(x=>String(x.id).startsWith('app|beta.ai|')).flatMap(x=>{try{return [JSON.parse(x.value)];}catch(_){return [];}}):[];
   const manual = () => Object.fromEntries(S.Settings.filter(x=>String(x.id).startsWith('app|beta.track|')).flatMap(x=>{try{return [[x.id.slice('app|beta.track|'.length),JSON.parse(x.value)]];}catch(_){return [];}}));
   const looks = s => /\?\s*$|^(?:can|could|would|will|did|do|does|are|is|have|has|should|when|where|who|what|how)\b/i.test(s.trim()) ? 'question' : /\b(?:we need to|we should|please remember to|don't forget to|can you|could you|would you)\b/i.test(s) ? 'action' : '';
