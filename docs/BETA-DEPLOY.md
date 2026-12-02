@@ -12,7 +12,7 @@ The beta uses the existing production backend and family data. Real edits are re
 ## AI conversation review (Close the Loop)
 Runs inside the existing family Apps Script as the read-only action `beta_conversation` (script 3.71), so it uses the Claude key already in that project's Script properties and deploys with it. Nothing to set up and no keys to copy. The earlier plan for a separate Apps Script project was dropped.
 
-It works only while the Assistant is on (app|ai.on) and for people listed in app|ai.use. A parent's messages are reviewed only after they send a message following the notice (Settings <name>|beta.analysisSince). Older messages are not backfilled. Under Messages, ☰, Close the Loop, each parent can pause review of their own messages; pausing deletes the AI notes on their messages and sending again does not undo the pause (Resume does). The script never writes: the beta saves results as Settings rows app|beta.ai|<message id>. The review runs while the beta is open (after new messages and once a minute at most), not in the background.
+It works only while the Assistant is on (app|ai.on) and for people listed in app|ai.use. A parent's messages are reviewed only after they send a message following the notice (Settings <name>|beta.analysisSince). Older messages are not backfilled. There is no pause: using the app means accepting AI review, and the Assistant page says it is not secure messaging. The script never writes: the beta saves results as Settings rows app|beta.ai|<message id>. The review runs while the beta is open (after new messages and once a minute at most), not in the background.
 
 ## Verification and known limitations
 - Syntax checks for main inline JavaScript, beta-ui.js, service worker, and beta analyzer.
