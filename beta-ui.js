@@ -34,7 +34,7 @@
     const map = new Map(aiResults().map(x=>[x.message_id,x]));
     const overrides=manual();
     return messageRows().flatMap(m=>{
-      const model=map.get(m.id), local=overrides[m.id], explicit=isQuestion(m), guess=(m.time||'').slice(0,10)>=addDays(TODAY,-30)?looks(m.text):'';
+      const model=map.get(m.id),local=overrides[m.id],explicit=isQuestion(m),recent=(m.time||'').slice(0,10)>=addDays(TODAY,-30),newMessage=participating(m.from)&&m.time>=participation(m.from),guess=recent||newMessage?looks(m.text):'';
       const applied=appliedPlan(m);if (!explicit && !local && !model && !guess && !applied) return [];
       if (local?.state==='dismissed' || (!local && model?.status==='dismissed')) return [];
       const answered=explicit && qAsked(m).every(n=>qAnswers(m)[n]);const direct=guess==='question'&&confirmedReply(m);
@@ -105,6 +105,7 @@
   const chatBottom=()=>{const t=chatScroll();if(t)t.scrollTop=t.scrollHeight;};
   A.betaSend=async()=>{const t=B.draft.trim();if(!t||B.busy)return;B.busy=true;
     const reply=B.reply&&timeline().find(x=>x.id===B.reply),when=stamp();
+    if(B.reply&&!reply){B.busy=false;toast('That message is no longer available.');return;}
     try {
       noteSend();
       if(reply){const id=nid(),ops=[{t:'Comments',row:{id,table:'Messages',ref:reply.ref,text:t,who:ME,time:when},log:L('comment','replied to a message','convo',{table:'Messages',ref:reply.ref})},{t:'Settings',row:{id:'app|beta.reply|'+id,value:JSON.stringify(reply.id)}}];await write(ops,{notify:'on'});}
@@ -115,8 +116,8 @@
       if(nativeReviewEnabled())reviewNativeSoon();
     }catch(e){toast(e.message||'Could not send message');}finally{B.busy=false;}
   };
-  let nativeReviewTimer=0,nativeReviewBusy=false;
-  function reviewNativeSoon(){clearTimeout(nativeReviewTimer);nativeReviewTimer=setTimeout(async()=>{if(nativeReviewBusy||!nativeReviewEnabled())return;nativeReviewBusy=true;try{await outboxEmpty();if(outbox.length)return;const r=await api('ai_convo');if(r.convo?.actions?.length){await load();}else if(!typingNow())render();}catch(_){}finally{nativeReviewBusy=false;}},1400);}
+  let nativeReviewTimer=0,nativeReviewBusy=false,nativeReviewAgain=false;
+  function reviewNativeSoon(){clearTimeout(nativeReviewTimer);nativeReviewTimer=setTimeout(async()=>{if(!nativeReviewEnabled())return;if(nativeReviewBusy){nativeReviewAgain=true;return;}nativeReviewBusy=true;try{await outboxEmpty();if(outbox.length)return;const r=await api('ai_convo');if(r.convo?.actions?.length){await load();}else if(!typingNow())render();}catch(_){}finally{nativeReviewBusy=false;if(nativeReviewAgain){nativeReviewAgain=false;reviewNativeSoon();}}},1400);}
   A.newMsg=()=>A.betaMessages();A.fabPost=()=>{fabSet(false);A.betaMessages();};A.fabList=()=>{fabSet(false);A.fabListT();};
   A.betaTrack=id=>{const m=byId('Messages',id);if(!m)return;const x=tracked().find(y=>y.m.id===id);sheet(()=>'<h2>Close the Loop</h2><p>'+esc(m.text)+'</p><p class="small muted">'+esc(x?label(x)+' · '+(x.owner||'Unassigned'):'Not tracked')+'</p>'+ (x?.reason?'<p>'+esc(x.reason)+'</p>':'')+(x?.evidence?'<p class="small muted">Evidence: '+esc(timeline().find(z=>z.id===x.evidence)?.text||'Earlier reply')+'</p>':'')+
     '<div class="actions" style="flex-direction:column">'+(m.kind==='question'?'<button class="btn" data-a="open" data-t="Messages" data-id="'+esc(id)+'">Answer or view original question</button>':'')+
@@ -201,7 +202,7 @@
   A.betaFilterReset=()=>{B.ridesOnly=false;B.person='';A.pfAll();};
   const scrollCalendarDay=()=>{const el=$('day-'+B.selectedDay),head=$('view').querySelector('.b2-calheader');scrollToY(B.calendarMode==='agenda'&&el?Math.max(0,elTop(el)-(head?.offsetHeight||0)-8):0);};
   A.betaCalMode=k=>{B.calendarMode=k;render();scrollCalendarDay();};
-  A.betaDay=d=>{B.selectedDay=d;render();scrollToY(0);};
+  A.betaDay=d=>{B.selectedDay=d;render();scrollToY(0);const cal=$('view').querySelector('.b2-calendar'),selected=cal?.querySelector('.b2-calday.selected');if(cal&&selected&&(selected.offsetLeft<cal.scrollLeft||selected.offsetLeft+selected.offsetWidth>cal.scrollLeft+cal.clientWidth)){cal.scrollLeft=Math.max(0,selected.offsetLeft-cal.clientWidth/2+selected.offsetWidth/2);}};
   A.betaToday=()=>{PW=mondayOf(TODAY);B.selectedDay=TODAY;render();scrollCalendarDay();};
   A.betaPerson=n=>{B.person=n===B.person?'':n;render();};
   A.betaRides=()=>{B.ridesOnly=!B.ridesOnly;render();};
@@ -253,7 +254,7 @@
   document.querySelectorAll('nav.bottom button').forEach(b=>{const s=b.querySelector('span');if(s&&TITLES[b.dataset.v])s.textContent=TITLES[b.dataset.v];});
   const hdr=$('hdrAsk');hdr.insertAdjacentHTML('beforebegin','<button class="icon-btn beta-msg" id="betaMsg" data-a="betaMessages" aria-label="Messages"></button>');
   const back=document.createElement('button');back.id='betaBack';back.className='icon-btn';back.dataset.a='betaBack';back.setAttribute('aria-label','Back');back.innerHTML=ic('left',22);back.hidden=true;$('title').before(back);
-  render=()=>{const was=view==='messages',v=$('view'),old=chatScroll(),y=old?old.scrollTop:v.scrollTop,atEnd=!old||old.scrollHeight-old.clientHeight-y<110; if(was&&ME){$('title').textContent='Messages';$('hdrAsk').style.display=aiCanUse()?'':'none';document.querySelectorAll('nav.bottom button').forEach(b=>b.className=b.dataset.v==='home'?'on':'');v.innerHTML=conversation();stackFitAll();stackWatch();if(B.tab==='chat'){const t=chatScroll();if(t)t.scrollTop=atEnd?t.scrollHeight:y;}else scrollToY(y);}else original.render();v.classList.toggle('beta-messages',was);v.classList.toggle('b3-chat-active',was&&B.tab==='chat');v.dataset.screen=view;back.hidden=!was;$('betaMsg').hidden=!ME;notify();badge();};
+  render=()=>{const was=view==='messages',v=$('view'),old=chatScroll(),oldCalendar=v.querySelector('.b2-calendar'),calX=oldCalendar?.scrollLeft||0,y=old?old.scrollTop:v.scrollTop,atEnd=!old||old.scrollHeight-old.clientHeight-y<110; if(was&&ME){$('title').textContent='Messages';$('hdrAsk').style.display=aiCanUse()?'':'none';document.querySelectorAll('nav.bottom button').forEach(b=>b.className=b.dataset.v==='home'?'on':'');v.innerHTML=conversation();stackFitAll();stackWatch();if(B.tab==='chat'){const t=chatScroll();if(t)t.scrollTop=atEnd?t.scrollHeight:y;}else scrollToY(y);}else original.render();v.classList.toggle('beta-messages',was);v.classList.toggle('b3-chat-active',was&&B.tab==='chat');v.dataset.screen=view;if(view==='planner'){const calendar=v.querySelector('.b2-calendar');if(calendar)calendar.scrollLeft=calX;}back.hidden=!was;$('betaMsg').hidden=!ME;notify();badge();};
   A.nav=v=>{if(view==='messages'){B.tab='chat';}if(v==='planner'){B.selectedDay=TODAY;}original.nav(v);};
   // Keep production notification registrations out of the beta; the service worker is independently scoped.
   pushInit=async()=>{if(!('serviceWorker' in navigator))return;try{swReg=await navigator.serviceWorker.register('sw.js',{updateViaCache:'none'});watchForUpdates();}catch(_){}};
