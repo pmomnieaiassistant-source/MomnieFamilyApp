@@ -1,5 +1,5 @@
 // Momnie Family service worker: opens the app instantly from the phone's copy, and receives push notifications.
-const VERSION = 'mf-v17.02';
+const VERSION = 'mf-v17.04';
 const SHELL = ['./', 'index.html', 'manifest.json', 'config.js', 'beta-ui.js', 'beta-ui.css', 'fonts/caveat-latin.woff2', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'icons/chs-logo.png', 'icons/panda-cub-logo.png'];
 
 importScripts('config.js');
@@ -19,6 +19,10 @@ const isPage = (req, u) => req.mode === 'navigate' || u.pathname.endsWith('/') |
 self.addEventListener('fetch', e => {
   const u = new URL(e.request.url);
   if (e.request.method !== 'GET' || u.origin !== location.origin) return;
+  // The desktop preview is independently served and must never overwrite the mobile shell cache.
+  const scope = new URL(self.registration.scope).pathname;
+  if (u.pathname === scope + 'desktop' || u.pathname.startsWith(scope + 'desktop/')) return;
+  if (isPage(e.request, u) && u.pathname !== scope && u.pathname !== scope + 'index.html') return;
   if (isPage(e.request, u)) {
     e.respondWith(caches.open(VERSION).then(async c => {
       const hit = (await c.match('./')) || (await c.match('index.html'));
