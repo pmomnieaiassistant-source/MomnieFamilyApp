@@ -155,7 +155,7 @@
   }
 
   // Second design pass: native data and actions, new screen composition.
-  Object.assign(B,{calendarMode:'agenda',selectedDay:'',person:'',ridesOnly:false,familyNow:false,grocDone:false});
+  Object.assign(B,{calendarMode:'agenda',selectedDay:'',person:'',ridesOnly:false,grocDone:false});
   const node=(tag,cls,html='')=>{const el=document.createElement(tag);el.className=cls;el.innerHTML=html;return el;};
   const pageTitle=(title,sub='',action='')=>'<div class="b2-heading"><div><h2>'+esc(title)+'</h2>'+(sub?'<p>'+esc(sub)+'</p>':'')+'</div>'+action+'</div>';
   const section=(title,body,action='')=>'<section class="b2-section">'+pageTitle(title,'',action)+'<div class="b2-surface">'+body+'</div></section>';
@@ -256,18 +256,59 @@
   const nativePweek=A.pweek;A.pweek=n=>{B.selectedDay=addDays(B.selectedDay||PW||TODAY,+n);scrollToY(0);return nativePweek(n);};
   A.planDay=d=>{view='planner';PW=mondayOf(d);B.selectedDay=d;render();scrollCalendarDay();};
   plannerToToday=()=>{B.selectedDay=TODAY;scrollCalendarDay();};
-  // Family: primary profiles and messages, expandable status, grouped native destinations.
+  // Family location: manual shared override, recent opted-in GPS, then schedule inference.
+  const familyLocKey=p=>'person|'+p.id+'|familyLocation';
+  function familyOverride(p,now=Date.now()){
+    try{const o=JSON.parse((byId('Settings',familyLocKey(p))||{}).value||'null');return o&&typeof o.label==='string'&&o.label.trim()&&Number.isFinite(o.until)&&o.until>now?o:null;}catch(_){return null;}
+  }
+  function familyAutomaticLocation(p,now=Date.now()){
+    const local=nowHM(),l=p.kind!=='kid'&&sharesLoc(p)?lastLoc(p):null;
+    const age=l?now-new Date(l.time).getTime():Infinity, fresh=age>=0&&age<=30*60000;
+    if(fresh){const place=placeOf(l).at;if(place)return {label:place.name,source:'Phone location · '+locAgo(l.time)};}
+    const active=blocksFor(p,TODAY).filter(b=>!b.off&&!b.task&&b.s<=local&&local<b.e&&!(b.t==='Events'&&(byId('Events',b.id)||{}).proposal==='pending'));
+    const block=active.filter(b=>!b.work).pop()||active.pop();
+    if(block){
+      if(block.work)return {label:block.home?'Home':'Office',source:'Work schedule · estimated'};
+      if(block.school)return {label:(byId('Schools',block.id)||{}).short||block.n,source:'School schedule · estimated'};
+      const calendar=block.t==='GCal'?CAL.find(x=>x.id===block.id&&x.start.slice(0,10)===TODAY):null;
+      return {label:block.where||calendar?.location||block.n,source:'Calendar · estimated'};
+    }
+    const vac=vacFor(p.name,TODAY);if(vac)return {label:vacPlace(vac),source:'Vacation plan · estimated'};
+    if(fresh)return {label:'Unknown location',source:'Recent phone location is outside known places'};
+    if(l&&age>=0&&age<3*864e5){const place=placeOf(l).at;if(place)return {label:'Last: '+place.name,source:'Last phone location · '+locAgo(l.time)};}
+    return {label:'Likely home',source:'No current scheduled activity · estimated'};
+  }
+  function familyLocation(p){const o=familyOverride(p);return o?{label:o.label,source:'Set by '+(o.by||'family')+(o.until===8640000000000000?' · until cleared':' · until '+new Date(o.until).toLocaleString(undefined,{weekday:'short',hour:'numeric',minute:'2-digit'})),manual:true}:familyAutomaticLocation(p);}
+  function familyLocationText(p,value){
+    let s=String(value||'').trim().replace(/\s+/g,' '),prefix=p.name+' ';
+    if(s.toLowerCase().startsWith(prefix.toLowerCase()))s=s.slice(prefix.length).replace(/^(?:is|was|will be)\s+/i,'');
+    return s.replace(/^at\s+/i,'').trim().slice(0,120);
+  }
+  A.familyLocation=id=>{
+    const p=byId('People',id);if(!p)return;const old=familyOverride(p),auto=familyAutomaticLocation(p);
+    const fields=[F('label','Where is '+p.name+'?','text',null,{ph:"e.g. Logan's house",hint:'Automatic: '+auto.label+' ('+auto.source+')'}),F('duration','Show this location for','sel',[['hour','1 hour'],['four','4 hours'],['day','Until midnight'],['clear','Until I clear it']])];
+    form(p.name+"'s location",fields,{label:old?.label||'',duration:'four'},(v,mode)=>{
+      if(mode==='auto')return write({t:'Settings',row:{id:familyLocKey(p),value:''}});
+      const label=familyLocationText(p,v.label);need(label,'Enter a location, or choose Use automatic.');
+      const now=Date.now(),midnight=new Date(now);midnight.setHours(24,0,0,0);
+      const until=v.duration==='hour'?now+3600000:v.duration==='day'?midnight.getTime():v.duration==='clear'?8640000000000000:now+4*3600000;
+      return write({t:'Settings',row:{id:familyLocKey(p),value:JSON.stringify({label,until,by:ME})}});
+    },[['Save',''],['Use automatic','auto']]);
+  };
+  const familyProfile=p=>{const l=familyLocation(p);return '<div class="family-person"><button class="family-profile" data-a="open" data-t="People" data-id="'+esc(p.id)+'">'+avatar(p.name)+'<span>'+esc(p.name)+'</span></button><button class="family-location" data-a="familyLocation" data-v="'+esc(p.id)+'" aria-label="'+esc('Edit '+p.name+"'s location: "+l.label)+'" title="'+esc(l.source)+'">'+esc(l.label)+'</button></div>';};
+  // Keep inferred locations and temporary overrides current without replacing the page.
+  setInterval(()=>{if(document.hidden||view!=='home'||!ME)return;document.querySelectorAll('.family-location').forEach(el=>{const p=byId('People',el.dataset.v);if(!p)return;const l=familyLocation(p);if(el.textContent!==l.label)el.textContent=l.label;el.title=l.source;el.setAttribute('aria-label','Edit '+p.name+"'s location: "+l.label);});},30000);
+  // Family: profiles with compact locations, messages and grouped destinations.
   vHome=()=>{
     const f=parseHTML(original.home()),fam=f.querySelector('.box'),out=document.createDocumentFragment();
-    const profiles=node('section','b2-section b2-familyprofiles',pageTitle('Your family','',action('openSettings',ic('gear',19),'','aria-label="Settings"'))+'<div class="b2-surface beta-people">'+S.People.slice().sort((a,b)=>(a.kind==='kid')-(b.kind==='kid')).map(p=>'<button data-a="open" data-t="People" data-id="'+esc(p.id)+'">'+avatar(p.name)+'<span>'+esc(p.name)+'</span></button>').join('')+'</div>');out.append(profiles);
+    const profiles=node('section','b2-section b2-familyprofiles',pageTitle('Your family','',action('openSettings',ic('gear',19),'','aria-label="Settings"'))+'<div class="b2-surface beta-people">'+S.People.slice().sort((a,b)=>(a.kind==='kid')-(b.kind==='kid')).map(familyProfile).join('')+'</div>');out.append(profiles);
     out.append(parseHTML(preview()));
-    if(fam){const now=node('section','b2-section',pageTitle('Right now','',action('betaFamilyNow',B.familyNow?'Hide':'Show')));const body=node('div','b2-surface b2-family-now');for(const li of [...fam.querySelectorAll(':scope > .li')])body.append(li);if(B.familyNow)now.append(body);out.append(now);fam.remove();}
+    if(fam)fam.remove();
     const groups=[['Kids & logistics',['Schools','camps','Activities','vacations']],['Household',['houses','work','contacts','lists']],['Family life',['annuals','gifts']],['Tools',['assistant','settings']]];
     for(const [name,keys] of groups){const tiles=node('div','b2-tiles');for(const k of keys){if(k==='settings'){const t=node('button','b2-tile',miniIcon('gear')+'<b>Settings</b><small>App preferences</small><span class="b2-tilechev">›</span>');t.dataset.a='openSettings';tiles.append(t);continue;}const el=[...f.querySelectorAll('[data-a="homeOpen"]')].find(e=>e.dataset.v===k);if(!el)continue;const icon=el.querySelector('.hicon'),title=el.querySelector('.ti')?.textContent||el.querySelector('.grow')?.textContent||k,sub=el.querySelector('.grow .small')?.textContent||'';const t=node('button','b2-tile',(icon?icon.outerHTML:miniIcon(k==='gifts'?'gift':'list'))+'<b>'+esc(title)+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+'<span class="b2-tilechev">›</span>');t.dataset.a=k==='assistant'?'betaAssistant':'homeOpen';t.dataset.v=k;tiles.append(t);const gift=el.closest('.giftwrap');(gift||el).remove();}if(tiles.children.length){const group=node('section','b2-section',pageTitle(name));group.append(tiles);out.append(group);}}
     f.querySelectorAll('[data-a="openSettings"]').forEach(e=>e.remove());for(const e of [...f.children]){if(e.classList.contains('sect')&&e.textContent.trim()==='Household')e.remove();else if(e.classList.contains('pad')&&e.textContent.includes(fmtLong(TODAY).toUpperCase()))e.remove();}
     out.append(f);return '<div class="b2-page b2-family">'+outer(out)+'</div>'+plusMenu(FEED_ADD().map(x=>x[2]==='fabPost'?['Message','msg','fabPost']:x),'Add something');
   };
-  A.betaFamilyNow=()=>{B.familyNow=!B.familyNow;render();};
   // Tasks: daily checklist progress + visible scope and completion toggles, grouped by deadline.
   const sharedLists=()=>{
     const active=S.Lists.map(r=>({r,items:listItems(r)})).filter(x=>x.items.some(i=>!i.d)).sort((a,b)=>String(b.r.time||'').localeCompare(String(a.r.time||'')));

@@ -464,3 +464,10 @@ dialog.b39-today-settings[open]{display:flex;flex-direction:column;gap:10px}
 .b39-option input[type=checkbox]:focus-visible{outline:2px solid #6386ce;outline-offset:3px}
 .b39-settings-controls>.btn{margin-top:14px}
 @media(max-height:620px){.b39-preview-window{height:25dvh}.b39-settings-head h2{font-size:20px}}
+
+/* Compact location below each family profile; separate tap targets. */
+.b2-familyprofiles .beta-people{display:grid;grid-template-columns:repeat(auto-fit,minmax(55px,1fr));align-items:start;overflow:visible;padding:13px 8px 10px;gap:5px}
+.b2-familyprofiles .family-person{display:flex;flex-direction:column;align-items:center;min-width:0;gap:1px}
+.b2-familyprofiles .family-profile{width:100%;min-height:58px;gap:5px}
+.b2-familyprofiles .beta-people .family-location{display:block;min-width:0;min-height:32px;width:100%;padding:3px 1px 4px;color:var(--b2-muted);font-size:11px;font-weight:500;line-height:1.25;text-align:center;overflow-wrap:anywhere;text-decoration:underline;text-decoration-color:#cbd5e1;text-underline-offset:2px}
+.b2-familyprofiles .family-location:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:6px}
