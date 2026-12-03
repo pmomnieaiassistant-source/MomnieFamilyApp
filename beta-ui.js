@@ -275,8 +275,7 @@
     }
     const vac=vacFor(p.name,TODAY);if(vac)return {label:vacPlace(vac),source:'Vacation plan · estimated'};
     if(fresh)return {label:'Unknown location',source:'Recent phone location is outside known places'};
-    if(l&&age>=0&&age<3*864e5){const place=placeOf(l).at;if(place)return {label:'Last: '+place.name,source:'Last phone location · '+locAgo(l.time)};}
-    return {label:'Likely home',source:'No current scheduled activity · estimated'};
+    return {label:'Home',source:'Default when no current location or scheduled activity is known'};
   }
   function familyLocation(p){const o=familyOverride(p);return o?{label:o.label,source:'Set by '+(o.by||'family')+(o.until===8640000000000000?' · until cleared':' · until '+new Date(o.until).toLocaleString(undefined,{weekday:'short',hour:'numeric',minute:'2-digit'})),manual:true}:familyAutomaticLocation(p);}
   function familyLocationText(p,value){
