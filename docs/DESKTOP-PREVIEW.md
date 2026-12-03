@@ -1,0 +1,3 @@
+# Desktop command center preview
+
+Branch based on the primary app 17.02. Desktop layout activates at 1000px and a fine pointer; phones keep their existing layout. Dashboard uses live native records and existing permissions, not separate storage. Sidebar, Today overview, weekly calendar, tasks, meal cards, family tiles and dialogs have desktop-specific layouts. No changes to Apps Script, shared data schema or production branch. Preview shares live family data; actions are real writes. No release splash added. JavaScript syntax verified; browser layout and authenticated end-to-end checks pending.

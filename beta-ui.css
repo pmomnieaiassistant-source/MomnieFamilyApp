@@ -471,3 +471,96 @@ dialog.b39-today-settings[open]{display:flex;flex-direction:column;gap:10px}
 .b2-familyprofiles .family-profile{width:100%;min-height:58px;gap:5px}
 .b2-familyprofiles .beta-people .family-location{display:block;min-width:0;min-height:32px;width:100%;padding:3px 1px 4px;color:var(--b2-muted);font-size:11px;font-weight:500;line-height:1.25;text-align:center;overflow-wrap:anywhere;text-decoration:underline;text-decoration-color:#cbd5e1;text-underline-offset:2px}
 .b2-familyprofiles .family-location:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:6px}
+
+/* Desktop command center. No changes to phone/tablet touch layouts. */
+.dc-only,nav.bottom [data-dc]{display:none!important}
+@media(min-width:1000px) and (pointer:fine){
+  body.dc-desktop{--dc-sidebar:216px;--dc-surface:#fff;--dc-line:#e3e8ef;--dc-bg:#f4f6f9;--dc-navy:#243654;background:var(--dc-bg);font-size:14px}
+  body.dc-desktop .dc-only{display:flex!important}
+  body.dc-desktop nav.bottom{position:fixed!important;inset:0 auto 0 0!important;width:var(--dc-sidebar)!important;height:100dvh;display:flex!important;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:3px;padding:25px 13px 17px!important;background:#fff;border:0;border-right:1px solid var(--dc-line);box-shadow:none;overflow:auto;z-index:15}
+  body.dc-desktop nav.bottom>button{flex:0 0 auto;display:flex;align-items:center;justify-content:flex-start;gap:12px;min-height:43px;padding:10px 12px;border-radius:9px;color:#56667c;font:600 13px system-ui;text-align:left}
+  body.dc-desktop nav.bottom>button span{font-size:13px;margin:0}
+  body.dc-desktop nav.bottom>button svg{width:20px;height:20px;flex:none}
+  body.dc-desktop nav.bottom>button:hover{background:#f1f4f8;color:#203957}
+  body.dc-desktop nav.bottom>button.on,body.dc-desktop nav.bottom>button.dc-selected{background:#e9effb;color:#2447a3}
+  body.dc-desktop nav.bottom [data-dc]{display:flex!important}
+  body.dc-desktop nav.bottom [data-dc][hidden],body.dc-desktop:not(.dc-signed-in) nav.bottom [data-dc]{display:none!important}
+  .dc-brand{align-items:center;gap:10px;padding:1px 5px 23px;color:#17243b}
+  .dc-logo{display:flex;align-items:center;justify-content:center;flex:none;width:36px;height:36px;border-radius:10px;background:#294679;color:white}
+  .dc-brand b{font-size:21px;letter-spacing:-.7px;line-height:1.1;display:block}
+  .dc-brand small{display:block;font-size:8px;letter-spacing:.65px;color:#738197;margin-top:5px;white-space:nowrap}
+  .dc-navlabel{color:#8491a3;font-size:10px;font-weight:700;letter-spacing:1px;padding:8px 12px 4px}
+  .dc-tools-label{margin-top:20px}
+  #dcUnread:not(:empty){margin-left:auto;font-size:10px;background:#dce6fa;color:#234598;border-radius:10px;padding:2px 6px;font-style:normal}
+  .dc-account{margin-top:auto;align-items:center;gap:9px;padding:14px 4px 0;border-top:1px solid var(--dc-line)}
+  .dc-account b,.dc-account small{display:block}.dc-account b{font-size:13px;color:#22324b}.dc-account small{font-size:11px;color:#738197;margin-top:3px}
+  body.dc-desktop>header{margin-left:var(--dc-sidebar);background:#fff;position:relative!important;min-height:64px;padding:10px 28px;border-bottom:1px solid var(--dc-line);align-items:center}
+  body.dc-desktop>header h1{font-size:21px;font-weight:730;letter-spacing:-.4px}
+  body.dc-desktop>header>div{gap:8px;align-items:center}
+  .dc-date{font-size:12px;font-weight:500;color:#778498;margin-right:10px;white-space:nowrap}
+  .dc-new{background:#294679;color:white;border:0;border-radius:8px;padding:9px 13px;align-items:center;gap:6px;font:600 13px system-ui;cursor:pointer}
+  body.dc-desktop:not(.dc-signed-in) .dc-new{display:none!important}
+  body.dc-desktop>main#view{margin-left:var(--dc-sidebar);background:var(--dc-bg);padding-bottom:36px;min-width:0;overflow-y:auto}
+  body.dc-desktop #view .b2-page{max-width:1600px;padding:26px 30px 36px}
+  body.dc-desktop .b2-page h2{font-size:17px}
+  body.dc-desktop .b2-surface{border-radius:12px;box-shadow:0 2px 5px #20304b04}
+  body.dc-desktop .b2-heading{min-height:30px;margin-bottom:8px}
+  body.dc-desktop .b2-action{min-height:32px;padding:5px 7px;font-size:12px}
+  body.dc-desktop .b2-section{margin-bottom:18px;min-width:0}
+  body.dc-desktop .b2-greeting{margin-bottom:20px}
+  body.dc-desktop .b2-greeting>div:nth-of-type(2){font-size:30px!important}
+  body.dc-desktop .b2-greeting>.small{font-size:12px;text-transform:uppercase;letter-spacing:.55px}
+  .dc-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:25px}
+  .dc-metric{display:flex;align-items:center;text-align:left;gap:10px;padding:13px 11px;min-width:0;border:1px solid var(--dc-line);background:white;border-radius:12px;color:#21344f;cursor:pointer}
+  .dc-metric-icon{width:34px;height:34px;display:flex;align-items:center;justify-content:center;flex:none;background:#edf2fa;border-radius:9px;color:#36568d}
+  .dc-metric>span:nth-child(2){flex:1;min-width:0}
+  .dc-metric b,.dc-metric small{display:block}.dc-metric b{font-size:22px;line-height:1.1;font-weight:720}.dc-metric small{font-size:11px;color:#66758a;margin-top:4px;line-height:1.25}
+  .dc-metric>.ic{color:#a3adbb;flex:none}
+  .dc-dashboard{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(245px,1fr);gap:22px;align-items:start}
+  .dc-maincol,.dc-sidecol{min-width:0;display:flex;flex-direction:column;gap:16px}
+  .dc-maincol>.b2-section,.dc-sidecol>.b2-weather{margin:0}
+  .dc-panel{background:#fff;border:1px solid var(--dc-line);border-radius:12px;overflow:hidden;min-width:0}
+  .dc-panel-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 14px 8px}
+  .dc-panel-head h2{color:#243654}.dc-empty{padding:9px 14px 16px;color:#738197;font-size:13px}
+  .dc-family-list{padding:0 12px 8px}.dc-family-row{display:flex;align-items:center;justify-content:space-between;gap:8px;border-top:1px solid #eef1f5;padding:6px 0;min-height:44px}
+  .dc-person{background:none;border:0;display:flex;align-items:center;gap:8px;color:#27374d;text-align:left;padding:0;min-width:0}
+  .dc-person b{font-size:13px;font-weight:600}.dc-person .av{width:32px;height:32px}
+  .dc-location{border:0;background:#f3f6fa;border-radius:6px;color:#54657b;font:500 12px system-ui;padding:7px 8px;max-width:58%;overflow-wrap:anywhere;text-align:right}
+  .dc-location:hover{background:#e7eef9;color:#294679}
+  .dc-taskrows .li{margin:0;border-top:1px solid #eef1f5;padding:10px 14px;min-height:48px}
+  .dc-dinner{padding:10px 14px 15px;display:flex;align-items:center;gap:12px}.dc-dinner-icon{width:45px;height:45px;background:#f2f4f7;color:#61748d;border-radius:10px;display:flex;align-items:center;justify-content:center;flex:none}
+  .dc-dinner b,.dc-dinner small{display:block}.dc-dinner b{font-size:15px}.dc-dinner small{font-size:12px;color:#738197;margin-top:4px}
+  .dc-conversations button{width:100%;border:0;border-top:1px solid #eef1f5;background:white;display:flex;align-items:center;gap:10px;text-align:left;font:500 13px system-ui;color:#394c65;padding:12px 14px}
+  .dc-conversations button span{flex:1;min-width:0;overflow-wrap:anywhere}
+  body.dc-desktop .b2-todayplan .prow{min-height:40px;font-size:14px;padding:9px 0}
+  body.dc-desktop .b2-reminders .alert{min-height:40px;padding:9px 12px;font-size:13px}
+  .dc-planner-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:18px;align-items:start}
+  .dc-planner-grid>.b2-calendar{margin:0}
+  body.dc-desktop .b2-calcell{min-height:170px}
+  body.dc-desktop .b2-calday{min-height:64px}
+  body.dc-desktop .b2-calheader{position:relative;padding:0}
+  body.dc-desktop .b2-calheader .b2-seg{max-width:250px}
+  .dc-agenda-grid,.dc-task-grid,.dc-meal-grid,.b2-shopgroups{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+  .dc-task-grid>.b2-section,.dc-meal-grid>.dcard{margin:0!important;min-width:0}
+  body.dc-desktop #view[data-screen="todo"] .b32-task-tail{height:20px}
+  body.dc-desktop .b2-familyprofiles .beta-people{padding:18px;grid-template-columns:repeat(auto-fit,minmax(100px,1fr))}
+  body.dc-desktop .b2-familyprofiles .family-location{font-size:13px;min-height:28px}
+  body.dc-desktop .b2-family .b2-tiles{grid-template-columns:repeat(4,minmax(0,1fr))}
+  body.dc-desktop .b2-tile{min-height:100px;border-radius:10px}
+  body.dc-desktop .b2-meals>.seg{max-width:460px}
+  body.dc-desktop .b2-meals .b2-mealphoto{height:155px}
+  body.dc-desktop .b2-tonight{max-width:650px}
+  body.dc-desktop .fabwrap,body.dc-desktop .fab{bottom:22px!important;right:24px!important}
+  body.dc-desktop .padtab{left:calc(var(--dc-sidebar) + 28px);bottom:0}
+  body.dc-desktop.b31-chat-layout>main#view.b3-chat-active{margin-left:var(--dc-sidebar);width:auto;max-width:none}
+  body.dc-desktop #view[data-screen="messages"] .beta-thread{padding:18px max(24px,calc((100% - 860px)/2))}
+  body.dc-desktop #view[data-screen="messages"] .b3-chathead{padding-left:24px;padding-right:24px}
+  body.dc-desktop #view[data-screen="messages"] .b3-composer{padding:12px max(24px,calc((100% - 860px)/2))!important}
+  body.dc-desktop dialog:not(.splash):not(.envx){width:min(660px,calc(100vw - 64px));max-width:660px;max-height:88vh;margin:auto;border:1px solid #dbe2ec;border-radius:16px;padding:24px;box-shadow:0 18px 60px #14233b26}
+  body.dc-desktop dialog:not(.splash) input:not([type=checkbox]):not([type=radio]),body.dc-desktop dialog:not(.splash) select{font-size:14px;min-height:38px}
+  .dc-create-options{display:grid;grid-template-columns:1fr 1fr;gap:10px}.dc-create-options button{display:flex;align-items:center;gap:8px;justify-content:center}
+  body.dc-desktop #sync{left:auto;right:20px}
+  body.dc-desktop button:focus-visible{outline:2px solid #567bc4;outline-offset:2px}
+  @media(min-width:1440px){.dc-planner-grid{grid-template-columns:minmax(0,1.9fr) minmax(330px,1fr)}.dc-meal-grid,.dc-agenda-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  @media(max-width:1190px){body.dc-desktop{--dc-sidebar:184px}body.dc-desktop #view .b2-page{padding:20px}.dc-metrics{gap:8px}.dc-metric{padding:10px 8px;gap:6px}.dc-metric-icon{width:29px;height:29px}.dc-metric>.ic{display:none}.dc-dashboard{gap:14px}.dc-date{display:none!important}body.dc-desktop .b2-family .b2-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
+}

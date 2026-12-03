@@ -522,4 +522,43 @@
   // The primary app retains its existing push registration.
   setInterval(()=>{if(ME&&analyzerOn()&&analysisActive())scan();},60000);
   // No release splash. The first-message AI disclosure is shown in the conversation instead.
+
+  // Desktop workspace: same authenticated state and actions, distinct wide-screen composition.
+  const desktopMedia=matchMedia('(min-width: 1000px) and (pointer: fine)');
+  const desktop=()=>desktopMedia.matches;
+  const desktopNav=document.querySelector('nav.bottom');
+  desktopNav.insertAdjacentHTML('afterbegin','<div class="dc-only dc-brand"><span class="dc-logo">'+ic('home',21)+'</span><div><b>Momnie</b><small>FAMILY COMMAND CENTER</small></div></div><div class="dc-only dc-navlabel">WORKSPACE</div>');
+  desktopNav.insertAdjacentHTML('beforeend','<button data-dc="messages" data-a="betaMessages">'+ic('msg',22)+'<span>Messages</span><i id="dcUnread"></i></button><div class="dc-only dc-navlabel dc-tools-label">TOOLS</div><button data-dc="assistant" data-a="betaAssistant">'+ic('spark',22)+'<span>Assistant</span></button><button data-dc="settings" data-a="openSettings">'+ic('gear',22)+'<span>Settings</span></button><div class="dc-only dc-account" id="dcAccount"></div>');
+  const desktopHeader=$('hdrAsk').parentElement;
+  desktopHeader.insertAdjacentHTML('afterbegin','<span class="dc-only dc-date" id="dcDate"></span><button class="dc-only dc-new" data-a="dcNew">'+ic('plus',17)+' Create</button>');
+  A.dcNew=()=>sheet('<h2>Create something</h2><div class="dc-create-options">'+[['fabEvent','planner','Event'],['fabTodo','todo','Task'],['fabPost','msg','Message'],['fabGroc','cart','Grocery item'],['fabListT','list','Shared list']].map(([a,icon,label])=>'<button class="btn gray" data-a="dcCreate" data-v="'+a+'">'+ic(icon,18)+' '+label+'</button>').join('')+'</div>');
+  A.dcCreate=(a,el)=>{if(!['fabEvent','fabTodo','fabPost','fabGroc','fabListT'].includes(a))return;A.close(null,el);A[a]();};
+  const dcPanel=(title,body,link='')=>'<section class="dc-panel"><div class="dc-panel-head"><h2>'+esc(title)+'</h2>'+link+'</div>'+body+'</section>';
+  const dcJump=(view,label)=>action('nav',label,view);
+  const dcEmpty=s=>'<div class="dc-empty">'+esc(s)+'</div>';
+  const dcMetric=(icon,value,label,actionName,target='')=>'<button class="dc-metric" data-a="'+actionName+'" data-v="'+esc(target)+'"><span class="dc-metric-icon">'+ic(icon,19)+'</span><span><b>'+esc(String(value))+'</b><small>'+esc(label)+'</small></span>'+ic('chev',16)+'</button>';
+  const dcFamily=()=>dcPanel('Family right now','<div class="dc-family-list">'+S.People.slice().sort((a,b)=>(a.kind==='kid')-(b.kind==='kid')).map(p=>{const l=familyLocation(p);return '<div class="dc-family-row"><button data-a="open" data-t="People" data-id="'+esc(p.id)+'" class="dc-person">'+avatar(p.name)+'<b>'+esc(p.name)+'</b></button><button class="family-location dc-location" data-a="familyLocation" data-v="'+esc(p.id)+'" title="'+esc(l.source)+'" aria-label="'+esc('Edit '+p.name+"'s location: "+l.label)+'">'+esc(l.label)+'</button></div>';}).join('')+'</div>',dcJump('home','Family ›'));
+  const dcTasks=()=>{const all=betaTasks(S.Todos).filter(t=>t.status!=='Done'&&(!t.assignee||t.assignee===ME)).sort((a,b)=>String(a.due||'9999').localeCompare(b.due||'9999'));return dcPanel('My tasks',all.length?'<div class="dc-taskrows">'+all.slice(0,5).map(betaTaskRow).join('')+'</div>':dcEmpty('You’re all caught up.'),dcJump('todo','All tasks ›'));};
+  const dcDinner=()=>{const m=S.Menus.find(x=>x.date===TODAY)||weekNights(mondayOf(TODAY)).find(x=>x.date===TODAY);const meal=m&&m.skipped==='1'?'Dinner skipped':m&&dish(m)||'No dinner planned';return dcPanel('Dinner tonight','<div class="dc-dinner"><div class="dc-dinner-icon">'+ic('meals',25)+'</div><div><b>'+esc(meal)+'</b>'+(m&&m.skipped!=='1'&&m.cook&&(m.cook!==ME||todayOn('cook'))?'<small>'+esc(m.cook)+' cooking</small>':'')+(m&&m.away?'<small>'+esc(m.away)+' not home</small>':'')+'</div></div>',dcJump('meals','Meals ›'));};
+  const dcMessages=()=>{const rows=myOpen();return dcPanel('Open conversations',rows.length?'<div class="dc-conversations">'+rows.slice(0,4).map(x=>'<button data-a="betaJump" data-v="'+esc(x.m.id)+'">'+ic('msg',16)+'<span>'+esc(x.summary||x.m.text||'Open message')+'</span>'+ic('chev',15)+'</button>').join('')+'</div>':dcEmpty('No outstanding conversations.'),action('betaMessages','Messages ›'));};
+  const mobileFeed=vFeed;
+  vFeed=()=>{const raw=mobileFeed();if(!desktop())return raw;const f=parseHTML(raw),page=f.querySelector('.b2-today');if(!page)return raw;
+    const greeting=page.querySelector('.b2-greeting'),weather=page.querySelector('.b2-weather'),plan=page.querySelector('.b2-todayplan'),rem=[...page.querySelectorAll(':scope > .b2-section')].find(s=>s.querySelector('.b2-reminders')),foot=page.querySelector('.aifoot');
+    const date=new Date(),scheduled=itemsFor(TODAY).filter(x=>x.src!=='dinner'&&x.src!=='birthday').length,taskRows=betaTasks(S.Todos).filter(t=>t.status!=='Done'&&(!t.assignee||t.assignee===ME)),due=taskRows.filter(t=>t.due&&t.due<=TODAY).length;
+    const summary=node('div','dc-metrics',dcMetric('planner',scheduled,'Calendar items today','nav','planner')+dcMetric('todo',due,'Tasks due / overdue','nav','todo')+dcMetric('msg',myOpen().length,'Open conversations','betaMessages')+dcMetric('users',S.People.length,'Family members','nav','home'));
+    const main=node('div','dc-maincol'),side=node('aside','dc-sidecol');if(plan)main.append(plan);if(rem)main.append(rem);if(todayOn('tasks'))main.append(parseHTML(dcTasks()));if(todayOn('messages'))main.append(parseHTML(dcMessages()));side.append(parseHTML(dcFamily()));if(todayOn('weather')&&weather)side.append(weather);side.append(parseHTML(dcDinner()));if(foot)main.append(foot);
+    const grid=node('div','dc-dashboard');grid.append(main,side);page.replaceChildren();page.classList.add('dc-today');if(greeting)page.append(greeting);page.append(summary,grid);return outer(f);};
+  // Make the existing calendar and task groups occupy usable desktop columns.
+  const mobilePlanner=vPlanner;vPlanner=()=>{const raw=mobilePlanner();if(!desktop())return raw;const f=parseHTML(raw),p=f.querySelector('.b2-planner');if(!p)return raw;const week=p.querySelector('.b2-calendar'),days=[...p.querySelectorAll(':scope > .b2-dayagenda')];if(week&&days.length){const grid=node('div','dc-planner-grid');week.before(grid);grid.append(week,...days);}else if(days.length){const grid=node('div','dc-agenda-grid');days[0].before(grid);grid.append(...days);}return outer(f);};
+  const mobileTasks=vTodo;vTodo=()=>{const raw=mobileTasks();if(!desktop())return raw;const f=parseHTML(raw),p=f.querySelector('.b2-tasks');if(!p)return raw;const groups=[...p.querySelectorAll(':scope > .b2-section')];if(groups.length){const grid=node('div','dc-task-grid');groups[0].before(grid);grid.append(...groups);}return outer(f);};
+  const mobileMeals=vDinner;vDinner=()=>{const raw=mobileMeals();if(!desktop())return raw;const f=parseHTML(raw),p=f.querySelector('.b2-meals');if(!p)return raw;if(DT==='menu'){const nights=[...p.querySelectorAll(':scope > .dcard:not(.b2-tonight)')];if(nights.length){const grid=node('div','dc-meal-grid');nights[0].before(grid);grid.append(...nights);}}return outer(f);};
+  // The same app remains usable when a window is resized across the desktop threshold.
+  const desktopRender=render;
+  function dcChrome(){const wide=desktop();document.body.classList.toggle('dc-desktop',wide);document.body.classList.toggle('dc-signed-in',!!ME);if(!wide)return;$('dcDate').textContent=new Date().toLocaleDateString('en-US',{weekday:'short',month:'long',day:'numeric'});const acct=$('dcAccount');acct.innerHTML=ME?avatar(ME)+'<div><b>'+esc(ME)+'</b><small>Family workspace</small></div>':'';const unread=$('dcUnread');unread.textContent=ME&&count()?String(Math.min(count(),99)):'';desktopNav.querySelectorAll('[data-dc]').forEach(b=>{b.classList.toggle('dc-selected',b.dataset.dc==='messages'&&view==='messages');b.hidden=b.dataset.dc==='assistant'&&!aiCanUse();});if(view==='messages')desktopNav.querySelector('[data-v="home"]').classList.remove('on');}
+  render=()=>{dcChrome();desktopRender();dcChrome();};
+  if(desktop())B.calendarMode='week';
+  desktopMedia.addEventListener('change',()=>{if(desktop())B.calendarMode='week';if(ME){render();}else dcChrome();});
+  // Keep location labels fresh on the overview too.
+  setInterval(()=>{if(!desktop()||document.hidden||view!=='feed'||!ME)return;document.querySelectorAll('.dc-location').forEach(el=>{const p=byId('People',el.dataset.v);if(!p)return;const l=familyLocation(p);el.textContent=l.label;el.title=l.source;el.setAttribute('aria-label','Edit '+p.name+"'s location: "+l.label);});},30000);
+
 })();
