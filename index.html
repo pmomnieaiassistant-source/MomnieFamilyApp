@@ -510,7 +510,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.09 · Dec 4, 2026';
+const APP_VERSION = '17.10 · Dec 4, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -1287,7 +1287,7 @@ function askSave(f) {
 const ctx = el => (el.closest('dialog') || {})._ctx || {};
 function refresh() {
   render();
-  sheets.slice().forEach(d => { if (!d._render) return; const top = d.scrollTop, h = d._render(d); if (h === null) d.close(); else { d.innerHTML = xFor(d) + h; d.scrollTop = top; } });
+  sheets.slice().forEach(d => { if (!d._render || (typeof LIST_DRAG!=='undefined' && LIST_DRAG && d.contains(LIST_DRAG.source))) return; const top = d.scrollTop, h = d._render(d); if (h === null) d.close(); else { d.innerHTML = xFor(d) + h; d.scrollTop = top; } });
 }
 const F = (k, l, t, o, x) => Object.assign({ k, l, t: t || 'text', o }, x || {});
 function fieldHTML(f, v) {
@@ -1593,7 +1593,7 @@ const FORMS = {
     F('phone', 'Cell phone', 'tel'), F('email', 'Email'), F('birthday', 'Birthday', 'text', null, { ph: 'e.g. June 21, or 6/21/2015', hint: 'The year is optional. Birthdays show in the Birthdays list and on the Planner.' }), F('notes', 'Notes', 'area')],
   Birthdays: [F('name', 'Name'), F('date', 'Birthday', 'date'), F('notes', 'Notes', 'area')],
   // Annual traditions: things that happen around the same time every year that we like to do. They are not on the Planner.
-  Lists: [F('title', 'List name', 'text', null, { ph: 'e.g. Christmas tips' }), F('items', 'Items, one per line', 'area', null, { ph: 'Mail carrier\nBabysitter\nTeacher', hint: 'Press return after each one. You can add more later and check them off as you go.' })],
+  Lists: [F('title', 'List name', 'text', null, { ph: 'e.g. Christmas tips' }), F('items', 'Items, one per line', 'area', null, { ph: 'Mail carrier\nBabysitter\nTeacher', hint: 'One item per line. Indent with two spaces for a sub-item, or organize the list after saving.' })],
   Annuals: [F('name', 'Event', 'text', null, { ph: 'e.g. Oyster Fest, Meet Santa, the butterfly exhibit' }),
     F('from', 'Starts around (the year does not matter)', 'date'), F('to', 'Ends around (optional)', 'date'),
     F('when', 'When, in words (optional)', 'text', null, { ph: 'e.g. first weekend of October, weekends in December' }),
@@ -1617,7 +1617,7 @@ const FORMS = {
   Messages: v => { const q = v.kind === 'question';
     if (v.pinUntil && v.pinUntil.length > 10) { v._pinAt = v.pinUntil.slice(11, 16); v.pinUntil = v.pinUntil.slice(0, 10); }   // saved as date + time
     return [F('kind', 'Type', 'sel', [['', 'Post'], ['question', 'Question'], ['list', 'List (a checklist)']], { re: 1, on: x => { x._kindSet = 1; if (x.kind !== 'list') qGuess(x); } }),
-      F('title', 'List name', 'text', null, { show: x => x.kind === 'list', ph: 'e.g. Christmas tips' }), F('items', 'Items, one per line', 'area', null, { show: x => x.kind === 'list', ph: 'Mail carrier\nBabysitter\nTeacher', hint: 'Press return after each one. You can add more later and check them off as you go.' }),
+      F('title', 'List name', 'text', null, { show: x => x.kind === 'list', ph: 'e.g. Christmas tips' }), F('items', 'Items, one per line', 'area', null, { show: x => x.kind === 'list', ph: 'Mail carrier\nBabysitter\nTeacher', hint: 'One item per line. Indent with two spaces for a sub-item, or organize the list after saving.' }),
       // Redraw only if the guess changed: redrawing on every blur could swallow a tap on the next field.
       F('text', q ? 'Question' : 'Message', 'area', null, { show: x => x.kind !== 'list', re: x => x._redraw, ph: q ? 'e.g. What time are you getting home today?' : '', on: x => { const was = [x.kind, x.answerType, x.options].join('|');
         if (!x._kindSet && !x.id && /\?\s*$/.test(x.text || '')) x.kind = 'question'; qGuess(x); x._redraw = was !== [x.kind, x.answerType, x.options].join('|'); } }),
@@ -1763,17 +1763,64 @@ const SAVE = {
   }
 };
 // ----- Lists: a checklist that shows in the Feed and under Home, Lists -----
-const listItems = r => { try { const a = JSON.parse(r.items || '[]'); return Array.isArray(a) ? a.filter(x => x && x.t) : []; } catch (e) { return []; } };
-const listDone = r => listItems(r).filter(x => x.d).length;
-function listBox(r) { const its = listItems(r);
-  return `<div class="lbox">${its.map((x, i) => `<label class="check-row ${x.d ? 'ldone' : ''}"><input type="checkbox" data-c="listTick" data-k="${esc(r.id)}|${i}" ${x.d ? 'checked' : ''}> <span>${esc(x.t)}</span></label>`).join('') || '<div class="small muted">Nothing on this list yet.</div>'}</div>`; }
-// A tick or a new item is sent as just that change (listOp); the script applies it to the list as it is then, so two people ticking at once both count.
-A.listTick = (v, el) => { const [id, i] = el.dataset.k.split('|'), r = byId('Lists', id); if (!r) return; const its = listItems(r), x = its[+i]; if (!x) return; x.d = v === '1' ? 1 : 0; if (x.d) x.by = ME; else delete x.by;
-  write({ t: 'Lists', row: { id: r.id, items: JSON.stringify(its) }, listOp: { k: x.k || '', t: x.t, d: x.d, by: ME } }); };
-A.listAdd = (v, el) => { const r = byId('Lists', ctx(el).id), inp = el.closest('.row').querySelector('input'), t = (inp.value || '').trim(); if (!r || !t) return; const its = listItems(r), add = { k: nid(), t, d: 0 }; its.push(add); inp.value = ''; write({ t: 'Lists', row: { id: r.id, items: JSON.stringify(its) }, listOp: { add } }); };
+function checklistNormalize(raw) {
+  var a=Array.isArray(raw)?raw.filter(function(x){return x&&x.t;}):[], used=Object.create(null), occurrences=Object.create(null);
+  a=a.map(function(x){var o=Object.assign({},x),t=String(o.t),n=(occurrences[t]||0)+1;occurrences[t]=n;
+    var hash=2166136261;for(var i=0;i<t.length;i++)hash=Math.imul(hash^t.charCodeAt(i),16777619);
+    var k=String(o.k||('legacy-'+(hash>>>0).toString(36)+'-'+n));while(used[k])k+='x';used[k]=1;o.k=k;return o;});
+  var by=Object.create(null);a.forEach(function(x){by[x.k]=x;});
+  a.forEach(function(x){if(!x.p||x.p===x.k||!by[x.p]||by[x.p].p)delete x.p;});
+  var out=[];a.filter(function(x){return !x.p;}).forEach(function(x){out.push(x);var children=a.filter(function(y){return y.p===x.k;});
+    if(children.length){x.d=children.every(function(y){return !!y.d;})?1:0;delete x.by;out.push.apply(out,children);}});
+  return out;
+}
+function checklistApply(raw,op) {
+  var a=checklistNormalize(raw), find=function(k){return a.find(function(x){return x.k===k;});};
+  if(op.add&&op.add.t){if(!a.some(function(x){return x.k===op.add.k;})){var x={k:String(op.add.k||''),t:String(op.add.t).slice(0,300),d:0};var p=find(op.add.p);if(p&&!p.p)x.p=p.k;a.push(x);}return checklistNormalize(a);}
+  if(op.move){
+    var m=op.move,x=find(m.key),target=find(m.target);if(!x||!target||x===target||target.p===x.k)return a;
+    var kids=a.filter(function(y){return y.p===x.k;}), block=[x].concat(kids), rest=a.filter(function(y){return block.indexOf(y)<0;});
+    if(m.where==='inside'){if(target.p||kids.length)return a;x.p=target.k;var last=rest.reduce(function(n,y,i){return y.k===target.k||y.p===target.k?i:n;},-1);rest.splice(last+1,0,x);}
+    else if(m.where==='before'||m.where==='after'){var parent=target.p||'';if(kids.length&&parent)return a;if(parent)x.p=parent;else delete x.p;var pos=rest.indexOf(target);if(m.where==='after'){pos++;if(!target.p)while(pos<rest.length&&rest[pos].p===target.k)pos++;}rest.splice.apply(rest,[pos,0].concat(block));}
+    else return a;return checklistNormalize(rest);
+  }
+  var x=find(op.k)||(!op.k&&a.find(function(y){return String(y.t).trim().toLowerCase()===String(op.t||'').trim().toLowerCase();}));if(!x)return a;
+  var set=function(y){y.d=op.d?1:0;if(y.d)y.by=op.by||'';else delete y.by;};
+  set(x);a.filter(function(y){return y.p===x.k;}).forEach(set);return checklistNormalize(a);
+}
+const listItems=r=>{try{return checklistNormalize(JSON.parse(r.items||'[]'));}catch(e){return [];}};
+const listLeaves=r=>{const a=listItems(r),parents=new Set(a.map(x=>x.p).filter(Boolean));return a.filter(x=>!parents.has(x.k));};
+const listDone=r=>listLeaves(r).filter(x=>x.d).length;
+const listCount=r=>listLeaves(r).length;
+const LIST_ORGANIZE=new Set();
+const listPrevRoot=(a,i)=>a.slice(0,i).reverse().find(x=>!x.p);
+const listIcon=kind=>'<svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+({in:'<path d="M10 5h10M10 12h10M10 19h10M3 9l4 3-4 3"/>',out:'<path d="M10 5h10M10 12h10M10 19h10M7 9l-4 3 4 3"/>',drag:'<path d="M9 5h.01M15 5h.01M9 12h.01M15 12h.01M9 19h.01M15 19h.01" stroke-width="3.4"/>'}[kind]||'')+'</svg>';
+function listBox(r,editable=false){const its=listItems(r),groups=new Set(its.map(x=>x.p).filter(Boolean)),organize=editable&&LIST_ORGANIZE.has(r.id);
+  return (editable?'<div class="list-organize-bar"><button type="button" class="list-organize-toggle" data-a="listOrganize" data-v="'+esc(r.id)+'" aria-pressed="'+organize+'">'+(organize?'Done organizing':'Organize')+'</button></div>':'')+
+    (organize?'<div class="list-organize-hint">Tap an indent arrow to make a sub-item. Drag the handle onto another item to group it, or above/below to reorder.</div>':'')+
+    '<div class="lbox nested-checklist '+(organize?'organizing':'')+'" data-list-id="'+esc(r.id)+'">'+(its.map((x,i)=>{
+      const group=groups.has(x.k),kids=group?its.filter(y=>y.p===x.k):[],mixed=group&&kids.some(y=>y.d)&&!x.d,prev=listPrevRoot(its,i),canIndent=!group&&(!!x.p||!!prev);
+      return '<div class="list-item-row '+(x.p?'list-child ':'')+(group?'list-parent ':'')+(x.d?'ldone':'')+'" data-list-key="'+esc(x.k)+'" data-parent="'+esc(x.p||'')+'"><label class="check-row"><input type="checkbox" data-c="listTick" data-list="'+esc(r.id)+'" data-key="'+esc(x.k)+'" '+(x.d?'checked':'')+(mixed?' aria-checked="mixed"':'')+'><span>'+esc(x.t)+'</span></label>'+(group?'<small class="list-group-count">'+kids.filter(y=>y.d).length+'/'+kids.length+'</small>':'')+(organize?(canIndent?'<button type="button" class="list-indent" data-a="listIndent" data-v="'+esc(r.id)+'" data-key="'+esc(x.k)+'" aria-label="'+(x.p?'Move out of group':'Make sub-item')+'" title="'+(x.p?'Move out of group':'Make sub-item')+'">'+listIcon(x.p?'out':'in')+'</button>':'<span class="list-indent-spacer"></span>')+'<button type="button" class="list-drag" data-drag-key="'+esc(x.k)+'" aria-label="Drag '+esc(x.t)+' to organize" title="Drag to organize">'+listIcon('drag')+'</button>':'')+'</div>';
+    }).join('')||'<div class="small muted">Nothing on this list yet.</div>')+'</div>';
+}
+function listWriteOp(r,op){const its=checklistApply(listItems(r),op);return write({t:'Lists',row:{id:r.id,items:JSON.stringify(its)},listOp:op});}
+A.listTick=(v,el)=>{const r=byId('Lists',el.dataset.list);if(r)listWriteOp(r,{k:el.dataset.key,d:v==='1'?1:0,by:ME});};
+A.listAdd=(v,el)=>{const r=byId('Lists',ctx(el).id),inp=el.closest('.row').querySelector('input'),t=(inp.value||'').trim();if(!r||!t)return;inp.value='';listWriteOp(r,{add:{k:nid(),t,d:0}});};
+A.listOrganize=id=>{if(LIST_ORGANIZE.has(id))LIST_ORGANIZE.delete(id);else LIST_ORGANIZE.add(id);refresh();};
+A.listIndent=(id,el)=>{const r=byId('Lists',id);if(!r)return;const a=listItems(r),i=a.findIndex(x=>x.k===el.dataset.key),x=a[i];if(!x)return;if(x.p)listWriteOp(r,{move:{key:x.k,target:x.p,where:'after'}});else{const p=listPrevRoot(a,i);if(p&&!a.some(y=>y.p===x.k))listWriteOp(r,{move:{key:x.k,target:p.k,where:'inside'}});}};
+let LIST_DRAG=null;
+function listDragClear(){document.querySelectorAll('.list-drop-before,.list-drop-after,.list-drop-inside,.list-dragging').forEach(x=>x.classList.remove('list-drop-before','list-drop-after','list-drop-inside','list-dragging'));}
+function listDropAt(e){const d=LIST_DRAG;if(!d)return;listDragClear();d.target=null;const row=document.elementFromPoint(e.clientX,e.clientY)?.closest('.list-item-row');if(!row||row.closest('.nested-checklist')?.dataset.listId!==d.id||row.dataset.listKey===d.key)return;
+  const r=byId('Lists',d.id);if(!r)return;const a=listItems(r),src=a.find(x=>x.k===d.key),t=a.find(x=>x.k===row.dataset.listKey);if(!src||!t||t.p===src.k)return;const group=a.some(x=>x.p===src.k),rect=row.getBoundingClientRect(),fraction=(e.clientY-rect.top)/Math.max(1,rect.height);
+  let where=fraction<.25?'before':fraction>.75?'after':!t.p&&!group?'inside':'after';if(group&&t.p)return;d.target={key:d.key,target:t.k,where};row.classList.add('list-drop-'+where);d.source?.classList.add('list-dragging');
+}
+document.addEventListener('pointerdown',e=>{const h=e.target.closest?.('.list-drag');if(!h||e.button>0||LIST_DRAG)return;const l=h.closest('.nested-checklist');if(!l)return;e.preventDefault();LIST_DRAG={id:l.dataset.listId,key:h.dataset.dragKey,pointer:e.pointerId,source:h.closest('.list-item-row'),target:null};try{h.setPointerCapture(e.pointerId);}catch(_){}LIST_DRAG.source?.classList.add('list-dragging');},true);
+document.addEventListener('pointermove',e=>{if(!LIST_DRAG||e.pointerId!==LIST_DRAG.pointer)return;e.preventDefault();listDropAt(e);},{capture:true,passive:false});
+document.addEventListener('pointerup',e=>{if(!LIST_DRAG||e.pointerId!==LIST_DRAG.pointer)return;listDropAt(e);const d=LIST_DRAG;LIST_DRAG=null;listDragClear();const r=byId('Lists',d.id);if(r&&d.target)listWriteOp(r,{move:d.target});},true);
+document.addEventListener('pointercancel',e=>{if(LIST_DRAG&&e.pointerId===LIST_DRAG.pointer){LIST_DRAG=null;listDragClear();}},true);
 function listPost(a) { const r = byId('Lists', a.ref); if (!r) return '';
   return `<div class="post">${avatar(a.who)}<div class="pbody"><div>${nameLink(a.who)} <span class="muted">· ${ago(a.time)}${audMark()}</span> <span class="chip">${ic('check', 13)} List</span></div>
-    <div class="ptext" style="font-weight:700;cursor:pointer" data-a="open" data-t="Lists" data-id="${esc(r.id)}">${esc(r.title)} <span class="muted small" style="font-weight:400">· ${listDone(r)} of ${listItems(r).length} done</span></div>${listBox(r)}</div></div>`; }
+    <div class="ptext" style="font-weight:700;cursor:pointer" data-a="open" data-t="Lists" data-id="${esc(r.id)}">${esc(r.title)} <span class="muted small" style="font-weight:400">· ${listDone(r)} of ${listCount(r)} done</span></div>${listBox(r)}</div></div>`; }
 async function saveRow(t, v) {
   if (t === 'Camps') { const id = v.id || nid();
     if (v.kind === 'session') { const c = byId('Camps', v.campId); need(c, 'Pick a camp.'); need(v.from, 'Pick the first day.'); const row = Object.assign({}, v, { id, name: c.name, to: v.to && v.to >= v.from ? v.to : v.from }); return write([{ t, row }].concat(campTodoOps(row))); }
@@ -1786,8 +1833,8 @@ async function saveRow(t, v) {
     const r = await write({ t, row: Object.assign({}, v, { id, updatedOn: TODAY, addressee: v.style === 'custom' ? v.addressee || '' : v.addressee || '' }) }); if (!v.id) setTimeout(() => openCard('Households', id), 300);
     else { const h = byId('Households', id), hit = h && S.Mailings.filter(m => m.status !== 'done' && mailChanged(mailItem(m, h), h)); if (hit && hit.length) setTimeout(() => toast(`Heads up: you already addressed ${hit.map(m => m.title).join(', ')} with the old details`), 400); }
     return r; }
-  if (t === 'Lists') { need(v.title && v.title.trim(), 'Give the list a name.'); const old = v.id ? listItems(byId('Lists', v.id) || {}) : [], seen = new Map(old.map(x => [norm(x.t), x]));
-    const items = String(v.items || '').split('\n').map(x => x.replace(/^\s*(?:[-•*]|\[[ x]\])\s*/i, '').trim()).filter(Boolean).map(x => seen.get(norm(x)) || { k: nid(), t: x, d: 0 }); need(items.length, 'Add at least one item.');
+  if (t === 'Lists') { need(v.title && v.title.trim(), 'Give the list a name.'); const old=v.id?listItems(byId('Lists',v.id)||{}):[],seen=new Map();old.forEach(x=>{const k=norm(x.t);if(!seen.has(k))seen.set(k,[]);seen.get(k).push(x);});
+    let parent='';const items=checklistNormalize(String(v.items||'').split('\n').flatMap(line=>{const indent=/^(?:\t| {2,})/.test(line),text=line.replace(/^\s*(?:[-•*]|\[[ x]\])\s*/i,'').trim();if(!text)return [];const x={...((seen.get(norm(text))||[]).shift()||{k:nid(),d:0}),t:text};if(indent&&parent)x.p=parent;else{delete x.p;parent=x.k;}return [x];}));need(items.length,'Add at least one item.');
     const id = v.id || nid(), row = { id, title: v.title.trim(), items: JSON.stringify(items), by: v.by || ME, time: v.time || stamp() };
     return write(v.id ? { t: 'Lists', row } : { t: 'Lists', row, log: L('list', `made a list: ${row.title}`, 'convo', { table: 'Lists', ref: id }) }); }
   if (SAVE[t]) return SAVE[t](v);
@@ -1799,7 +1846,7 @@ const DEFAULTS = { Todos: () => ({ type: 'task', assignee: '' }), Events: () => 
 function editForm(t, row, extra) {
   const isNew = !row || !row.id, v = Object.assign(isNew && DEFAULTS[t] ? DEFAULTS[t]() : {}, row || {}, extra || {});
   if (t === 'Contacts' && !isNew && v.birthday) v.birthday = bdayTxt(v.birthday);
-  if (t === 'Lists' && !isNew) v.items = listItems(row).map(x => x.t).join('\n');
+  if (t === 'Lists' && !isNew) v.items = listItems(row).map(x => (x.p?'  ':'')+x.t).join('\n');
   if (t === 'Activities' && !isNew) { const g = actGroup(row); v._grp = g.map(x => x.id); v._slots = g.flatMap(x => list(x.days).map(dd => ({ day: dd, start: x.start, end: x.end }))).sort((a, b) => DAYS.indexOf(a.day) - DAYS.indexOf(b.day)); }
   if (t === 'Messages' && isNew) return form('New post', FORMS.Messages, v, (x, mode) => x.kind === 'list' ? saveRow('Lists', { title: x.title, items: x.items }) : SAVE.Messages(x, mode), [['Post', 'off'], ['Post and notify', 'on'], ['Post as urgent', 'urgent']]);
   const ai = isNew && AI_FILL[t] && aiCanUse() ? { ph: AI_FILL[t], ai: t === 'Events' ? aiEvent : txt => aiFill(t, txt) } : null;
@@ -1904,8 +1951,8 @@ const CARD = {
       `<div class="small muted" style="margin-top:8px">While away, the usual school, work, activities, rides and dinners are skipped for ${esc(joinNames(vacWho(r)))}. Only vacation events show.</div>` +
       `<h3>Vacation events</h3>${evs.map(e => rowLi('Events', e.id, e.title, fmtDay(e.date) + (e.start && e.allDay !== '1' ? ' · ' + fmtT(e.start) : '') + (e.location ? ' · ' + e.location : ''))).join('') || '<div class="small muted">None yet. Add an event during these dates and mark it as a vacation event.</div>'}` +
       `<div class="actions"><button class="btn sm" data-a="vacEvent">${ic('plus', 16)}Vacation event</button></div>` + std(); },
-  Lists(r) { const n = listItems(r).length;
-    return `<h2>${esc(r.title)}</h2><div class="small muted">${listDone(r)} of ${n} done · by ${esc(r.by || '')}</div>${listBox(r)}<div class="row" style="margin-top:8px"><input placeholder="Add an item" aria-label="Add an item" onkeydown="if(event.key==='Enter')this.nextElementSibling.click()"><button class="btn sm" data-a="listAdd">Add</button></div>` + std(); },
+  Lists(r) { const n = listCount(r);
+    return `<h2>${esc(r.title)}</h2><div class="small muted">${listDone(r)} of ${n} done · by ${esc(r.by || '')}</div>${listBox(r,true)}<div class="row" style="margin-top:8px"><input placeholder="Add an item" aria-label="Add an item" onkeydown="if(event.key==='Enter')this.nextElementSibling.click()"><button class="btn sm" data-a="listAdd">Add</button></div>` + std(); },
   Annuals(r) { const w = annNext(r), ys = list(r.years).sort(), thisY = TODAY.slice(0, 4), went = ys.includes(thisY);
     return `<h2>${esc(r.name)}</h2>` + kv('Usually', annWin(r)) + kv('In words', r.when) +
       (w ? kv('Next', w.now ? `On now, until ${fmtDay(w.e)}` : `${fmtDay(w.s)}${w.days <= 120 ? ` · in ${w.days} day${w.days === 1 ? '' : 's'}` : ''}`) : '') + kv('Where', r.where) + kvh('Website', r.link && linkOr(r.link)) +
@@ -2516,8 +2563,8 @@ function vHH() {
     return back + `<div class="pad small muted">Set the dates you're away. The usual school, work, activities, rides and dinners pause for the people going, and the assistant stops pointing out gaps. Events marked as vacation events still show.</div>` +
       (now.length ? `<div class="sect">Coming up</div>` + now.map(card).join('') : '') + (past.length ? `<div class="sect">Past</div>` + past.map(card).join('') : '') + (vs.length ? '' : '<div class="empty">No vacations yet.</div>') +
       `<div style="height:90px"></div><button class="fab" data-a="add" data-v="Vacations" aria-label="Add a vacation">${ic('plus', 20)}Vacation</button>`; }
-  if (HH === 'lists') { const rs = S.Lists.slice().sort((a, b) => (listDone(a) >= listItems(a).length ? 1 : 0) - (listDone(b) >= listItems(b).length ? 1 : 0) || String(b.time).localeCompare(String(a.time)));
-    return back + (rs.map(r => acard(`data-a="open" data-t="Lists" data-id="${esc(r.id)}"`, esc(r.title), [`${listDone(r)} of ${listItems(r).length} done`, esc(listItems(r).filter(x => !x.d).slice(0, 3).map(x => x.t).join(', '))], listDone(r) >= listItems(r).length && listItems(r).length ? 'Done' : '')).join('') || '<div class="empty">No lists yet. Make one for anything you want to tick off: Christmas tips, a packing list, errands.</div>') +
+  if (HH === 'lists') { const rs = S.Lists.slice().sort((a, b) => (listDone(a) >= listCount(a) ? 1 : 0) - (listDone(b) >= listCount(b) ? 1 : 0) || String(b.time).localeCompare(String(a.time)));
+    return back + (rs.map(r => acard(`data-a="open" data-t="Lists" data-id="${esc(r.id)}"`, esc(r.title), [`${listDone(r)} of ${listCount(r)} done`, esc(listItems(r).filter(x => !x.d).slice(0, 3).map(x => x.t).join(', '))], listDone(r) >= listCount(r) && listCount(r) ? 'Done' : '')).join('') || '<div class="empty">No lists yet. Make one for anything you want to tick off: Christmas tips, a packing list, errands.</div>') +
       `<div style="height:90px"></div><button class="fab" data-a="add" data-v="Lists" aria-label="New list">${ic('plus', 20)}List</button>`; }
   if (HH === 'work') {
     const mon = WORKWK || mondayOf(TODAY), days = Array.from({ length: 7 }, (_, i) => addDays(mon, i)), adults = S.People.filter(p => p.kind !== 'kid' && (p.workDays || wfhOf(p).days.length)),
@@ -4086,7 +4133,7 @@ function vHome() {
     hrow('homeOpen', 'Activities', 'activity', 'Activities', grp.length ? `${grp.length} repeating, for kids and parents` : 'Repeating activities like hockey or piano') +
     hrow('homeOpen', 'contacts', 'users', 'Contacts', S.Households.length ? `${S.Households.length} households · ${S.Contacts.length} people` : 'Addresses, birthdays and kids, by household') +
     hrow('homeOpen', 'vacations', 'sun', 'Vacations', (() => { const v = S.Vacations.filter(x => (x.to || x.from) >= TODAY).sort((a, b) => a.from.localeCompare(b.from))[0]; return v ? (v.from <= TODAY ? 'Away now: ' : 'Next: ') + vacPlace(v) + ', ' + fmtDate(v.from) : 'Time away: usual plans pause'; })()) +
-    hrow('homeOpen', 'lists', 'check', 'Lists', S.Lists.length ? S.Lists.filter(r => listDone(r) < listItems(r).length).length + ' open of ' + S.Lists.length : 'Checklists to share and tick off') +
+    hrow('homeOpen', 'lists', 'check', 'Lists', S.Lists.length ? S.Lists.filter(r => listDone(r) < listCount(r)).length + ' open of ' + S.Lists.length : 'Checklists to share and tick off') +
     hrow('homeOpen', 'annuals', 'sun', 'Annual traditions', annSub()) +
     hrow('homeOpen', 'houses', 'house', 'House', 'Info and upkeep · ' + houses) +
     hrow('homeOpen', 'work', 'briefcase', 'Work schedule', 'Office, home, working late, days off') +
@@ -4270,7 +4317,7 @@ let lastTouch = Date.now(), ptrDown = false, syncing = false, SYNC_LATE = false,
 ['pointerdown', 'keydown', 'wheel'].forEach(ev => addEventListener(ev, () => { lastTouch = Date.now(); }, true));
 addEventListener('pointerdown', () => { ptrDown = true; }, true); ['pointerup', 'pointercancel'].forEach(ev => addEventListener(ev, () => { ptrDown = false; liveLate(); }, true));
 const typingNow = () => { const a = document.activeElement; return !!a && /^(TEXTAREA|SELECT)$/.test(a.tagName) || (!!a && a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit)$/.test(a.type)); };
-const liveBusy = () => !!ENV || (typeof AZHOLD !== 'undefined' && AZHOLD !== null) || ptrDown || typingNow();
+const liveBusy = () => !!ENV || (typeof AZHOLD !== 'undefined' && AZHOLD !== null) || ptrDown || (typeof LIST_DRAG!=='undefined' && !!LIST_DRAG) || typingNow();
 function liveLate() { if (SYNC_LATE && !liveBusy()) { SYNC_LATE = false; refresh(); } }
 document.addEventListener('focusout', () => setTimeout(liveLate, 50));
 async function syncNow() { if (syncing || document.hidden || !ME || busy || loading || outbox.length || VER === null) return; syncing = true;

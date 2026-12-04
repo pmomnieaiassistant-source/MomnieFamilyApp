@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.73 (2026-12-04)
+ * Version 3.74 (2026-12-04)
+ *   3.74: one-level checklist groups, stable item IDs and concurrent move/indent operations.
  *   3.73: Homa direct requests receive a bounded, privacy-filtered live workbook view and can answer without creating records.
  *   3.72: edits made to the Sheet by an AI agent or the Sheets API reach the phones within about a minute (extEditCheck_).
  *   3.71: beta_conversation, the Momnie Beta's read-only conversation review (open questions, to-dos, decisions).
@@ -496,12 +497,37 @@ function vacLine_(v) { return 'On vacation' + (v.name ? ' (' + v.name + ')' : ''
 /** Lists: a tick or a new item is applied to the list as it is NOW (writes run one at a time under the lock), so two people
  *  ticking different items at the same moment never undo each other. op: { k, t, d, by } to tick or untick one item (found
  *  by its key, or by its text for older items), or { add: { k, t } } to add one. */
+function checklistNormalize(raw) {
+  var a=Array.isArray(raw)?raw.filter(function(x){return x&&x.t;}):[], used=Object.create(null), occurrences=Object.create(null);
+  a=a.map(function(x){var o=Object.assign({},x),t=String(o.t),n=(occurrences[t]||0)+1;occurrences[t]=n;
+    var hash=2166136261;for(var i=0;i<t.length;i++)hash=Math.imul(hash^t.charCodeAt(i),16777619);
+    var k=String(o.k||('legacy-'+(hash>>>0).toString(36)+'-'+n));while(used[k])k+='x';used[k]=1;o.k=k;return o;});
+  var by=Object.create(null);a.forEach(function(x){by[x.k]=x;});
+  a.forEach(function(x){if(!x.p||x.p===x.k||!by[x.p]||by[x.p].p)delete x.p;});
+  var out=[];a.filter(function(x){return !x.p;}).forEach(function(x){out.push(x);var children=a.filter(function(y){return y.p===x.k;});
+    if(children.length){x.d=children.every(function(y){return !!y.d;})?1:0;delete x.by;out.push.apply(out,children);}});
+  return out;
+}
+function checklistApply(raw,op) {
+  var a=checklistNormalize(raw), find=function(k){return a.find(function(x){return x.k===k;});};
+  if(op.add&&op.add.t){if(!a.some(function(x){return x.k===op.add.k;})){var x={k:String(op.add.k||''),t:String(op.add.t).slice(0,300),d:0};var p=find(op.add.p);if(p&&!p.p)x.p=p.k;a.push(x);}return checklistNormalize(a);}
+  if(op.move){
+    var m=op.move,x=find(m.key),target=find(m.target);if(!x||!target||x===target||target.p===x.k)return a;
+    var kids=a.filter(function(y){return y.p===x.k;}), block=[x].concat(kids), rest=a.filter(function(y){return block.indexOf(y)<0;});
+    if(m.where==='inside'){if(target.p||kids.length)return a;x.p=target.k;var last=rest.reduce(function(n,y,i){return y.k===target.k||y.p===target.k?i:n;},-1);rest.splice(last+1,0,x);}
+    else if(m.where==='before'||m.where==='after'){var parent=target.p||'';if(kids.length&&parent)return a;if(parent)x.p=parent;else delete x.p;var pos=rest.indexOf(target);if(m.where==='after'){pos++;if(!target.p)while(pos<rest.length&&rest[pos].p===target.k)pos++;}rest.splice.apply(rest,[pos,0].concat(block));}
+    else return a;return checklistNormalize(rest);
+  }
+  var x=find(op.k)||(!op.k&&a.find(function(y){return String(y.t).trim().toLowerCase()===String(op.t||'').trim().toLowerCase();}));if(!x)return a;
+  var set=function(y){y.d=op.d?1:0;if(y.d)y.by=op.by||'';else delete y.by;};
+  set(x);a.filter(function(y){return y.p===x.k;}).forEach(set);return checklistNormalize(a);
+}
 function listMerge_(json, op) {
-  var its = []; try { its = JSON.parse(json || '[]'); } catch (e) {} if (!Array.isArray(its)) its = [];
-  if (op.add && op.add.t) { if (!its.some(function (x) { return (op.add.k && x.k === op.add.k) || norm_(x.t) === norm_(op.add.t); })) its.push({ k: op.add.k || id_(), t: String(op.add.t).slice(0, 300), d: 0 }); }
-  else { var x = its.filter(function (y) { return op.k ? y.k === op.k : false; })[0] || its.filter(function (y) { return norm_(y.t) === norm_(op.t); })[0];
-    if (x) { x.d = op.d ? 1 : 0; if (x.d) x.by = op.by || ''; else delete x.by; } }
-  return JSON.stringify(its);
+  var its=[];try{its=JSON.parse(json||'[]');}catch(e){}
+  // Legacy clients may send text-only ticks; prefer stable keys.
+  if(op&&!op.add&&!op.move){var a=checklistNormalize(its),x=a.find(function(y){return op.k&&y.k===op.k;})||a.find(function(y){return norm_(y.t)===norm_(op.t);});if(x)op=Object.assign({},op,{k:x.k});}
+  if(op&&op.add&&!op.add.k)op.add.k=id_();
+  return JSON.stringify(checklistApply(its,op||{}));
 }
 /** Generic writes: ops = [{t, row, log}] to insert/update, or [{t, del, log}] to delete. */
 function write_(b, me) {

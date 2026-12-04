@@ -349,7 +349,7 @@
   };
   // Tasks: daily checklist progress + visible scope and completion toggles, grouped by deadline.
   const sharedLists=()=>{
-    const active=S.Lists.map(r=>({r,items:listItems(r)})).filter(x=>x.items.some(i=>!i.d)).sort((a,b)=>String(b.r.time||'').localeCompare(String(a.r.time||'')));
+    const active=S.Lists.map(r=>({r,items:listLeaves(r)})).filter(x=>x.items.some(i=>!i.d)).sort((a,b)=>String(b.r.time||'').localeCompare(String(a.r.time||'')));
     const cards=active.map(({r,items})=>{
       const remaining=items.filter(x=>!x.d).length;
       return '<div class="b31-listcard"><button class="b31-listtitle" data-a="open" data-t="Lists" data-id="'+esc(r.id)+'">'+miniIcon('list')+'<span class="grow"><b>'+esc(r.title)+'</b><small>'+remaining+' open · '+(items.length-remaining)+' of '+items.length+' done</small></span>'+ic('chev',18)+'</button></div>';
@@ -429,8 +429,8 @@
   // Shared detail-card system: retain original content and controls, separate supporting sections.
   const nativeCardHTML=cardHTML,nativeOpenCard=openCard,nativeListCard=CARD.Lists;
   CARD.Lists=r=>{
-    const items=listItems(r),done=items.filter(x=>x.d).length;
-    return '<div class="b32-detail-kicker">SHARED LIST</div><h2>'+esc(r.title)+'</h2><div class="b32-listprogress"><span>'+done+' of '+items.length+' complete</span><b>'+(items.length-done)+' open</b><div class="b2-progress"><i style="width:'+(items.length?100*done/items.length:0)+'%"></i></div></div><div class="b32-checklist">'+listBox(r)+'</div><div class="row b32-listadd"><input placeholder="Add an item" aria-label="Add an item" onkeydown="if(event.key===\'Enter\')this.nextElementSibling.click()"><button class="btn sm" data-a="listAdd">'+ic('plus',17)+' Add</button></div>'+std();
+    const items=listLeaves(r),done=items.filter(x=>x.d).length;
+    return '<div class="b32-detail-kicker">SHARED LIST</div><h2>'+esc(r.title)+'</h2><div class="b32-listprogress"><span>'+done+' of '+items.length+' complete</span><b>'+(items.length-done)+' open</b><div class="b2-progress"><i style="width:'+(items.length?100*done/items.length:0)+'%"></i></div></div><div class="b32-checklist">'+listBox(r,true)+'</div><div class="row b32-listadd"><input placeholder="Add an item" aria-label="Add an item" onkeydown="if(event.key===\'Enter\')this.nextElementSibling.click()"><button class="btn sm" data-a="listAdd">'+ic('plus',17)+' Add</button></div>'+std();
   };
   cardHTML=(t,id,date)=>{
     const raw=nativeCardHTML(t,id,date);if(raw===null)return null;

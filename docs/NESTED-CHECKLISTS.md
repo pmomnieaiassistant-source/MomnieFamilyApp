@@ -1,0 +1,3 @@
+# Shared checklist nesting — 17.10
+
+Open a shared list and tap Organize. Indent/outdent a row or drag its handle onto a top-level row to group it, or near row edges to reorder. A heading with children remains top-level. Group checkbox checks/unchecks all children; progress counts actual leaf items, not headings. Normal view hides organizing controls. The existing JSON format gains optional stable key `k` and parent key `p`. Tick/add/move operations merge against the latest server record. Both primary and desktop clients support nesting. No sheet migration, splash or live list edits. Fourteen synthetic tests and JS syntax checks passed. Physical touch/drag and concurrent real-device tests remain pending.

@@ -564,3 +564,25 @@ dialog.b39-today-settings[open]{display:flex;flex-direction:column;gap:10px}
   @media(min-width:1440px){.dc-planner-grid{grid-template-columns:minmax(0,1.9fr) minmax(330px,1fr)}.dc-meal-grid,.dc-agenda-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
   @media(max-width:1190px){body.dc-desktop{--dc-sidebar:184px}body.dc-desktop #view .b2-page{padding:20px}.dc-metrics{gap:8px}.dc-metric{padding:10px 8px;gap:6px}.dc-metric-icon{width:29px;height:29px}.dc-metric>.ic{display:none}.dc-dashboard{gap:14px}.dc-date{display:none!important}body.dc-desktop .b2-family .b2-tiles{grid-template-columns:repeat(3,minmax(0,1fr))}}
 }
+
+/* Shared checklist nesting: controls only while organizing. */
+.list-organize-bar{display:flex;justify-content:flex-end;margin:4px 0 2px}
+.list-organize-toggle{border:0;background:transparent;color:#36568d;font:600 13px system-ui;padding:8px 3px;cursor:pointer}
+.list-organize-hint{font-size:12px;line-height:1.4;color:var(--muted);margin:2px 0 9px}
+.nested-checklist .list-item-row{position:relative;display:flex;align-items:center;gap:4px;min-height:45px;border-bottom:1px solid var(--line);padding:0 1px}
+.nested-checklist .list-item-row:last-child{border-bottom:0}
+.nested-checklist .check-row{margin:0;min-width:0;flex:1;gap:10px;line-height:1.4;padding:10px 0;font-weight:500}
+.nested-checklist .check-row input{flex:none}
+.nested-checklist .check-row span{overflow-wrap:anywhere}
+.nested-checklist .list-parent .check-row{font-weight:700}
+.nested-checklist .list-child{margin-left:23px;padding-left:10px;border-left:2px solid #dce4ef}
+.list-group-count{font-size:11px;color:var(--muted);white-space:nowrap;margin-right:3px}
+.list-indent,.list-drag{flex:none;width:38px;height:42px;padding:0;display:grid;place-items:center;background:none;border:0;color:#506580;cursor:pointer}
+.list-indent-spacer{width:38px;flex:none}
+.list-drag{touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.list-drag:active{cursor:grabbing}
+.list-drop-before{box-shadow:0 -3px 0 #486fae}
+.list-drop-after{box-shadow:0 3px 0 #486fae}
+.list-drop-inside{background:#e7effc;border-radius:8px;outline:2px solid #486fae;outline-offset:-2px}
+.list-dragging{opacity:.45}
+.nested-checklist input[aria-checked="mixed"]{outline:2px solid #a3b4cc;outline-offset:1px}
