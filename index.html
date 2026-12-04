@@ -510,7 +510,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.06 · Dec 4, 2026';
+const APP_VERSION = '17.07 · Dec 4, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -2109,6 +2109,41 @@ A.confSkip = () => confNext('skip');
 A.confMoved = () => { const h = byId('Households', CONF.q[CONF.i]); if (!h) return; const before = mailSnap(h); CONF.editing = true;
   const d = editForm('Households', h); if (d) d.addEventListener('close', () => setTimeout(() => { CONF.editing = false; const now = byId('Households', h.id);
     if (now && mailSnap(now) !== before) { write({ t: 'Households', row: { id: h.id, confirmedOn: TODAY } }); confNext('moved'); } else refresh(); }, 350)); };
+// ----- TEMP, Paul only: "Birthday texts". Texts each household on a short list, one at a time, asking for their birthdays.
+// The list lives in the Sheet (Settings row app|bdayTargets = contact ids; app|bdayAsked = who was already texted), not in this public repo.
+// To remove it: delete this block, the bdayRow() line on Home, and the two Settings rows. -----
+let BD = null;
+const bdIds = () => list((byId('Settings', 'app|bdayTargets') || {}).value);
+const bdAsked = () => { try { return JSON.parse((byId('Settings', 'app|bdayAsked') || {}).value || '{}'); } catch (e) { return {}; } };
+const bdCell = c => c.role !== 'kid' && String(c.phone || '').replace(/\D/g, '').length >= 10;
+const bdTo = hid => { const ids = new Set(bdIds()); return hhPeople(byId('Households', hid)).find(c => ids.has(c.id) && bdCell(c)); };
+const bdList = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+/** What to ask for: the texted person (if theirs is missing), the other adults missing one, and the kids. */
+function bdWho(hid, to) { const miss = hhPeople(byId('Households', hid)).filter(c => !c.birthday);
+  return { you: !to.birthday, others: miss.filter(c => c.id !== to.id && c.role !== 'kid').map(c => c.first), kids: miss.some(c => c.role === 'kid') }; }
+function bdMsg(hid, to) { const w = bdWho(hid, to), who = (w.you ? ['yours'] : []).concat(w.others.map(n => n + "'s"));
+  if (w.you && !w.others.length && !w.kids) return `Hey ${to.first}! My New Year's resolution is to never miss a birthday. What's yours? Month and day is plenty. Thanks!`;
+  return `Hey ${to.first}! My New Year's resolution is to never miss a birthday. What are ${bdList(who)}${who.length ? ' birthdays' : ''}${w.kids ? (who.length ? ' (and the kids\')' : ' the kids\' birthdays') : ''}? Month and day is plenty. Thanks!`; }
+function bdQueue() { const asked = bdAsked(), hids = [...new Set(bdIds().map(id => (byId('Contacts', id) || {}).household).filter(h => h && byId('Households', h)))], q = [], none = [];
+  hids.forEach(hid => { const to = bdTo(hid); if (!to) { none.push(hid); return; } const w = bdWho(hid, to); if (asked[hid] || !(w.you || w.others.length || w.kids)) return; q.push(hid); });
+  q.sort((a, b) => addrName(byId('Households', a)).localeCompare(addrName(byId('Households', b)))); return { q, none }; }
+const bdayRow = () => { if (ME !== 'Paul') return ''; const n = bdQueue().q.length; return n ? `<div class="giftwrap"><div class="li giftrow" data-a="bdOpen"><span class="muted">${ic('cake', 16)}</span><span class="grow small">Birthday texts</span><span class="small muted">${n}</span><span class="chev">›</span></div></div>` : ''; };
+A.bdOpen = () => { if (ME !== 'Paul') return; const r = bdQueue(); if (!r.q.length) return toast('Everyone on the list has been texted');
+  BD = { q: r.q, none: r.none, i: 0, opened: {}, sent: 0, skip: 0 }; const d = sheet(() => bdHTML()); d.addEventListener('close', () => { BD = null; }); };
+function bdHTML() { if (!BD) return null; const n = BD.q.length, hid = BD.q[BD.i], h = byId('Households', hid);
+  if (BD.i >= n || !h) { const none = BD.none.map(id => byId('Households', id)).filter(Boolean);
+    return `<h2>All done</h2><div class="small">${BD.sent} texted · ${BD.skip} skipped</div>` + (none.length ? `<h3>No cell number (${none.length})</h3>` + none.map(x => rowLi('Households', x.id, addrName(x), '')).join('') : '') + `<div class="actions"><button class="btn" data-a="close">Close</button></div>`; }
+  const to = bdTo(hid), msg = bdMsg(hid, to), miss = hhPeople(h).filter(c => !c.birthday);
+  return `<div class="small muted">${BD.i + 1} of ${n} · Birthday texts</div><h2 style="margin-top:4px">${esc(addrName(h))}</h2>
+    <div class="small muted" style="margin-top:4px">Text ${esc(cName(to))} · ${esc(to.phone)}</div>
+    <div class="confmsg" data-nolink>${esc(msg)}</div>
+    <div class="actions"><a class="btn" href="${esc(smsHref(to.phone, msg))}" data-a="bdSent">${ic('msg', 16)}Open Messages</a></div>
+    <div class="small muted" style="margin-top:12px">${BD.opened[hid] ? 'Sent? Add what they say, or move on:' : 'After you text them:'}</div>
+    <div class="actions" style="margin-top:6px;flex-wrap:wrap">${miss.map(c => `<button class="btn gray sm" data-a="bdAdd" data-v="${esc(c.id)}">${ic('cake', 16)}${esc(c.first)}</button>`).join('')}<button class="btn sm" data-a="bdNext">Next</button><button class="btn gray sm" data-a="bdSkip">Skip</button></div>`; }
+A.bdSent = () => { const hid = BD.q[BD.i]; BD.opened[hid] = true; const a = bdAsked(); a[hid] = TODAY; write({ t: 'Settings', row: { id: 'app|bdayAsked', value: JSON.stringify(a) } }); setTimeout(refresh, 400); };   // the link itself opens Messages
+A.bdNext = () => { BD.opened[BD.q[BD.i]] ? BD.sent++ : BD.skip++; BD.i++; refresh(); };
+A.bdSkip = () => { BD.skip++; BD.i++; refresh(); };
+A.bdAdd = v => { const c = byId('Contacts', v); if (c) editForm('Contacts', c); };
 A.cAdd = () => sheet(`<h2>Add</h2><div class="actions" style="flex-direction:column;align-items:stretch"><button class="btn" data-a="cAddGo" data-v="contact">${ic('users', 18)}New contact</button><button class="btn gray" data-a="cAddGo" data-v="mailing">${ic('mail', 18)}New mailing</button></div>`);
 A.cAddContact = () => { fabSet(false); aiCanUse() ? A.cAi() : A.cNew(); };
 // ----- Add or update contacts with the assistant: type or paste anything (a text, a note, a card) and/or add photos.
@@ -4090,6 +4125,7 @@ function vHome() {
     hrow('homeOpen', 'work', 'briefcase', 'Work schedule', 'Office, home, working late, days off') +
     hrow('openSettings', '', 'gear', 'Settings', 'Meals, assistant rules, caretakers, birthdays, notifications and more') +
     notesHTML() +
+    bdayRow() +
     `<div class="giftwrap"><div class="li giftrow" data-a="homeOpen" data-v="gifts"><span class="muted">${ic('gift', 16)}</span><span class="grow small">Gift ideas</span><span class="small muted">${S.gifts.length || ''}</span><span class="chev">›</span></div></div>` +
     `<div class="hfoot"><div class="ver">Version ${APP_VERSION} · <a data-a="homeOpen" data-v="whatsnew">What's new</a></div>Made with love by your husband Paul.<br><a data-a="feedback">Click here to provide constructive feedback</a></div>`;
 }
