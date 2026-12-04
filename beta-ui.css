@@ -471,3 +471,25 @@ dialog.b39-today-settings[open]{display:flex;flex-direction:column;gap:10px}
 .b2-familyprofiles .family-profile{width:100%;min-height:58px;gap:5px}
 .b2-familyprofiles .beta-people .family-location{display:block;min-width:0;min-height:32px;width:100%;padding:3px 1px 4px;color:var(--b2-muted);font-size:11px;font-weight:500;line-height:1.25;text-align:center;overflow-wrap:anywhere;text-decoration:underline;text-decoration-color:#cbd5e1;text-underline-offset:2px}
 .b2-familyprofiles .family-location:focus-visible{outline:2px solid var(--accent);outline-offset:1px;border-radius:6px}
+
+
+/* Homa: top-level group conversation and distinct household destinations. */
+nav.bottom button[data-v="messages"]{position:relative;color:#36568d}
+nav.bottom button[data-v="messages"]>.ic{background:#e8effc;padding:5px;box-sizing:content-box;border-radius:13px;width:23px;height:23px;margin:-4px 0}
+nav.bottom button[data-v="messages"].on>.ic{background:#294679;color:white}
+.homa-unread{position:absolute;top:3px;left:calc(50% + 8px);font:700 10px/16px system-ui;min-width:16px;height:16px;padding:0 3px;background:#b4233a;border-radius:10px;color:white;font-style:normal;border:1px solid white}
+.homa-unread:empty{min-width:8px;width:8px;height:8px;top:8px;padding:0}
+.homa-unread[hidden],#betaMsg[hidden],#hdrAsk[hidden]{display:none!important}
+.homa-chat-header{display:flex;align-items:center;gap:10px;padding:9px 12px;background:white;border-bottom:1px solid var(--b2-border)}
+.homa-avatars{display:flex;align-items:center;padding-left:4px;flex:none}
+.homa-avatars .av{height:30px;width:30px;margin-left:-4px;border:2px solid white;padding:0}
+.homa-avatar{align-items:center;justify-content:center;background:#294679;color:white}
+.homa-chat-header>div:nth-child(2){flex:1;min-width:0}
+.homa-chat-header b,.homa-chat-header small{display:block}.homa-chat-header b{font-size:15px;color:var(--b2-ink)}
+.homa-chat-header small{font-size:12px;color:var(--b2-muted);margin-top:3px}
+.homa-sender{font-size:11px;font-weight:650;color:var(--b2-muted);padding:0 4px 3px}
+.homa-agent-bubble{border:1px solid #dae3f2!important;background:#f5f8fd!important}
+.homa-request .bub.ai{border:1px solid #dae3f2;background:#f5f8fd;border-radius:16px;margin:7px 0}
+.homa-request .homa-other-request{margin-left:0;margin-right:auto;background:#fff;color:var(--b2-ink);border:1px solid var(--b2-border)}
+.homa-compose-hint,.homa-working{font-size:10.5px;color:var(--b2-muted);padding:4px 3px 0;text-align:center}
+.homa-working{color:var(--b2-blue)}

@@ -14,9 +14,18 @@
   const replyTarget=c=>{try{return JSON.parse((byId('Settings','app|beta.reply|'+c.id)||{}).value||'null');}catch(_){return null;}};
   const commentRows = m => S.Comments.filter(c=>c.table==='Messages' && c.ref===m.id && c.system!=='1' && ADULTS.includes(c.who) && c.text);
   const timeline = () => messageRows().flatMap(m=>[{id:'m:'+m.id,ref:m.id,who:m.from,time:m.time,text:m.text,m}, ...commentRows(m).map(c=>({id:'c:'+c.id,ref:m.id,who:c.who,time:c.time,text:c.system==='answer'?qShow(m,c.text):c.text,c,m}))]).sort((a,b)=>(a.time||'').localeCompare(b.time||'')||a.id.localeCompare(b.id));
-  const seen = () => new Set(get('seen',[]));
-  const unseen = () => { const s=seen(); return timeline().filter(x=>x.who!==ME&&!s.has(x.id)); };
-  const markSeen = () => put('seen',timeline().map(x=>x.id));
+  // Display both parents and the existing assistant records in one chronological conversation.
+  // Keep the human-only timeline for the legacy agreement analyzer, so Homa never reviews its own outputs as instructions.
+  const homaTimeline=()=>timeline().concat(
+    S.Messages.filter(m=>m.from==='Assistant'&&m.text).flatMap(m=>[
+      {id:'h:'+m.id,ref:m.id,who:'Homa',time:m.time,text:m.text,m,homaMessage:true},
+      ...commentRows(m).map(c=>({id:'hc:'+c.id,ref:m.id,who:c.who,time:c.time,text:c.system==='answer'?qShow(m,c.text):c.text,c,m,homaAnswer:true}))
+    ]),
+    S.ai_requests.filter(q=>q.status&&q.text).map(q=>({id:'a:'+q.id+':'+q.status,ref:q.id,who:'Homa',time:q.time,text:[q.source==='Conversation'?'':q.text,q.summary,q.question,q.answer].filter(Boolean).join(' '),q}))
+  ).sort((a,b)=>String(a.time||'').localeCompare(String(b.time||''))||a.id.localeCompare(b.id));
+  const seen = () => new Set(get('homa.seen',get('seen',[])));
+  const unseen = () => { const s=seen(); return homaTimeline().filter(x=>x.who!==ME&&!s.has(x.id)); };
+  const markSeen = () => put('homa.seen',homaTimeline().map(x=>x.id));
   const participation=n=>(byId('Settings',n+'|beta.analysisSince')||{}).value||'';
   const participating=n=>/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(participation(n));
   const analysisActive=()=>ADULTS.some(participating);
@@ -49,27 +58,37 @@
   const label = x => x.status==='resolved'?'Resolved':x.status==='in_progress'?'In progress':x.source==='Possible'?'Possible '+String(x.kind||'Question').toLowerCase():x.kind+' open';
   const link = (id,txt) => btn('betaJump',esc(txt),'data-v="'+esc(id)+'"');
   const count = () => unseen().length;
-  function badge() { const h=$('betaMsg'); if(!h||!ME)return; const n=count(), o=myOpen().length; h.innerHTML=ic('msg',23)+(n?'<i>'+Math.min(n,99)+'</i>':o?'<i class="beta-dot"></i>':''); h.setAttribute('aria-label','Messages: '+n+' unread, '+o+' outstanding'); }
+  function badge() {const h=document.querySelector('nav.bottom button[data-v="messages"]');if(!h||!ME)return;const n=count(),o=myOpen().length;h.classList.add('homa-nav');let b=h.querySelector('.homa-unread');if(!b){b=document.createElement('i');b.className='homa-unread';h.append(b);}b.textContent=n?String(Math.min(n,99)):'';b.hidden=!n&&!o;h.setAttribute('aria-label','Homa family chat: '+n+' unread, '+o+' outstanding');}
   function preview(full) {
-    const latest=timeline().slice(-2).reverse(), n=count(), o=openItems().length;
+    const latest=homaTimeline().slice(-2).reverse(), n=count(), o=openItems().length;
     return '<section class="beta-panel beta-preview"><div class="beta-head"><h2>Messages</h2>'+btn('betaMessages','See all ›')+'</div><div class="beta-sub">'+esc(other())+' · '+n+' unread · '+o+' outstanding</div>'+ (latest.length?latest.map(x=>'<button class="beta-previewrow" data-a="betaMessages"><span class="beta-avatar">'+esc(x.who.slice(0,1))+'</span><span class="grow"><b>'+esc(x.who===ME?'You':x.who)+'</b><span class="beta-ellipsis">'+esc(x.text)+'</span></span><span class="small muted">'+esc(ago(x.time))+'</span></button>').join(''):'<p class="small muted">Start a conversation.</p>')+'</section>';
   }
   const trackPanel = (small=false) => { const arr=small?myOpen():openItems(); if(small&&!arr.length)return ''; return '<section class="beta-panel beta-track"><div class="beta-head"><h2>'+ (small?'Needs your attention':'Outstanding')+' <span class="beta-count">'+arr.length+'</span></h2>'+ (small?btn('betaMessages','Messages ›'):btn('betaExpand',B.expanded?'Hide':'Show','aria-expanded="'+B.expanded+'"'))+'</div>'+ ((small||B.expanded)?arr.slice(0,small?3:1000).map(x=>'<div class="beta-trackrow"><span class="grow">'+link(x.m.id,x.summary)+'<span class="beta-sub">'+esc(label(x))+' · '+esc(x.owner||'Unassigned')+' · '+esc(ago(x.m.time))+'</span></span>'+ (small?'':btn('betaTrack','Review','data-v="'+esc(x.m.id)+'"'))+'</div>').join(''):'')+ (!small&&B.expanded&&!arr.length?'<p class="small muted">No outstanding items.</p>':'')+'</section>'; };
   function activityHTML() { const f=parseHTML(original.feed()); f.querySelector('.hero')?.remove(); f.querySelector('.fabwrap')?.remove(); const ids=new Set(messageRows().map(m=>String(m.id)));f.querySelectorAll('[data-t="Messages"][data-id]').forEach(e=>{if(ids.has(e.dataset.id)){const post=e.closest('.post');if(post&&!post.closest('.stk'))(post.closest('.swipe')||post).remove();}});return outer(f); }
 
   const quoteFor=x=>{if(!x.c)return null;const target=replyTarget(x.c);return (target&&timeline().find(y=>y.id===target))||{who:x.m.from,text:x.m.text,id:'m:'+x.ref};};
-  const messageTabs=()=>'<div class="b36-message-tabs" role="tablist"><button role="tab" aria-selected="'+(B.tab!=='assistant')+'" class="'+(B.tab!=='assistant'?'on':'')+'" data-a="betaTab" data-v="chat">'+avatar(other())+'<span>'+esc(other())+'</span></button><button role="tab" aria-selected="'+(B.tab==='assistant')+'" class="'+(B.tab==='assistant'?'on':'')+'" data-a="betaTab" data-v="assistant">'+ic('spark',23)+'<span>Assistant<small>Shared AI conversation</small></span></button></div>';
+  const messageTabs=()=>'<div class="homa-chat-header"><div class="homa-avatars">'+avatar(ME)+avatar(other())+'<span class="av homa-avatar">'+ic('spark',20)+'</span></div><div><b>Family chat</b><small>Paul, Shana &amp; Homa</small></div><button class="b3-chat-icon" data-a="homaAddress" aria-label="Address Homa directly" title="Address Homa">'+ic('spark',19)+'</button></div>';
+  function homaRequestHTML(q){
+    const f=parseHTML(askChat(q,q.source==='Conversation'));const author=f.querySelector('.bub.ai > .small.muted');if(author)author.innerHTML=ic('spark',13)+' Homa'+(q.status==='cleared'?' · settled':'');
+    const answered=[...f.querySelectorAll('.small.muted')].find(e=>e.textContent.startsWith('You answered:'));if(answered)answered.textContent=answered.textContent.replace(/^You answered:/,'Reply:');
+    const said=f.querySelector('.bub.me');if(said&&q.who!==ME)said.classList.add('homa-other-request');const ai=f.querySelector('.bub.ai');
+    if(ai&&!aiCanUse())ai.querySelectorAll('textarea,button[data-a="askAnswer"]').forEach(e=>e.remove());
+    if(ai&&q.status==='question'&&q.question&&aiCanUse()&&q.who!==ME){for(const e of [...ai.querySelectorAll(':scope > .small.muted')])if(e.textContent.startsWith('Waiting on '))e.remove();ai.append(node('div','b36-assist-answer','<textarea data-askans="'+esc(q.id)+'" rows="2" placeholder="Reply to Homa">'+esc(ANS_DRAFT[q.id]||'')+'</textarea><button class="btn sm" data-a="askAnswer" data-v="'+esc(q.id)+'" '+(ASK_BUSY?'disabled':'')+'>Answer</button>'));}
+    return '<article class="b36-assist-turn homa-request" id="homa-request-'+esc(q.id)+'">'+outer(f)+'</article>';
+  }
+  function homaMessageHTML(x){return '<article class="beta-bubblewrap '+(x.who===ME?'mine':'theirs')+'"><div class="homa-sender">'+esc(x.who===ME?'You':x.who)+'</div><div class="beta-bubble homa-agent-bubble"><div class="beta-message">'+withMentions(x.text)+'</div>'+(x.homaMessage?postAttach('Messages',x.ref):'')+'</div><div class="b3-msgtime">'+esc(fmtT(String(x.time||'').slice(11,16)))+'</div>'+(x.homaMessage&&x.m.kind==='question'?'<button class="beta-annotation" data-a="open" data-t="Messages" data-id="'+esc(x.ref)+'">'+ic('question',13)+' View / answer question</button>':'')+'</article>';}
+
   let assistantLimit=80;
   function assistantConversation(){const all=S.ai_requests.slice().sort((a,b)=>String(a.time||'').localeCompare(String(b.time||''))),rows=all.slice(-assistantLimit);let day='',html='';for(const q of rows){const d=String(q.time||'').slice(0,10);if(d!==day){day=d;html+='<div class="beta-date">'+esc(d?fmtLong(d):'Earlier')+'</div>';}const f=parseHTML(askChat(q));const answered=[...f.querySelectorAll('.small.muted')].find(e=>e.textContent.startsWith('You answered:'));if(answered)answered.textContent=answered.textContent.replace(/^You answered:/,'Reply:');if(q.status==='question'&&q.question&&aiCanUse()&&q.who!==ME){const b=f.querySelector('.bub.ai');if(b){for(const e of [...b.querySelectorAll(':scope > .small.muted')])if(e.textContent.startsWith('Waiting on '))e.remove();b.append(node('div','b36-assist-answer','<textarea data-askans="'+esc(q.id)+'" rows="2" placeholder="Reply to Assistant">'+esc(ANS_DRAFT[q.id]||'')+'</textarea><button class="btn sm" data-a="askAnswer" data-v="'+esc(q.id)+'" '+(ASK_BUSY?'disabled':'')+'>Answer</button>'));}}html+='<article class="b36-assist-turn">'+outer(f)+'</article>';}return '<div class="beta-chathead b3-chathead">'+messageTabs()+'<div class="b36-assist-caption"><span>Both parents can see this conversation.</span>'+action('homeOpen',ic('gear',17),'ai','aria-label="Assistant settings"')+'</div></div><div class="beta-thread b36-assist-thread">'+(rows.length<all.length?btn('betaAssistantOlder','Load older requests'):'')+(html||'<div class="empty">Ask the Assistant about your family plans, tasks or meals.</div>')+'</div><div class="beta-composer b3-composer b36-assist-composer">'+(aiCanUse()?askComposer('Shared Assistant',2):'<div class="small muted">The shared history is visible. To send requests, enable this parent in Assistant settings.</div>')+'</div>';}
-  A.betaAssistant=()=>{sheets.slice().reverse().forEach(d=>d.close());if(view!=='messages'){B.previous=view;B.y=viewY();}view='messages';FABON=false;B.tab='assistant';chatPinned=true;render();requestAnimationFrame(chatBottom);};
+  A.betaAssistant=()=>{sheets.slice().reverse().forEach(d=>d.close());A.betaMessages();};
   A.betaAssistantOlder=()=>{const t=chatScroll(),y=t?.scrollTop||0,h=t?.scrollHeight||0;assistantLimit+=80;render();const next=chatScroll();if(next)next.scrollTop=y+next.scrollHeight-h;};
   function conversation() {
-    if(B.tab==='assistant')return assistantConversation();
-    const all=timeline().filter(x=>!B.search||[x.text,x.who].join(' ').toLowerCase().includes(B.search.toLowerCase())),rows=all.slice(-B.visible),map=new Map(tracked().map(x=>[x.m.id,x]));let day='',html='';
+    const all=homaTimeline().filter(x=>!B.search||[x.text,x.who].join(' ').toLowerCase().includes(B.search.toLowerCase())),rows=all.slice(-B.visible),map=new Map(tracked().map(x=>[x.m.id,x]));let day='',html='';
     for(const x of rows){
       const d=(x.time||'').slice(0,10);if(day!==d){day=d;html+='<div class="beta-date">'+esc(d?fmtLong(d):'Earlier')+'</div>';}
+      if(x.q){html+=homaRequestHTML(x.q);continue;}if(x.homaMessage||x.homaAnswer){html+=homaMessageHTML(x);continue;}
       const tr=!x.c&&map.get(x.ref),mine=x.who===ME,quote=quoteFor(x),applied=tr?.applied;
-      html+='<article class="beta-bubblewrap '+(mine?'mine':'theirs')+'" id="beta-'+esc(x.id.replace(':','-'))+'"><div class="beta-bubble b3-hold" tabindex="0" role="button" aria-label="Message from '+esc(x.who)+'. Press and hold for actions" data-message="'+esc(x.id)+'">'+
+      html+='<article class="beta-bubblewrap '+(mine?'mine':'theirs')+'" id="beta-'+esc(x.id.replace(':','-'))+'">'+(!mine?'<div class="homa-sender">'+esc(x.who)+'</div>':'')+'<div class="beta-bubble b3-hold" tabindex="0" role="button" aria-label="Message from '+esc(x.who)+'. Press and hold for actions" data-message="'+esc(x.id)+'">'+
         (quote?'<div class="beta-quote"><b>'+esc(quote.who)+'</b><span>'+esc(quote.text.slice(0,130))+'</span></div>':'')+
         '<div class="beta-message">'+withMentions(x.text)+'</div>'+(!x.c?postAttach('Messages',x.ref):'')+'</div><div class="b3-msgtime">'+esc(fmtT((x.time||'').slice(11,16)))+'</div>'+
         (tr?'<button class="beta-annotation '+(tr.status==='resolved'?'done':'')+'" data-a="betaTrack" data-v="'+esc(x.ref)+'">'+ic(tr.status==='resolved'?'check':tr.source==='Assistant'?'spark':'question',13)+' '+esc(tr.status==='resolved'?(tr.kind==='Question'?'Answered':'Resolved'):tr.source==='Possible'?'Possible '+tr.kind.toLowerCase():label(tr))+(tr.status!=='resolved'?' · '+esc(tr.owner||'Unassigned'):'')+'</button>':'')+
@@ -78,7 +97,7 @@
     const reply=B.reply&&timeline().find(x=>x.id===B.reply);
     return '<div class="beta-chathead b3-chathead">'+messageTabs()+'<div class="b36-family-tools"><button class="b3-chat-icon" data-a="betaSearch" aria-label="Search messages">'+ic('search',20)+'</button><button class="b3-chat-icon" data-a="betaChatMenu" aria-label="Conversation options">'+ic('menu',20)+'</button></div>'+
       (B.tab==='activity'?'<div class="b3-activityback">'+btn('betaTab','‹ Back to conversation','data-v="chat"')+'</div>':trackPanel()+(!participating(ME)&&B.tab==='chat'?'<div class="small muted" style="padding:8px 12px;line-height:1.35">'+esc(notice)+' Never share passwords or sensitive information here.</div>':'')+(B.search?'<div class="beta-searchrow"><span>Search: '+esc(B.search)+'</span>'+btn('betaClearSearch','Clear')+'</div>':''))+'</div>'+
-      (B.tab==='activity'?activityHTML():'<div class="beta-thread">'+(rows.length<all.length?btn('betaOlder','Load older messages'):'')+(html||'<div class="empty">No messages yet. Start the conversation.</div>')+'</div><div class="beta-composer b3-composer">'+(reply?'<div class="b3-replypreview"><span class="grow"><b>Replying to '+esc(reply.who)+'</b><small>'+esc(reply.text.slice(0,140))+'</small></span>'+btn('betaUnreply','×','aria-label="Cancel reply"')+'</div>':'')+'<div class="b3-inputrow"><textarea id="betaDraft" rows="1" aria-label="Message" placeholder="Message">'+esc(B.draft)+'</textarea><button class="b3-send" data-a="betaSend" aria-label="Send message" '+(!B.draft.trim()?'disabled':'')+'><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button></div></div>');
+      (B.tab==='activity'?activityHTML():'<div class="beta-thread">'+(rows.length<all.length?btn('betaOlder','Load older messages'):'')+(html||'<div class="empty">No messages yet. Start the conversation.</div>')+'</div><div class="beta-composer b3-composer">'+(reply?'<div class="b3-replypreview"><span class="grow"><b>Replying to '+esc(reply.who)+'</b><small>'+esc(reply.text.slice(0,140))+'</small></span>'+btn('betaUnreply','×','aria-label="Cancel reply"')+'</div>':'')+'<div class="b3-inputrow"><textarea id="betaDraft" rows="1" aria-label="Message" placeholder="Message the family…">'+esc(B.draft)+'</textarea><button class="b3-send" data-a="betaSend" aria-label="Send message" '+(!B.draft.trim()||B.busy?'disabled':'')+'><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button></div>'+(B.busy?'<div class="homa-working" role="status">Sending…</div>':'<div class="homa-compose-hint">Start with Homa, to give the assistant an instruction.</div>')+'</div>');
   }
   A.betaChatMenu=()=>sheet('<h2>Conversation</h2><div class="b3-chatmenu"><button data-a="betaMenuAction" data-v="search">'+ic('search',19)+' Search messages</button><button data-a="betaMenuAction" data-v="activity">'+ic('list',19)+' Family activity</button><button data-a="betaMenuAction" data-v="info">'+ic('spark',19)+' Close the Loop</button></div>');
   A.betaMenuAction=(k,el)=>{A.close(null,el);if(k==='activity')A.betaTab('activity');else if(k==='search')A.betaSearch();else A.betaInfo();};
@@ -96,26 +115,48 @@
   document.addEventListener('contextmenu',e=>{const target=e.target.closest?.('.b3-hold');if(!target||e.target.closest('a,button,[data-a]'))return;e.preventDefault();stopHold();if(!holdFired){holdFired=true;A.betaMessageMenu(target.dataset.message);}setTimeout(()=>holdFired=false,600);});
   document.addEventListener('keydown',e=>{const target=e.target.closest?.('.b3-hold');if(target&&(e.key==='Enter'||e.key===' ')){e.preventDefault();A.betaMessageMenu(target.dataset.message);}});
   A.betaMessages=()=>{if(view!=='messages'){B.previous=view;B.y=viewY();}FABON=false;view='messages';B.tab='chat';markSeen();render();requestAnimationFrame(chatBottom);};
-  A.betaBack=()=>{view=B.previous==='messages'?'feed':B.previous;render();scrollToY(B.y);};
+  A.betaBack=()=>{if(view==='meals')return A.nav('home');view=B.previous==='messages'?'feed':B.previous;render();scrollToY(B.y);};
   A.betaTab=k=>{if(k==='assistant')return A.betaAssistant();B.tab=k;chatPinned=true;render();if(k==='chat')chatBottom();else scrollToY(0);};
   A.betaSearch=()=>{const q=prompt('Search conversation',B.search);if(q!==null){B.search=q.trim();B.visible=Math.max(B.visible,80);render();scrollToY(0);}};
   A.betaClearSearch=()=>{B.search='';render();chatBottom();};
   A.betaExpand=()=>{B.expanded=!B.expanded;render();};
   A.betaOlder=()=>{const t=chatScroll(),h=t?.scrollHeight||0,y=t?.scrollTop||0;B.visible+=80;render();const next=chatScroll();if(next)next.scrollTop=y+next.scrollHeight-h;};
-  A.betaJump=id=>{if(view!=='messages'){B.previous=view;B.y=viewY();view='messages';}B.tab='chat';B.expanded=false;B.search='';B.visible=Math.max(B.visible,timeline().length);markSeen();render();requestAnimationFrame(()=>{const el=$('beta-m-'+id);if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.add('beta-highlight');setTimeout(()=>el.classList.remove('beta-highlight'),2500);}});};
+  A.betaJump=id=>{if(view!=='messages'){B.previous=view;B.y=viewY();view='messages';}B.tab='chat';B.expanded=false;B.search='';B.visible=Math.max(B.visible,homaTimeline().length);markSeen();render();requestAnimationFrame(()=>{const el=$('beta-m-'+id);if(el){el.scrollIntoView({block:'center',behavior:'smooth'});el.classList.add('beta-highlight');setTimeout(()=>el.classList.remove('beta-highlight'),2500);}});};
   A.betaReply=id=>{B.reply=id;B.tab='chat';chatPinned=true;render();$('betaDraft')?.focus({preventScroll:true});queueChatFit();};
   A.betaUnreply=()=>{B.reply='';render();};
+  A.homaAddress=()=>{if(!aiCanUse())return toast('Homa requests are not enabled for your account.');if(view!=='messages'||B.tab!=='chat')A.betaMessages();B.reply='';if(!/^\s*@?homa\b/i.test(B.draft))B.draft='Homa, '+B.draft;render();$('betaDraft')?.focus({preventScroll:true});};
+  const homaCommand=t=>{const m=String(t||'').match(/^\s*@?homa(?:[\s,:]+)([\s\S]+)$/i);return m?m[1].trim():'';};
+  // Small, predictable first set of conversational controls. All other direct
+  // requests use the existing authenticated AI action engine.
+  function homaPreference(t){
+    const x=t.toLowerCase().replace(/[.!?]+$/,'').trim();
+    const m=x.match(/^(stop|start) reminding me (?:about|that|when) (?:i(?:'m| am) (?:cooking|making) dinner|my dinner (?:assignment|reminder|duty)|cooking dinner|making dinner)$/);
+    if(m)return {key:'cook',value:m[1]==='stop'?'0':'1',label:'cooking dinner'};
+    const q=x.match(/^(hide|show) (?:the )?(weather|daily schedule|assistant summary|task reminders|message reminders)(?: on (?:my )?today(?: card| page)?)?$/);
+    if(q)return {key:{weather:'weather','daily schedule':'plan','assistant summary':'ai','task reminders':'tasks','message reminders':'messages'}[q[2]],value:q[1]==='hide'?'0':'1',label:q[2]};
+    return null;
+  }
+  async function homaDirect(command,full){
+    const pref=homaPreference(command),rule=command.match(/^remember to remind (me|us) (.+)$/i);
+    if(pref){await write([{t:'Settings',row:{id:ME+'|beta.today.'+pref.key,value:pref.value}},{t:'ai_requests',row:{id:nid(),time:stamp(),who:ME,text:full,source:'Homa',status:'done',summary:(pref.value==='0'?'Turned off ':'Turned on ')+pref.label+' on your Today Card. The other parent’s preferences are unchanged.',refs:'[]'}}]);return true;}
+    if(rule&&rule[2].trim().length>=8){const audience=rule[1].toLowerCase()==='me'?ME:ADULTS.join(', '),text='Remind '+(rule[1].toLowerCase()==='me'?ME:'both parents')+' '+rule[2].trim();const existing=S.ai_rules.find(x=>x.text===text&&x.audience===audience&&x.active!=='0');const ops=existing?[]:[{t:'ai_rules',row:{id:nid(),text,audience,area:'general',active:'1'}}];ops.push({t:'ai_requests',row:{id:nid(),time:stamp(),who:ME,text:full,source:'Homa',status:'done',summary:existing?'That standing reminder rule is already active.':'Saved a standing reminder rule for Homa’s periodic review. You can inspect or change it in Assistant settings.',refs:'[]'}});await write(ops);return true;}
+    if(ASK_BUSY)throw Error('Homa is already working on a request.');
+    const previous=ASK_DRAFT,previousPics=ASK_PICS;ASK_DRAFT=command;ASK_PICS=[];
+    try{await A.askSend('Homa');return ASK_DRAFT==='';}finally{ASK_DRAFT=previous;ASK_PICS=previousPics;}
+  }
+
 
   document.addEventListener('input',e=>{if(e.target.id==='betaDraft'){B.draft=e.target.value;const send=$('view').querySelector('.b3-send');if(send)send.disabled=!B.draft.trim();e.target.style.height='auto';e.target.style.height=Math.min(120,e.target.scrollHeight)+'px';}});
   document.addEventListener('pointerdown',e=>{if(e.target.closest?.('.b3-send')&&document.activeElement?.id==='betaDraft')e.preventDefault();});
   const originalMessageSave=SAVE.Messages;
   const chatScroll=()=>$('view').querySelector('.beta-thread');
   const chatBottom=()=>{const t=chatScroll();if(t)t.scrollTop=t.scrollHeight;};
-  A.betaSend=async()=>{const t=B.draft.trim();if(!t||B.busy)return;B.busy=true;
+  A.betaSend=async()=>{const t=B.draft.trim();if(!t||B.busy)return;const command=homaCommand(t);if(command&&!aiCanUse())return toast('Homa requests are not enabled for your account.');B.busy=true;
     const reply=B.reply&&timeline().find(x=>x.id===B.reply),when=stamp();
     if(B.reply&&!reply){B.busy=false;toast('That message is no longer available.');return;}
     const oldDraft=B.draft,oldReply=B.reply;B.draft='';B.reply='';chatPinned=true;render();
     try {
+      if(command&&!reply){if(!await homaDirect(command,t)&&!B.draft)B.draft=oldDraft;chatPinned=true;render();requestAnimationFrame(chatBottom);return;}
       noteSend(when);
       if(reply){const id=nid(),ops=[{t:'Comments',row:{id,table:'Messages',ref:reply.ref,text:t,who:ME,time:when},log:L('comment','replied to a message','convo',{table:'Messages',ref:reply.ref})},{t:'Settings',row:{id:'app|beta.reply|'+id,value:JSON.stringify(reply.id)}}];await write(ops,{notify:'on'});}
       else await originalMessageSave({id:'',text:t,from:ME,time:when,tags:'',visibility:'adults',kind:'',answerType:''},'on');
@@ -146,8 +187,8 @@
   A.betaScan=()=>scan(true);
   function notify() {
     if(!ME)return;
-    const tl=timeline(), s=new Set(tl.map(x=>x.id));
-    if(B.lastMe!==ME){B.lastMe=ME;B.known=s;if(!store.get(key('seen')))markSeen();if(analyzerOn()&&analysisActive())setTimeout(()=>scan(),3000);return;}
+    const tl=homaTimeline(), s=new Set(tl.map(x=>x.id));
+    if(B.lastMe!==ME){B.lastMe=ME;B.known=s;if(!store.get(key('homa.seen')))markSeen();if(analyzerOn()&&analysisActive())setTimeout(()=>scan(),3000);return;}
     const fresh=tl.filter(x=>x.who!==ME&&!B.known.has(x.id));B.known=s;
     if(view==='messages'&&B.tab==='chat'&&!typingNow())markSeen();
     else if(fresh.length&&!document.hidden){const x=fresh[fresh.length-1];$('betaBanner')?.remove();const b=document.createElement('button');b.id='betaBanner';b.className='beta-banner';b.dataset.a='betaMessages';b.innerHTML='<b>'+esc(x.who)+'</b><span>'+esc(x.text.slice(0,110))+'</span>';document.body.append(b);setTimeout(()=>b.remove(),6500);}
@@ -301,11 +342,11 @@
   vHome=()=>{
     const f=parseHTML(original.home()),fam=f.querySelector('.box'),out=document.createDocumentFragment();
     const profiles=node('section','b2-section b2-familyprofiles',pageTitle('Your family','',action('openSettings',ic('gear',19),'','aria-label="Settings"'))+'<div class="b2-surface beta-people">'+S.People.slice().sort((a,b)=>(a.kind==='kid')-(b.kind==='kid')).map(familyProfile).join('')+'</div>');out.append(profiles);
-    out.append(parseHTML(preview()));
+    // Homa is a top-level tab; no duplicate message inbox on the Family page.
     if(fam)fam.remove();
-    const groups=[['Kids & logistics',['Schools','camps','Activities','vacations']],['Household',['houses','work','contacts','lists']],['Family life',['annuals','gifts']],['Tools',['assistant','settings']]];
-    for(const [name,keys] of groups){const tiles=node('div','b2-tiles');for(const k of keys){if(k==='settings'){const t=node('button','b2-tile',miniIcon('gear')+'<b>Settings</b><small>App preferences</small><span class="b2-tilechev">›</span>');t.dataset.a='openSettings';tiles.append(t);continue;}const el=[...f.querySelectorAll('[data-a="homeOpen"]')].find(e=>e.dataset.v===k);if(!el)continue;const icon=el.querySelector('.hicon'),title=el.querySelector('.ti')?.textContent||el.querySelector('.grow')?.textContent||k,sub=el.querySelector('.grow .small')?.textContent||'';const t=node('button','b2-tile',(icon?icon.outerHTML:miniIcon(k==='gifts'?'gift':'list'))+'<b>'+esc(title)+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+'<span class="b2-tilechev">›</span>');t.dataset.a=k==='assistant'?'betaAssistant':'homeOpen';t.dataset.v=k;tiles.append(t);const gift=el.closest('.giftwrap');(gift||el).remove();}if(tiles.children.length){const group=node('section','b2-section',pageTitle(name));group.append(tiles);out.append(group);}}
-    f.querySelectorAll('[data-a="openSettings"]').forEach(e=>e.remove());for(const e of [...f.children]){if(e.classList.contains('sect')&&e.textContent.trim()==='Household')e.remove();else if(e.classList.contains('pad')&&e.textContent.includes(fmtLong(TODAY).toUpperCase()))e.remove();}
+    const groups=[['Kids & logistics',['Schools','camps','Activities','vacations']],['Household',['mealsRecipes','groceries','houses','work','contacts','lists']],['Family life',['annuals','gifts']],['Tools',['settings']]];
+    for(const [name,keys] of groups){const tiles=node('div','b2-tiles');for(const k of keys){if(k==='mealsRecipes'||k==='groceries'){const meal=k==='mealsRecipes',t=node('button','b2-tile',miniIcon(meal?'meals':'cart')+'<b>'+(meal?'Meals &amp; recipes':'Groceries')+'</b><small>'+(meal?'Dinner plan and recipe library':'Shopping list')+'</small><span class="b2-tilechev">›</span>');t.dataset.a='homaHousehold';t.dataset.v=meal?'menu':'groc';tiles.append(t);continue;}if(k==='settings'){const t=node('button','b2-tile',miniIcon('gear')+'<b>Settings</b><small>App preferences</small><span class="b2-tilechev">›</span>');t.dataset.a='openSettings';tiles.append(t);continue;}const el=[...f.querySelectorAll('[data-a="homeOpen"]')].find(e=>e.dataset.v===k);if(!el)continue;const icon=el.querySelector('.hicon'),title=el.querySelector('.ti')?.textContent||el.querySelector('.grow')?.textContent||k,sub=el.querySelector('.grow .small')?.textContent||'';const t=node('button','b2-tile',(icon?icon.outerHTML:miniIcon(k==='gifts'?'gift':'list'))+'<b>'+esc(title)+'</b>'+(sub?'<small>'+esc(sub)+'</small>':'')+'<span class="b2-tilechev">›</span>');t.dataset.a=k==='assistant'?'betaAssistant':'homeOpen';t.dataset.v=k;tiles.append(t);const gift=el.closest('.giftwrap');(gift||el).remove();}if(tiles.children.length){const group=node('section','b2-section',pageTitle(name));group.append(tiles);out.append(group);}}
+    f.querySelectorAll('[data-a="openSettings"],[data-a="homeOpen"][data-v="assistant"]').forEach(e=>e.remove());for(const e of [...f.children]){if(e.classList.contains('sect')&&e.textContent.trim()==='Household')e.remove();else if(e.classList.contains('pad')&&e.textContent.includes(fmtLong(TODAY).toUpperCase()))e.remove();}
     out.append(f);return '<div class="b2-page b2-family">'+outer(out)+'</div>'+plusMenu(FEED_ADD().map(x=>x[2]==='fabPost'?['Message','msg','fabPost']:x),'Add something');
   };
   // Tasks: daily checklist progress + visible scope and completion toggles, grouped by deadline.
@@ -359,13 +400,16 @@
       if(rows.length){const group=node('div','b2-shopgroups'),map=new Map();for(const row of rows){const k=row.querySelector('[data-a="gcheck"]').dataset.v,i=items.find(x=>x.key===k);const cat=checked.has(k)?'Checked off':(i?.card?.category||'Other');if(!map.has(cat))map.set(cat,[]);map.get(cat).push(row);}
         rows[0].before(group);for(const [cat,els] of [...map.entries()].sort((a,b)=>(a[0]==='Checked off')-(b[0]==='Checked off')||a[0].localeCompare(b[0]))){const s=node('section','b2-section',pageTitle(cat,els.length+' item'+(els.length===1?'':'s'),cat==='Checked off'?action('betaGrocDone',B.grocDone?'Hide':'Show'):'')),body=node('div','b2-surface');for(const e of els)body.append(e);if(cat!=='Checked off'||B.grocDone)s.append(body);group.append(s);}}
     }
+    if(tabs){if(DT==='groc')tabs.remove();else tabs.querySelector('[data-v="groc"]')?.remove();}
     return '<div class="b2-page b2-meals">'+outer(f)+'</div>';
   };
   A.betaGrocDone=()=>{B.grocDone=!B.grocDone;render();};
-  TITLES.feed='Today';TITLES.home='Family';TITLES.todo='Tasks';
+  TITLES.feed='Today';TITLES.home='Family';TITLES.todo='Tasks';TITLES.messages='Homa';
+  A.homaHousehold=k=>{if(!['menu','rec','groc'].includes(k))return;DT=k;PFOR='';RACT='';A.nav('meals');};
   document.querySelectorAll('nav.bottom button').forEach(b=>{const s=b.querySelector('span');if(s&&TITLES[b.dataset.v])s.textContent=TITLES[b.dataset.v];});
   const hdr=$('hdrAsk');hdr.insertAdjacentHTML('beforebegin','<button class="icon-btn beta-msg" id="betaMsg" data-a="betaMessages" aria-label="Messages"></button>');
   const back=document.createElement('button');back.id='betaBack';back.className='icon-btn';back.dataset.a='betaBack';back.setAttribute('aria-label','Back');back.innerHTML=ic('left',22);back.hidden=true;$('title').before(back);
+  A.askOpen=()=>{A.betaMessages();A.homaAddress();};
   const oldHomeOpen=A.homeOpen;A.homeOpen=k=>k==='assistant'?A.betaAssistant():oldHomeOpen(k);
   const templateFields=['First Name','Last Name','Full Name','Mailing Address','Street Address','City','State','ZIP Code','Household'];
   const betaTemplate=(tpl,h,c)=>{const street=[h.street,h.street2].filter(Boolean).join(', '),v={'first name':c?.first||'','last name':c?.last||'','full name':cName(c||{}),'mailing address':addrLines(h).join('\n'),'street address':street,city:h.city||'',state:h.state||'','zip code':h.zip||'',household:addrName(h),town:h.city||'',address:[street,h.city].filter(Boolean).join(', ')};return String(tpl).replace(/\[([^\]]+)\]|<([^>]+)>/g,(m,a,b)=>Object.prototype.hasOwnProperty.call(v,(a||b).trim().toLowerCase())?v[(a||b).trim().toLowerCase()]:m).trim();};
@@ -450,13 +494,14 @@
     if(!nextThread||!nextComposer||!nextHead){v.replaceChildren(next);return;}
     const y=oldThread.scrollTop,atEnd=chatPinned||oldThread.scrollHeight-oldThread.clientHeight-y<100;
     if(oldHead.innerHTML!==nextHead.innerHTML)oldHead.replaceChildren(...nextHead.childNodes);
-    if(oldThread.innerHTML!==nextThread.innerHTML)oldThread.replaceChildren(...nextThread.childNodes);
+    if(!oldThread.contains(document.activeElement)&&oldThread.innerHTML!==nextThread.innerHTML)oldThread.replaceChildren(...nextThread.childNodes);
     const currentReply=oldComposer.querySelector('.b3-replypreview'),newReply=nextComposer.querySelector('.b3-replypreview');
     if(currentReply&&newReply){if(currentReply.innerHTML!==newReply.innerHTML)currentReply.replaceWith(newReply);}
     else if(currentReply)currentReply.remove();else if(newReply)oldComposer.prepend(newReply);
     const input=oldComposer.querySelector('#betaDraft'),send=oldComposer.querySelector('.b3-send');
     if(input&&input.value!==B.draft){input.value=B.draft;input.style.height='auto';input.style.height=Math.min(120,input.scrollHeight)+'px';}
     if(send)send.disabled=!B.draft.trim()||B.busy;
+    const hint=oldComposer.querySelector('.homa-working,.homa-compose-hint'),newHint=nextComposer.querySelector('.homa-working,.homa-compose-hint');if(hint&&newHint&&hint.outerHTML!==newHint.outerHTML)hint.replaceWith(newHint);
     if(atEnd){chatPinned=true;chatBottom();}else oldThread.scrollTop=y;
   }
   // Use the existing authenticated data cache on cold start. Keep a lightweight
@@ -468,7 +513,7 @@
   function loadingTab(v,error=''){
     const el=$('view');el.classList.remove('beta-messages','b3-chat-active');el.dataset.screen=v;fitChatViewport();
     $('title').textContent=TITLES[v]||'Momnie';back.hidden=true;
-    document.querySelectorAll('nav.bottom button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));
+    document.querySelectorAll('nav.bottom button').forEach(b=>b.classList.toggle('on',b.dataset.v===(v==='meals'?'home':v)));
     const cached=ME&&PIN&&tabCopies.get(v);
     const status=error?'<div class="b37-load-status"><span>Could not refresh this tab.</span><button class="b2-action" data-a="reload">Retry</button></div>':'<div class="b37-load-status" role="status"><span class="b37-loading-dot"></span>Loading '+esc(TITLES[v]||'family data')+'…</div>';
     el.innerHTML=status+(cached?'<div class="b37-last-copy" inert aria-label="Last available view">'+cached+'</div>':'<div class="b2-page b37-skeleton" aria-hidden="true">'+(tabSections[v]||['Loading']).map((name,i)=>'<section><h2>'+esc(name)+'</h2><div class="b2-surface"><i></i><i></i>'+(i===0?'<i></i>':'')+'</div></section>').join('')+'</div>');
@@ -477,13 +522,14 @@
   render=()=>{const was=view==='messages',v=$('view'),oldCalendar=v.querySelector('.b2-calendar'),calX=oldCalendar?.scrollLeft||0,y=v.scrollTop;
     resetTabCopies();if(!ME&&PIN&&apiUrl()){loadingTab(view,betaBootError);return;}
     const chat=was&&B.tab!=='activity'&&!!ME;v.classList.toggle('beta-messages',was);v.classList.toggle('b3-chat-active',chat);v.dataset.screen=view;fitChatViewport();
-    if(was&&ME){$('title').textContent='Messages';$('hdrAsk').style.display=aiCanUse()?'':'none';document.querySelectorAll('nav.bottom button').forEach(b=>b.className=b.dataset.v==='home'?'on':'');paintConversation(v,chat);if(!chat){stackFitAll();stackWatch();scrollToY(y);}}
+    if(was&&ME){$('title').textContent='Homa';$('hdrAsk').style.display='none';document.querySelectorAll('nav.bottom button').forEach(b=>b.classList.toggle('on',b.dataset.v==='messages'));paintConversation(v,chat);if(!chat){stackFitAll();stackWatch();scrollToY(y);}}
     else {try{original.render();if(ME&&PIN&&tabNames.has(view)){const copy=v.cloneNode(true);copy.querySelectorAll('.fabwrap,.fab,.padtab,.rmenu,.rshade').forEach(e=>e.remove());tabCopies.set(view,copy.innerHTML);}}catch(e){if(ME&&PIN&&tabNames.has(view)&&loading){loadingTab(view);return;}throw e;}}
-    if(view==='planner'){const calendar=v.querySelector('.b2-calendar');if(calendar)calendar.scrollLeft=calX;}back.hidden=!was;$('betaMsg').hidden=!ME;try{notify();}catch(e){console.warn('Beta notification refresh failed',e.name);}try{badge();}catch(e){console.warn('Beta message badge refresh failed',e.name);}
+    if(view==='planner'){const calendar=v.querySelector('.b2-calendar');if(calendar)calendar.scrollLeft=calX;}back.hidden=view!=='meals';$('betaMsg').hidden=true;$('hdrAsk').hidden=true;if(view==='meals'){$('title').textContent=DT==='groc'?'Groceries':'Meals & recipes';document.querySelector('nav.bottom button[data-v="home"]')?.classList.add('on');}try{notify();}catch(e){console.warn('Beta notification refresh failed',e.name);}try{badge();}catch(e){console.warn('Beta message badge refresh failed',e.name);}
   };
   // Tab navigation is independent of the general click dispatcher and swipe suppression.
   const tabNames=new Set(['feed','planner','todo','meals','home']);
   function navigateTab(v){
+    if(v==='messages'){if(!ME){toast('Open your personal family login link first.');return;}return A.betaMessages();}
     if(!tabNames.has(v))return original.nav(v);
     const input=document.activeElement;if(input?.matches('#betaDraft,[data-askdraft],[data-askans]'))input.blur();
     cancelAnimationFrame(chatViewportFrame);
