@@ -18,10 +18,7 @@ Paul will give you the Sheet's link or ID. This guide never includes it, because
 - **Every row needs a unique `id`** in column A. Use 8 lowercase letters and digits that always include at least one letter (for example `k3f9a2bd`). Never reuse or change an existing id, because other rows point to ids.
 - **Delete only by removing the whole row**, and only when Paul asks. Deleting a row deletes the item in the app.
 - **Never write passwords, account numbers, card numbers or other sensitive information**, even if asked. The Sheet is not secure.
-- **Private tabs: do not open or read these at all.** Paul's rule is that they are never shared with an AI:
-  - `Households`, `Contacts`, `Mailings`, `MailItems` (the address book)
-  - `gifts` (gift ideas)
-  If asked to change contacts or gifts, tell Paul to do it in the app (Family → Contacts, or Gifts).
+- **Keep what you read in the Sheet to the task.** Don't copy contacts, gift ideas or other family details anywhere outside the Sheet unless Paul asks.
 - **Leave the app's own bookkeeping tabs alone:** `Settings`, `Activity`, `ai_requests`, `ai_rules`, `Comments`, `Reactions`, `Links`, `Photos`, `NeedsReview`, `daily_completions`, `Weeks`, `Messages`, `Updates`. The app and its script manage these. (One exception: Paul may ask you to add a "What's new" row to `Updates`; see section 6.)
 
 ## 3. How to write values
@@ -104,6 +101,24 @@ Only the columns that matter are explained. Leave every other column blank on ne
 - One row per night. `id` is `<Monday date>-<Day>`, for example `2026-12-07-Wed`. `week` is that Monday's date and `date` is the night's own date.
 - To plan a dinner, put the recipe's `id` (from Recipes) in `recipeId`. For something that isn't a recipe ("Takeout", "Leftovers"), put it in `note`.
 - If that night's row doesn't exist yet, it's simpler to plan the dinner in the app. Don't create rows for a whole week yourself.
+
+### Households and Contacts (Family → Contacts, the address book)
+Contacts are grouped by address: one `Households` row per address, and one `Contacts` row per person living there.
+- `Households`: `id, style, addressee, family, together, formal, superformal, street, street2, city, state, zip, country, company, tags, notes, confirmedOn, askedOn, updatedOn, anniversary`
+  - Address: `street`, `street2` (apartment or unit), `city`, `state` (two letters, such as `MA`), `zip` (as text, keeping leading zeros: `'02458`), `country` (`United States`).
+  - `style` picks the name printed on envelopes. Use `gtogether` ("Jim & Colleen Grout") unless Paul says otherwise. Other choices: `gfamily` (The Grout Family), `plural` (The Grouts), `mrmrs` (Mr. & Mrs. Jim Grout), `mrmrslast` (Mr. & Mrs. Grout), or `custom` with the exact wording in `addressee`.
+  - `tags`: comma-separated groups used for mailings, such as `Christmas cards`.
+  - When you change an address, set `updatedOn` to today. Leave `family`, `together`, `formal` and `superformal` alone; they hold wording from an earlier import.
+- `Contacts`: `id, household, title, first, last, role, phone, email, birthday, notes`
+  - `household`: the `id` of their `Households` row. `role`: `adult` or `kid`. `title`: optional (`Dr.`).
+  - `birthday`: `YYYY-MM-DD`, or `MM-DD` if the year is unknown.
+- Before adding anyone, search both tabs by last name and street. If they exist, update the existing rows. If a family moved, change the household's address rather than making a new household.
+- Leave `Mailings` and `MailItems` alone. They track holiday-card mailings and who has addressed which envelope.
+
+### gifts (gift ideas)
+`id, recipient, added_by, name, description, url, photo, assigned_to, created_at`
+- `recipient`: who the gift is for. `name`: the idea. `url`: a link. `added_by`: `Paul` or `Shana`. `created_at`: date and time.
+- Gift ideas are often surprises: never mention them in `Messages`, `Updates` or anywhere the kids might see.
 
 ### Other tabs that are safe to edit
 - `Birthdays`: `name`, `date` (`YYYY-MM-DD`, or `MM-DD` if the year is unknown), `notes`.
