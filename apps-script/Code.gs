@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.71 (2026-12-02)
+ * Version 3.72 (2026-12-04)
+ *   3.72: edits made to the Sheet by an AI agent or the Sheets API reach the phones within about a minute (extEditCheck_).
  *   3.71: beta_conversation, the Momnie Beta's read-only conversation review (open questions, to-dos, decisions).
  *   3.70: Camps split into a directory (kind camp) and bookings (kind session, campId).
  *   3.69: Camps get a sign-up date and deposit / final payment amounts and due dates.
@@ -303,6 +304,18 @@ function calCached_(start, days) {
 /** Forget the cached calendar reads (after the app deletes a calendar event). */
 function calDrop_() { var t = today_(), keys = []; for (var i = -14; i <= 70; i++) { keys.push('cal|' + addDays_(t, i) + '|56'); keys.push('cal|' + addDays_(t, i) + '|7'); } cacheDrop_(keys); }
 /** Installable "on change" trigger: someone edited the Sheet by hand, so the app's copy is re-read. */
+/** Edits made through the Sheets API (an AI agent, another tool) do not fire the change trigger. At most once a minute,
+ *  compare the Sheet file's last-updated time with our own last write; if someone else changed it, refresh the app's copy. */
+function extEditCheck_() {
+  try {
+    var c = CacheService.getScriptCache(); if (c.get('extchk')) return; c.put('extchk', '1', 60);
+    var p = PropertiesService.getScriptProperties(), seen = +p.getProperty('EXT_SEEN') || 0, lu = DriveApp.getFileById(ss_().getId()).getLastUpdated().getTime();
+    if (lu <= seen) return;
+    p.setProperty('EXT_SEEN', String(lu));
+    var own = +p.getProperty('OWN_WRITE') || 0;
+    if (seen && lu - own > 20000) sheetChanged();   // changed more than 20 s after our own last write: someone else edited it
+  } catch (e) { console.error(e); }
+}
 function sheetChanged() { cacheDrop_(APP_TABLES().map(function (t) { return 'tb|' + t; })); bumpVer_(true); }
 function refreshAppCopy() { sheetChanged(); calDrop_(); try { SpreadsheetApp.getUi().alert('Done. The app will read the Sheet fresh next time it opens.'); } catch (e) {} }
 function ensureChangeTrigger_() {
@@ -331,7 +344,7 @@ function bumpVer_(all) {
     var names = all ? ['*'] : Object.keys(_dirty).filter(function (t) { return t !== 'NeedsReview' && t !== 'ideas'; });
     if (!names.length) return;
     var v = verInfo_(); v.n++; names.forEach(function (t) { v.tv[t] = v.n; });
-    PropertiesService.getScriptProperties().setProperty('DATAVER', JSON.stringify(v));
+    PropertiesService.getScriptProperties().setProperties({ DATAVER: JSON.stringify(v), OWN_WRITE: String(Date.now()) });   // so extEditCheck_ can tell our writes from outside edits
     livePing_(v.n);
   } catch (e) { console.error(e); }
 }
@@ -359,6 +372,7 @@ function livePing_(n) {
   } catch (e) { console.error(e); cache.put('rtdb_off', '1', 900); }
 }
 function syncRoute_(b, me) {
+  extEditCheck_();
   var v = verInfo_(), since = +b.since || 0, names = APP_TABLES().filter(function (t) { return t !== 'NeedsReview' && t !== 'ideas' && Math.max(v.tv[t] || 0, v.tv['*'] || 0) > since; }), out = {};
   if (names.length) {
     var got = cacheGetAll_(names.map(function (t) { return 'tb|' + t; }));
