@@ -493,3 +493,7 @@ nav.bottom button[data-v="messages"].on>.ic{background:#294679;color:white}
 .homa-request .homa-other-request{margin-left:0;margin-right:auto;background:#fff;color:var(--b2-ink);border:1px solid var(--b2-border)}
 .homa-compose-hint,.homa-working{font-size:10.5px;color:var(--b2-muted);padding:4px 3px 0;text-align:center}
 .homa-working{color:var(--b2-blue)}
+
+/* Homa is the only chat entrance. Retain old handlers and styles for optional future use. */
+#hdrAsk,#betaMsg,.b36-family-tools,.beta-track,.b3-planannotation,.b2-message-reminder{display:none!important}
+.homa-chat-header{padding:10px 13px}

@@ -510,7 +510,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.07 · Dec 4, 2026';
+const APP_VERSION = '17.08 · Dec 4, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -3101,7 +3101,7 @@ function vFeed() {
   // unless they tick "Show what the assistant tidied away" in the Feed menu.
   const tidyOn = aiWho().includes(ME) && st('f.moot', '0') !== '1';
   const latestSub = new Map(); S.Activity.forEach(a => { if (!a.subject) return; const pr = latestSub.get(a.subject); if (!pr || (a.time || '') >= (pr.time || '')) latestSub.set(a.subject, a); });
-  const stream = S.Activity.filter(a => a.type !== 'message' && a.state !== 'cleared' && !(a.state === 'moot' && tidyOn) && (a.type !== 'source' || !a.audience || list(a.audience).includes(ME)) && (!a.subject || latestSub.get(a.subject) === a) && (a.type !== 'ai' || aiNoteFor(a).includes(ME)) && (a.type !== 'list' || byId('Lists', a.ref)) && !kindHidden(a) && !gone.has('A:' + a.id)).map(a => ({ time: a.time, a })).concat(S.Messages.filter(mm => fOn('messages') && !gone.has('M:' + mm.id)).map(mm => ({ time: mm.time, m: mm, pin: pinnedNow(mm) && mm.resolved !== '1' })))
+  const stream = S.Activity.filter(a => a.type !== 'message' && a.state !== 'cleared' && !(a.state === 'moot' && tidyOn) && (a.type !== 'source' || !a.audience || list(a.audience).includes(ME)) && (!a.subject || latestSub.get(a.subject) === a) && (a.type !== 'ai' || aiNoteFor(a).includes(ME)) && (a.type !== 'list' || byId('Lists', a.ref)) && !kindHidden(a) && !gone.has('A:' + a.id)).map(a => ({ time: a.time, a })).concat(S.Messages.filter(mm => fOn('messages') && !String(mm.ref||'').startsWith('homa-followup|') && !gone.has('M:' + mm.id)).map(mm => ({ time: mm.time, m: mm, pin: pinnedNow(mm) && mm.resolved !== '1' })))
     .concat(S.ai_requests.filter(q => !hide('ai') && q.status !== 'filled' && q.status !== 'cleared' && (q.status !== 'error' || q.who === ME) && !gone.has('R:' + q.id)).map(q => ({ time: q.time || '', r: q })))
     .sort((x, y) => (y.pin ? 1 : 0) - (x.pin ? 1 : 0) || y.time.localeCompare(x.time)).slice(0, 70);
   // Bundle bursts: several changes by the same person within a few minutes become one post.
@@ -3154,9 +3154,9 @@ document.addEventListener('pointerup', azEnd); document.addEventListener('pointe
 let azRaf = 0; document.addEventListener('scroll', e => { if (AZHOLD !== null || e.target.id !== 'view' || azRaf || !document.querySelector('.azbar')) return;
   azRaf = requestAnimationFrame(() => { azRaf = 0; const top = $('view').getBoundingClientRect().top + 40; let cur = ''; for (const d of document.querySelectorAll('#view .azdiv')) { if (d.getBoundingClientRect().top <= top) cur = d.dataset.az; else break; }
     azMark(cur || (document.querySelector('#view .azdiv') || {}).dataset?.az); }); }, true);
-const plusMenu = (items, label) => `<div class="fabwrap ${FABON ? 'fabon' : ''}"><div class="fabbg" data-a="fabClose"></div>
+const plusMenu = (items, label) => { items = items.filter(x => !['fabAsk','fabPost','newMsg','askOpen'].includes(x[2])); return `<div class="fabwrap ${FABON ? 'fabon' : ''}"><div class="fabbg" data-a="fabClose"></div>
   <div class="fabm" role="menu" aria-hidden="${!FABON}">${items.map(([l, i, a]) => `<button data-a="${a}" role="menuitem" ${FABON ? '' : 'tabindex="-1"'}>${ic(i, 20)}${esc(l)}</button>`).join('')}</div>
-  <button class="fabx" data-a="fabFeed" aria-label="${esc(label)}" aria-expanded="${FABON}" aria-haspopup="menu">${ic('plus', 26)}</button></div>`;
+  <button class="fabx" data-a="fabFeed" aria-label="${esc(label)}" aria-expanded="${FABON}" aria-haspopup="menu">${ic('plus', 26)}</button></div>`; };
 const feedFab = () => plusMenu(FEED_ADD(), 'Add something');
 const fabSet = on => { FABON = on; const w = document.querySelector('.fabwrap'); if (!w) return;
   w.classList.toggle('fabon', on);
@@ -3187,12 +3187,14 @@ A.fabRecipe = () => { fabSet(false); editForm('Recipes', null); };
 A.fabList = () => { fabSet(false); editForm('Messages', null, { kind: 'list' }); };   // the same New post form, already set to List
 A.fabPost = () => { fabSet(false); A.newMsg(); };
 A.fabAsk = () => { fabSet(false); A.askOpen(); };
+// Legacy long-press shortcut retained for later experimentation, disabled in the simplified interface.
+const LEGACY_HOLD_ASSISTANT = false;
 // ----- Hold any + to open the quick assistant: a ring draws around the button as you hold (about 3/4 of a second); when it
 // closes the circle there's a little burst and the assistant opens. Let go early and it's an ordinary tap.
 (function () { let hold = null, eat = false;
   const cancel = back => { if (!hold) return; clearTimeout(hold.t); const r = hold.ring; hold = null;
     if (back && r) { r.classList.remove('go'); r.classList.add('back'); r.querySelector('circle').style.strokeDashoffset = r.dataset.len; setTimeout(() => r.remove(), 220); } else if (r) r.remove(); };
-  document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('.fabx, .fab'); if (!b || !aiCanUse() || e.button > 0) return;
+  document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('.fabx, .fab'); if (!LEGACY_HOLD_ASSISTANT || !b || !aiCanUse() || e.button > 0) return;
     const r = b.getBoundingClientRect(), pad = 7, sz = Math.max(r.width, r.height) + pad * 2, rad = sz / 2 - 3, len = 2 * Math.PI * rad;
     const ring = document.createElement('div'); ring.className = 'holdring'; ring.dataset.len = len;
     Object.assign(ring.style, { left: (r.left + r.width / 2 - sz / 2) + 'px', top: (r.top + r.height / 2 - sz / 2) + 'px', width: sz + 'px', height: sz + 'px' });
@@ -3202,7 +3204,7 @@ A.fabAsk = () => { fabSet(false); A.askOpen(); };
   document.addEventListener('pointermove', e => { if (hold && Math.hypot(e.clientX - hold.x, e.clientY - hold.y) > 14) cancel(true); }, true);
   ['pointerup', 'pointercancel'].forEach(ev => document.addEventListener(ev, () => cancel(true), true));
   document.addEventListener('click', e => { if (eat && e.target.closest && e.target.closest('.fabx, .fab')) { e.preventDefault(); e.stopPropagation(); eat = false; } }, true);
-  document.addEventListener('contextmenu', e => { if (e.target.closest && e.target.closest('.fabx, .fab')) e.preventDefault(); }, true);
+  document.addEventListener('contextmenu', e => { if (LEGACY_HOLD_ASSISTANT && e.target.closest && e.target.closest('.fabx, .fab')) e.preventDefault(); }, true);
 })();
 function holdBurst(r) { const sz = Math.max(r.width, r.height), x = document.createElement('div'); x.className = 'holdburst';
   Object.assign(x.style, { left: (r.left + r.width / 2 - sz / 2) + 'px', top: (r.top + r.height / 2 - sz / 2) + 'px', width: sz + 'px', height: sz + 'px' });

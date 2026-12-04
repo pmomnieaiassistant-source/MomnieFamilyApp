@@ -1448,7 +1448,7 @@ function aiReview_(t, hour) {
   if (hour >= 2 && hour < 5) return;   // quiet from 2 AM to 5 AM; the window is fixed, there is no setting for it
   if (minsSince_('job|ai_review_at') >= gap) { stamp_('job|ai_review_at'); aiSafe_(t); aiCardsSafe_(t, hour); }
   aiTradSafe_(t, false);   // adds a tradition the moment a yes has been given (no Claude call)
-  if (setting_('app|ai.convo', '1') === '1') aiConvoSafe_(t, false);   // every tick; only calls Claude when there is something new
+  if (setting_('app|ai.convo', '1') === '1') { aiConvoSafe_(t, false); try { homaFollowUp_(t, hour); } catch (e) { console.error(e); } }   // hourly conversation review; quiet follow-ups
   if (minsSince_('job|ai_tidy_at') >= gap) { stamp_('job|ai_tidy_at'); aiTidySafe_(t); }
   if (minsSince_('job|ai_feed_at') >= gap) { stamp_('job|ai_feed_at'); aiFeedSafe_(t); }
   if (minsSince_('job|ai_trad_at') >= gap) { stamp_('job|ai_trad_at'); aiTradSafe_(t, true); }
@@ -1925,12 +1925,54 @@ function betaConvo_(b, me) {
   return res;
 }
 
+/** Conservative follow-ups. Only recent, consented, clearly open parent questions.
+ * One shared chat message per day, once per question; no external notifications.
+ * If any subsequent human message might contain an answer, do not nudge.
+ * Uses existing review classifications, not another model call or a new task.
+ */
+function homaFollowUpCandidate_(messages, comments, settings, now, adults, enabled) {
+  var stampMs = function (s) { return Date.parse(String(s || '') + 'Z'); }, at = stampMs(now), starts = {}, review = {}, manual = {}, nudged = {};
+  if (!isFinite(at) || adults.some(function(p){return enabled.indexOf(p)<0;})) return null;
+  settings.forEach(function(s){
+    adults.forEach(function(p){if(s.id===p+'|beta.analysisSince')starts[p]=s.value;});
+    if(String(s.id).indexOf('app|beta.ai|')===0){try{var x=JSON.parse(s.value);review[x.message_id]=x;}catch(e){}}
+    if(String(s.id).indexOf('app|beta.track|')===0){try{manual[s.id.slice('app|beta.track|'.length)]=JSON.parse(s.value);}catch(e){}}
+  });
+  if(adults.some(function(p){return !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(starts[p]||'');}))return null;
+  var alreadyToday=false;
+  messages.forEach(function(m){var mt=/^homa-followup\|(.+)$/.exec(m.ref||'');if(mt){nudged[mt[1]]=1;if(String(m.time).slice(0,10)===now.slice(0,10))alreadyToday=true;}});
+  if(alreadyToday)return null;
+  var candidates=messages.filter(function(m){
+    if(adults.indexOf(m.from)<0||!m.text||m.resolved==='1'||nudged[m.id]||m.time<starts[m.from]||String(m.time)<'2026-12-04T00:00:00'||/^(tradition|again|homa-followup\|)/.test(m.ref||''))return false;
+    var elapsed=(at-stampMs(m.time))/3600000;if(!isFinite(elapsed)||elapsed<6||elapsed>72)return false;
+    var override=manual[m.id], x=review[m.id];
+    if(override&&['resolved','dismissed','in_progress'].indexOf(override.state)>=0)return false;
+    if(x&&['resolved','dismissed','in_progress'].indexOf(x.status)>=0)return false;
+    var other=adults.filter(function(p){return p!==m.from;})[0];
+    if(m.kind==='question'){var tags=String(m.tags||'').split(',').map(function(v){return v.trim();}).filter(function(v){return adults.indexOf(v)>=0&&v!==m.from;});if(tags.length&&tags.indexOf(other)<0)return false;}
+    else if(!x||x.kind!=='Question'||x.status!=='open'||x.owner!==other)return false;
+    // A later message by either parent or an answer/reply anywhere in the family conversation
+    // might settle the issue. Prefer missing a nudge over asking about an answered question.
+    if(messages.some(function(z){return z.id!==m.id&&adults.indexOf(z.from)>=0&&z.text&&String(z.time)>=String(m.time);}))return false;
+    if(comments.some(function(c){return c.table==='Messages'&&adults.indexOf(c.who)>=0&&c.text&&c.system!=='1'&&String(c.time)>=String(m.time);}))return false;
+    return true;
+  }).sort(function(a,b){return String(b.time).localeCompare(String(a.time));});
+  var m=candidates[0];if(!m)return null;
+  var owner=adults.filter(function(p){return p!==m.from;})[0];
+  return {id:'homa-followup-'+m.id,ref:'homa-followup|'+m.id,from:'Assistant',time:now,visibility:'adults',kind:'',tags:'',text:'Hey '+owner+', just circling back on '+m.from+'’s question: “'+String(m.text).replace(/\s+/g,' ').trim().slice(0,220)+'” — whenever you get a chance.'};
+}
+function homaFollowUp_(t,hour){
+  if(hour<8||hour>=20||setting_('app|ai.on','')!=='1'||setting_('app|ai.convo','1')!=='1')return;
+  var m=homaFollowUpCandidate_(rows_('Messages'),rows_('Comments'),rows_('Settings'),now_(),ADULTS,aiUseFor_());
+  if(m&&!get_('Messages',m.id))put_('Messages',m);
+}
+
 function aiConvoSafe_(t, manual) { try { return aiConvo_(t, manual); } catch (e) { console.error(e); return { error: String(e && e.message || e) }; } }
 /** When a conversation in the app settles a plan, the Assistant adds it. Calls Claude only when something new was said. */
 function aiConvo_(t, manual) {
   var last = setting_('app|ai.convoLast', ''), since = addDays_(t, -3), people = rows_('People');
   var cmt = rows_('Comments').filter(function (c) { return c.system !== '1' && c.time >= since; });
-  var threads = rows_('Messages').filter(function (m) { return !/^(tradition|again)/.test(m.ref || '') && (m.time >= since || cmt.some(function (c) { return c.table === 'Messages' && c.ref === m.id; })); }).map(function (m) {
+  var threads = rows_('Messages').filter(function (m) { return !/^(tradition|again|homa-followup\|)/.test(m.ref || '') && (m.time >= since || cmt.some(function (c) { return c.table === 'Messages' && c.ref === m.id; })); }).map(function (m) {
     var cs = cmt.filter(function (c) { return c.table === 'Messages' && c.ref === m.id; }), newest = [m.time].concat(cs.map(function (c) { return c.time; })).sort().pop();
     return { id: m.id, time: m.time, from: m.from, text: m.text, asked: m.kind === 'question' ? (m.tags || 'the other parent') : '', answerKind: m.kind === 'question' ? m.answerType : '', isNew: newest > last,
       replies: cs.map(function (c) { return { who: c.who, time: c.time, text: c.system === 'answer' && m.answerType === 'time' ? t12_(c.text) : c.text, isAnswer: c.system === 'answer' }; }) };
