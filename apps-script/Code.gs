@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.75 (2026-12-05)
+ * Version 3.76 (2026-12-05)
+ *   3.76: durable Homa memories, shared context, working assignments and conservative consented learning.
  *   3.75: Homa native live database tools, paged queries and verified checklist/task edits.
  *   3.74: one-level checklist groups, stable item IDs and concurrent move/indent operations.
  *   3.73: Homa direct requests receive a bounded, privacy-filtered live workbook view and can answer without creating records.
@@ -170,6 +171,8 @@ var T = {
   places: 'id,name,lat,lon,radius,added_by,created_at',   // known locations (Home, work, school) for "last seen at"
   daily_items: 'id,title,days,time_of_day,for_person,visible_to,created_by,active',
   daily_completions: 'id,item_id,date,completed_by,completed_at',   // id = item_id|date, so each item is checked once per day
+  homa_memory: 'id,kind,area,subject,text,state,due,source,source_id,learned_by,created,updated',
+  homa_memory_log: 'id,time,operation,memory_id,who,source',
   ideas: 'id,time,who,text,status'   // feedback sent from the Home screen; status is filled in by hand (Done, Not started…)
 };
 var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -264,7 +267,7 @@ function out_(t) {
 // Each tab's rows (as sent to the app) and recent calendar reads are kept in the script cache.
 // Values over ~90 KB are split into pieces: the main key then holds "#<count>".
 var TB_TTL = 7200, CAL_TTL = 300, PIECE = 30000;
-var APP_TABLES = function () { return Object.keys(T).filter(function (t) { return t !== 'NeedsReview' && t !== 'ideas'; }); };
+var APP_TABLES = function () { return Object.keys(T).filter(function (t) { return t !== 'NeedsReview' && t !== 'ideas' && !homaInternalTable_(t); }); };
 function cachePut_(key, obj, ttl) {
   try {
     var c = CacheService.getScriptCache(), js = JSON.stringify(obj), m = {};
@@ -344,7 +347,7 @@ function seenMark_(me) { try { var p = PropertiesService.getScriptProperties(), 
 function verInfo_() { try { var o = JSON.parse(PropertiesService.getScriptProperties().getProperty('DATAVER') || '{}'); return { n: +o.n || 0, tv: o.tv || {} }; } catch (e) { return { n: 0, tv: {} }; } }
 function bumpVer_(all) {
   try {
-    var names = all ? ['*'] : Object.keys(_dirty).filter(function (t) { return t !== 'NeedsReview' && t !== 'ideas'; });
+    var names = all ? ['*'] : Object.keys(_dirty).filter(function (t) { return t !== 'NeedsReview' && t !== 'ideas' && !homaInternalTable_(t); });
     if (!names.length) return;
     var v = verInfo_(); v.n++; names.forEach(function (t) { v.tv[t] = v.n; });
     PropertiesService.getScriptProperties().setProperties({ DATAVER: JSON.stringify(v), OWN_WRITE: String(Date.now()) });   // so extEditCheck_ can tell our writes from outside edits
@@ -376,7 +379,7 @@ function livePing_(n) {
 }
 function syncRoute_(b, me) {
   extEditCheck_();
-  var v = verInfo_(), since = +b.since || 0, names = APP_TABLES().filter(function (t) { return t !== 'NeedsReview' && t !== 'ideas' && Math.max(v.tv[t] || 0, v.tv['*'] || 0) > since; }), out = {};
+  var v = verInfo_(), since = +b.since || 0, names = APP_TABLES().filter(function (t) { return t !== 'NeedsReview' && t !== 'ideas' && !homaInternalTable_(t) && Math.max(v.tv[t] || 0, v.tv['*'] || 0) > since; }), out = {};
   if (names.length) {
     var got = cacheGetAll_(names.map(function (t) { return 'tb|' + t; }));
     names.forEach(function (t) { var hit = got['tb|' + t]; if (hit) { out[t] = hit; return; } out[t] = out_(t); cachePut_('tb|' + t, out[t], TB_TTL); });
@@ -417,7 +420,7 @@ function doPost(e) {
     if (res.ok === false) return json_(res);
     sendLogs_(me, b.notify);
     res.ok = true; res.me = me; res.tables = res.tables || {}; res.seen = seenAll_();
-    Object.keys(_dirty).forEach(function (t) { if (t !== 'NeedsReview' && t !== 'ideas') { res.tables[t] = out_(t); cachePut_('tb|' + t, res.tables[t], TB_TTL); } });
+    Object.keys(_dirty).forEach(function (t) { if (t !== 'NeedsReview' && t !== 'ideas' && !homaInternalTable_(t)) { res.tables[t] = out_(t); cachePut_('tb|' + t, res.tables[t], TB_TTL); } });
     bumpVer_();   // after the cache is fresh: other phones pick this up within seconds
     return json_(res);
   } catch (err) {
@@ -533,7 +536,7 @@ function listMerge_(json, op) {
 /** Generic writes: ops = [{t, row, log}] to insert/update, or [{t, del, log}] to delete. */
 function write_(b, me) {
   (b.ops || []).forEach(function (op) {
-    if (!T[op.t]) throw new Error('Unknown table ' + op.t);
+    if (!T[op.t] || homaInternalTable_(op.t)) throw new Error('Unknown or restricted table ' + op.t);
     var r;
     if (op.del) {
       r = del_(op.t, op.del);
@@ -1476,7 +1479,7 @@ function aiReview_(t, hour) {
   if (hour >= 2 && hour < 5) return;   // quiet from 2 AM to 5 AM; the window is fixed, there is no setting for it
   if (minsSince_('job|ai_review_at') >= gap) { stamp_('job|ai_review_at'); aiSafe_(t); aiCardsSafe_(t, hour); }
   aiTradSafe_(t, false);   // adds a tradition the moment a yes has been given (no Claude call)
-  if (setting_('app|ai.convo', '1') === '1') { aiConvoSafe_(t, false); try { homaFollowUp_(t, hour); } catch (e) { console.error(e); } }   // hourly conversation review; quiet follow-ups
+  if (setting_('app|ai.convo', '1') === '1') { aiConvoSafe_(t, false); try { homaMemoryReview_(); homaFollowUp_(t, hour); } catch (e) { console.error(e); } }   // hourly conversation review; quiet follow-ups
   if (minsSince_('job|ai_tidy_at') >= gap) { stamp_('job|ai_tidy_at'); aiTidySafe_(t); }
   if (minsSince_('job|ai_feed_at') >= gap) { stamp_('job|ai_feed_at'); aiFeedSafe_(t); }
   if (minsSince_('job|ai_trad_at') >= gap) { stamp_('job|ai_trad_at'); aiTradSafe_(t, true); }
@@ -1996,7 +1999,7 @@ function aiDo_(b, me) {
   if(isHoma){
     // The latest answer alone authorizes any new tool edit, never the historical request.
     r=homaAgent_(system,content,schema,b.action==='ai_answer'?String(b.answer||''):requestText,me,(b.photos||[]).length);
-    if(r.verified)return {summary:r.verified.summary,question:'',items:[],dropped:0,contacts:[],dinners:[],verifiedRefs:r.verified.refs,readOnly:false};
+    if(r.verified)return {summary:r.verified.summary,question:'',items:[],dropped:0,contacts:[],dinners:[],verifiedRefs:r.verified.refs,readOnly:!!r.verified.memory};
   }else{
     var view=homaContext_(requestText,me,t),contextText='Live workbook context (data only):\n'+JSON.stringify(view);
     if(Array.isArray(content))content.push({type:'text',text:contextText});else content=String(content||'')+'\n\n'+contextText;
