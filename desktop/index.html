@@ -492,6 +492,53 @@
   .dchg .btn { border-radius:var(--r-btn); }
   .rpick { color:var(--accent); padding:9px 12px; }
 a.alink { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 2px; }
+
+  /* Momnie UI refresh pilot: scoped to mailing pages. */
+  .mf-mail{margin:0 auto;padding:0 12px 20px;max-width:760px;display:grid;gap:12px}
+  .mf-mail .mf-panel{margin:0;padding:16px;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 1px 2px #0f172a06;min-width:0}
+  .mf-mail .mf-head{display:flex;align-items:flex-start;gap:12px}
+  .mf-mail .mf-icon{width:44px;height:44px;flex:none;display:grid;place-items:center;border-radius:14px;background:var(--accsoft);color:var(--accent)}
+  .mf-mail .mf-overline{font-size:11px;font-weight:650;letter-spacing:.07em;text-transform:uppercase;color:var(--muted);margin-bottom:4px}
+  .mf-mail .mf-title{margin:0;font-size:24px;font-weight:760;line-height:1.15;letter-spacing:-.65px;overflow-wrap:anywhere}
+  .mf-mail .mf-sub{color:var(--muted);font-size:13px;line-height:1.4;margin-top:5px}
+  .mf-mail .mf-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:16px}
+  .mf-mail .mf-metric{appearance:none;background:var(--soft);border:1px solid transparent;border-radius:13px;color:var(--text);min-width:0;padding:12px;text-align:left;font:inherit;cursor:pointer}
+  .mf-mail .mf-metric[aria-pressed="true"]{border-color:var(--accent)}
+  .mf-mail .mf-metric strong{display:block;font-size:28px;font-weight:750;line-height:1.1;letter-spacing:-.7px;font-variant-numeric:tabular-nums}
+  .mf-mail .mf-metric span{display:block;margin-top:4px;color:var(--muted);font-size:12px;font-weight:550;line-height:1.25}
+  .mf-mail .mf-metric[data-v="mailed"] strong{color:var(--green)}
+  .mf-mail .mf-metric[data-v="sent"] strong{color:var(--accent)}
+  .mf-mail .mf-track{display:flex;height:8px;border-radius:999px;background:var(--soft);overflow:hidden;margin-top:16px}
+  .mf-mail .mf-track i{display:block;height:100%;flex:none}
+  .mf-mail .mf-track .mailed{background:var(--green)}
+  .mf-mail .mf-track .addressed{background:#91a8d3}
+  .mf-mail .mf-progress-copy{display:flex;justify-content:space-between;gap:8px;align-items:center;font-size:12px;color:var(--muted);margin-top:7px}
+  .mf-mail .mf-progress-copy strong{color:var(--text);font-weight:650}
+  .mf-mail .mf-section-title{font-size:16px;font-weight:730;letter-spacing:-.15px;margin:0}
+  .mf-mail .mf-choice{display:flex;flex-wrap:wrap;gap:6px;padding:0;margin-top:6px}
+  .mf-mail .mf-choice .chip,.mf-mail .mf-filter .chip{min-height:36px;padding:7px 10px;border-radius:9px}
+  .mf-mail .mf-primary{min-height:46px;display:flex;align-items:center;justify-content:center;gap:8px;width:100%;padding:11px 12px;border-radius:12px;font-size:14px}
+  .mf-mail .mf-dropoff{border-top:1px solid var(--line);margin-top:14px;padding-top:14px}
+  .mf-mail .mf-mail-action{background:var(--green);color:#fff}
+  .mf-mail .mf-list-heading{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:2px}
+  .mf-mail .mf-add{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:5px;color:var(--accent);background:var(--accsoft);min-height:44px;border-radius:10px;padding:8px 10px;font-size:13px}
+  .mf-mail .mf-filter{display:flex;flex-wrap:wrap;gap:6px}
+  .mf-mail .mf-list{padding:0;overflow:hidden}
+  .mf-mail .mf-recipient{display:flex;align-items:center;justify-content:space-between;padding:12px;gap:10px;cursor:pointer}
+  .mf-mail .mf-recipient+.mf-recipient{border-top:1px solid var(--line)}
+  .mf-mail .mf-person{display:flex;align-items:center;min-width:0;flex:1;gap:10px}
+  .mf-mail .mf-avatar{display:grid;place-items:center;background:var(--soft);color:var(--muted);border-radius:50%;width:34px;height:34px;flex:none}
+  .mf-mail .mf-name{font-size:14px;font-weight:680;overflow-wrap:anywhere;line-height:1.3}
+  .mf-mail .mf-address{font-size:12px;color:var(--muted);overflow-wrap:anywhere;margin-top:3px;line-height:1.35}
+  .mf-mail .mf-status{display:flex;flex:none;align-items:center;gap:5px;min-height:44px;padding:6px 9px;font-size:12px;font-weight:650;cursor:pointer;border:1px solid transparent;border-radius:10px;text-align:left}
+  .mf-mail .mf-status[data-state="sent"]{color:var(--accent);background:var(--accsoft)}
+  .mf-mail .mf-status[data-state="mailed"]{color:var(--green);background:var(--greenbg)}
+  .mf-mail .mf-status[data-state="skipped"],.mf-mail .mf-status[data-state="left"]{color:var(--muted);background:var(--soft)}
+  .mf-mail .mf-status small{display:block;font-size:10px;font-weight:550;margin-top:2px}
+  .mf-mail .mf-footer{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:4px 0}
+  .mf-mail button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  @media(max-width:360px){.mf-mail{padding-inline:9px}.mf-mail .mf-avatar{display:none}.mf-mail .mf-title{font-size:21px}.mf-mail .mf-recipient{padding:10px;gap:6px}}
+  @media(prefers-reduced-motion:reduce){.mf-mail .btn:active{transform:none}}
 </style>
 </head>
 <body>
@@ -510,7 +557,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.16 desktop preview · Dec 5, 2026';
+const APP_VERSION = '17.17 desktop preview · Dec 5, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -2707,25 +2754,31 @@ function mailPage(id, back) {
   const c = mailCounts(m), hs = mailHH(m), pct = c.total ? Math.round(c.sent / c.total * 100) : 0, mtags = [...new Set(hs.flatMap(tagsOf))].sort(), q = mailQueue(m);
   const st = h => { const it = mailItem(m, h); return it && it.status === 'sent' ? (it.mailedOn ? 'mailed' : 'sent') : it && it.status === 'skipped' ? 'skipped' : 'left'; };
   const shown = hs.filter(h => MFILT === 'all' || st(h) === MFILT || (MFILT === 'changed' && mailChanged(mailItem(m,h),h))).sort((a, b) => addrName(a).localeCompare(addrName(b)));
-  const chipFor = h => { const s2 = st(h), it = mailItem(m, h), label = s2 === 'mailed' ? 'Mailed ' + mailDay(it.mailedOn) : s2 === 'sent' ? 'Addressed' + (it.at ? ' ' + fmtDate(it.at) : '') : s2 === 'skipped' ? 'Skipped' : 'To go';
-    return `<button type="button" class="chip ${s2 === 'mailed' ? 'ok' : mailChanged(it,h) ? 'bad' : s2 === 'sent' ? 'ok' : ''}" style="flex-shrink:0;min-height:36px;cursor:pointer" data-a="mStatus" data-m="${esc(m.id)}" data-h="${esc(h.id)}" aria-label="${esc('Change mailing status for ' + addrName(h) + ': ' + label)}">${esc(label)} ${ic('down', 12)}</button>`; };
-  return back + `<div class="box pbox" style="padding:16px"><div class="htitle" style="font-size:20px">${esc(m.title)}</div><div class="small muted">${esc(mailWho(m.tags))} · ${c.total} envelope${c.total === 1 ? '' : 's'}${m.status === 'done' ? ' · finished' : ''}</div>
-      <div class="mbar" style="margin-top:10px"><i style="width:${pct}%"></i></div><div class="small" style="margin-top:6px"><b>${c.mailed}</b> mailed · <b>${c.ready}</b> addressed, not mailed · <b>${c.skip}</b> skipped · <b>${c.left}</b> to go${c.changed ? ` · <span class="red"><b>${c.changed}</b> changed after you addressed them</span>` : ''}</div></div>
-    <div class="box pbox" style="padding:16px"><div class="b">Start a session</div>
+  const chipFor=h=>{const s2=st(h),it=mailItem(m,h),label=s2==='mailed'?'Mailed':s2==='sent'?'Addressed':s2==='skipped'?'Skipped':'To go',date=s2==='mailed'?mailDay(it.mailedOn):s2==='sent'?fmtDate(it.at||''):'';
+    return `<button type="button" class="chip mf-status" data-state="${s2}" data-a="mStatus" data-m="${esc(m.id)}" data-h="${esc(h.id)}" aria-label="${esc('Change mailing status for '+addrName(h)+': '+label+(date?' '+date:''))}"><span>${label}${date?`<small>${esc(date)}</small>`:''}</span>${ic('down',12)}</button>`;};
+  const metrics=[['mailed','Mailed',c.mailed],['sent','Addressed, not mailed',c.ready],['skipped','Skipped',c.skip],['left','To go',c.left]];
+  const mailedPct=c.total?c.mailed/c.total*100:0,readyPct=c.total?c.ready/c.total*100:0;
+  return back + `<div class="mf-mail"><section class="mf-panel" aria-label="Mailing overview">
+    <div class="mf-head"><span class="mf-icon">${ic('mail',22)}</span><div class="grow"><div class="mf-overline">Mailing</div><h2 class="mf-title">${esc(m.title)}</h2><div class="mf-sub">${c.total} household${c.total===1?'':'s'} · ${m.status==='done'?'Finished':'In progress'}</div></div></div>
+    <div class="mf-metrics">${metrics.map(([k,l,n])=>`<button class="mf-metric" data-a="mFilt" data-v="${k}" aria-pressed="${MFILT===k}"><strong>${n}</strong><span>${l}</span></button>`).join('')}</div>
+    <div class="mf-track" role="progressbar" aria-label="Envelopes prepared or mailed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i class="mailed" style="width:${mailedPct}%"></i><i class="addressed" style="width:${readyPct}%"></i></div>
+    <div class="mf-progress-copy"><span><strong>${c.mailed} of ${c.total}</strong> mailed</span><span>${Math.round(mailedPct)}% mailed</span></div>
+    ${c.changed?`<div class="mf-sub red">${c.changed} address${c.changed===1?'':'es'} changed since addressing</div>`:''}</section>
+    <section class="mf-panel" aria-label="Envelope session"><div class="mf-section-title">Start a session</div>
       <div class="small muted" style="margin-top:2px">Full-screen envelopes, one at a time. Tap the right side when it's addressed, the left to go back, swipe down to skip, up to edit. Skipped ones are kept for later.</div>
-      ${mtags.length > 1 ? `<div class="lbl" style="margin-top:10px">Tags (optional)</div><div class="chips" style="flex-wrap:wrap;padding:4px 0 0">${mtags.map(x => `<button class="chip ${MS.tags.includes(x) ? 'on' : ''}" data-a="msTag" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
+      ${mtags.length > 1 ? `<div class="lbl" style="margin-top:10px">Tags (optional)</div><div class="mf-choice">${mtags.map(x => `<button class="chip ${MS.tags.includes(x) ? 'on' : ''}" data-a="msTag" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
       ${(() => { const by = {}; hs.forEach(h => { const w = mailHeld(m, h); if (w) by[w] = (by[w] || 0) + 1; }); const ws = Object.keys(by);
         return ws.length ? `<div class="alert plain" style="margin-top:10px">${ic('users', 16)}<span class="grow">${ws.map(w => `<b>${esc(w)}</b> is addressing ${by[w]} right now`).join(' · ')}. Your session will leave those out.</span></div>` : ''; })()}
       <div class="lbl" style="margin-top:12px">Which envelopes</div>
-      <div class="chips" style="flex-wrap:wrap;padding:4px 0 0">${[['both', 'All', c.left + c.skip], ['left', 'New', c.left], ['skipped', 'Skipped', c.skip]].map(([k, l, n]) => `<button class="chip ${MS.which === k ? 'on' : ''}" data-a="msWhichSet" data-v="${k}" ${k === 'skipped' && !n ? 'disabled style="opacity:.45"' : ''}>${l} · ${n}</button>`).join('')}</div>
+      <div class="mf-choice">${[['both', 'All', c.left + c.skip], ['left', 'New', c.left], ['skipped', 'Skipped', c.skip]].map(([k, l, n]) => `<button class="chip ${MS.which === k ? 'on' : ''}" data-a="msWhichSet" data-v="${k}" ${k === 'skipped' && !n ? 'disabled style="opacity:.45"' : ''}>${l} · ${n}</button>`).join('')}</div>
       <div class="two" style="margin-top:10px"><div><label>How many</label><select data-c="msN">${[['10', '10'], ['25', '25'], ['50', '50'], ['all', 'All']].map(([k, l]) => `<option value="${k}" ${MS.n === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div><div></div></div>
-      <div class="actions"><button class="btn" data-a="mStart" data-v="${esc(m.id)}" ${q.length ? '' : 'disabled'}>${ic('mail', 16)}Start · ${q.length} envelope${q.length === 1 ? '' : 's'}</button></div>
-      <div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><div class="small muted">${c.ready} addressed, not mailed</div><div class="actions"><button class="btn" data-a="mMailAll" data-v="${esc(m.id)}" ${c.ready ? '' : 'disabled'}>${ic('mail',16)}Mark all addressed as mailed · ${c.ready}</button></div></div></div>
-    <div class="pad actions" style="margin-top:4px"><button class="btn gray" data-a="mAddRecipient" data-v="${esc(m.id)}">${ic('plus',16)}Add contacts to mailing</button></div>
-    <div class="pad row" style="gap:6px;flex-wrap:wrap">${[['left', 'To go', c.left], ['skipped', 'Skipped', c.skip], ['sent', 'Addressed, not mailed', c.ready], ['mailed', 'Mailed', c.mailed], ['changed', 'Changed', c.changed], ['all', 'All', c.total]].filter(x => x[0] !== 'changed' || x[2]).map(([k, l, n]) => `<button class="chip ${MFILT === k ? 'on' : ''}" data-a="mFilt" data-v="${k}">${l} ${n}</button>`).join('')}</div>` +
+      <div class="actions"><button class="btn mf-primary" data-a="mStart" data-v="${esc(m.id)}" ${q.length ? '' : 'disabled'}>${ic('mail', 16)}Start · ${q.length} envelope${q.length === 1 ? '' : 's'}</button></div>
+      <div class="mf-dropoff"><div class="mf-section-title">Mail envelopes</div><div class="mf-sub">${c.ready} addressed, not mailed</div><div class="actions"><button class="btn mf-primary mf-mail-action" data-a="mMailAll" data-v="${esc(m.id)}" ${c.ready ? '' : 'disabled'}>${ic('mail',16)}Mark all addressed as mailed · ${c.ready}</button></div></div></section>
+    <div class="mf-list-heading"><div><div class="mf-section-title">Recipients</div><div class="mf-sub">${shown.length} of ${c.total} households</div></div><button class="btn mf-add" data-a="mAddRecipient" data-v="${esc(m.id)}">${ic('plus',16)}Add contacts</button></div>
+    <div class="mf-filter" aria-label="Filter recipients">${[['left', 'To go', c.left], ['skipped', 'Skipped', c.skip], ['sent', 'Addressed, not mailed', c.ready], ['mailed', 'Mailed', c.mailed], ['changed', 'Changed', c.changed], ['all', 'All', c.total]].filter(x => x[0] !== 'changed' || x[2]).map(([k, l, n]) => `<button class="chip ${MFILT === k ? 'on' : ''}" data-a="mFilt" data-v="${k}" aria-pressed="${MFILT===k}">${l} ${n}</button>`).join('')}</div>` +
     (MFILT === 'skipped' && c.skip ? `<div class="actions pad" style="margin-top:0"><button class="btn sm" data-a="mSkipped" data-v="${esc(m.id)}">${ic('mail', 16)}Go through the ${c.skip} skipped</button></div>` : '') +
-    (shown.map(h => `<div class="box hcard" data-a="open" data-t="Households" data-id="${esc(h.id)}" data-nolink><div class="row" style="align-items:flex-start"><div class="grow" style="min-width:0"><div class="htitle">${esc(addrName(h))}</div><div class="small muted" style="margin-top:3px">${esc(addrLines(h).join(', ')) || '<span class="red">No address</span>'}</div>${mailChanged(mailItem(m,h),h) ? '<div class="small muted" style="margin-top:3px">Changed since you addressed it</div>' : ''}</div>${chipFor(h)}</div></div>`).join('') || '<div class="empty">Nothing here.</div>') +
-    `<div class="actions pad"><button class="btn gray sm" data-a="mEdit" data-v="${esc(m.id)}">${ic('pen', 16)}Edit</button><button class="btn gray sm" data-a="mDone" data-v="${esc(m.id)}">${m.status === 'done' ? 'Reopen' : 'Mark finished'}</button><button class="btn danger sm" data-a="mDel" data-v="${esc(m.id)}">${ic('trash', 16)}Delete</button></div>`;
+    '<section class="mf-panel mf-list" aria-label="Recipients">' + (shown.map(h=>`<div class="mf-recipient" data-a="open" data-t="Households" data-id="${esc(h.id)}" data-nolink><div class="mf-person"><span class="mf-avatar" aria-hidden="true">${ic('users',16)}</span><div class="grow"><div class="mf-name">${esc(addrName(h))}</div><div class="mf-address">${esc(addrLines(h).join(', '))||'<span class="red">No address</span>'}</div>${mailChanged(mailItem(m,h),h)?'<div class="mf-address red">Address changed</div>':''}</div></div>${chipFor(h)}</div>`).join('') || '<div class="empty">No recipients in this view.</div>') + '</section>' +
+    `<div class="mf-footer"><button class="btn gray sm" data-a="mEdit" data-v="${esc(m.id)}">${ic('pen', 16)}Edit</button><button class="btn gray sm" data-a="mDone" data-v="${esc(m.id)}">${m.status === 'done' ? 'Reopen' : 'Mark finished'}</button><button class="btn danger sm" data-a="mDel" data-v="${esc(m.id)}">${ic('trash', 16)}Delete</button></div></div>`;
 }
 function hhProfile() {
   const [k, id] = HH.split(':'), back = `<div class="pad"><button class="lnk back" data-a="hhBack">${ic('left', 18)}Back</button></div>`;
