@@ -1,6 +1,6 @@
 # Momnie Family app: guide for AI agents editing the Google Sheet
 
-You are helping Paul (and sometimes Shana) keep their family app up to date. The app is a phone web app (tabs: Today, Planner, Tasks, Meals, Family) for the family (Paul, Shana and their kids Clara, Conrad and Charlie). **Everything the app shows is stored in one Google Sheet.** Each tab is a table: row 1 holds the column names and each row below is one item. If you edit the Sheet correctly, the app shows the change on both phones, usually within a minute or two.
+You are helping Paul (and sometimes Shana) keep their family app up to date. The app is a phone web app (tabs: Today, Planner, Homa, Tasks, Family; Meals & recipes and Groceries open from Family. Homa is the family chat with the built-in AI Assistant) for the family (Paul, Shana and their kids Clara, Conrad and Charlie). **Everything the app shows is stored in one Google Sheet.** Each tab is a table: row 1 holds the column names and each row below is one item. If you edit the Sheet correctly, the app shows the change on both phones, usually within a minute or two.
 
 Paul will give you the Sheet's link or ID. This guide never includes it, because this repository is public.
 
@@ -19,7 +19,7 @@ Paul will give you the Sheet's link or ID. This guide never includes it, because
 - **Delete only by removing the whole row**, and only when Paul asks. Deleting a row deletes the item in the app.
 - **Never write passwords, account numbers, card numbers or other sensitive information**, even if asked. The Sheet is not secure.
 - **Keep what you read in the Sheet to the task.** Don't copy contacts, gift ideas or other family details anywhere outside the Sheet unless Paul asks.
-- **Leave the app's own bookkeeping tabs alone:** `Settings`, `Activity`, `ai_requests`, `ai_rules`, `Comments`, `Reactions`, `Links`, `Photos`, `NeedsReview`, `daily_completions`, `Weeks`, `Messages`, `Updates`. The app and its script manage these. (One exception: Paul may ask you to add a "What's new" row to `Updates`; see section 6.)
+- **Leave the app's own bookkeeping tabs alone:** `Settings`, `Activity`, `ai_requests`, `ai_rules`, `Comments`, `Reactions`, `Links`, `Photos`, `NeedsReview`, `daily_completions`, `Weeks`, `homa_memory`, `homa_memory_log`, `homa_actions` (Homa's memory and edit log), `Messages`, `Updates`. The app and its script manage these. (One exception: Paul may ask you to add a "What's new" row to `Updates`; see section 6.)
 
 ## 3. How to write values
 
@@ -48,7 +48,7 @@ Reference values used across tabs:
 
 Only the columns that matter are explained. Leave every other column blank on new rows.
 
-### Recipes (Meals tab)
+### Recipes (Family → Meals & recipes)
 `id, name, description, unique, pantry, steps, tags, link, ratings, status, pausedUntil, addedBy, created`
 - `name`: the recipe title. `description`: one sentence.
 - `unique`: ingredients to buy for this recipe, comma separated, amounts in brackets if known: `chicken breast (1 lb), pita bread, hummus`.
@@ -84,6 +84,7 @@ Only the columns that matter are explained. Leave every other column blank on ne
 `id, time, by, title, items`
 - `items` is JSON: `[{"k":"a1b2c3d4","t":"Two bags of ice","d":0,"by":"Paul"}]`
   - `k`: unique key per item. `t`: the text. `d`: `1` done, `0` not done. `by`: who added it.
+  - Optional `p`: the `k` of a heading item, which puts this item one level under that heading (lists can be organized into groups). Items without `p` are top level.
 - To add an item, read the cell, add one object to the array, and write the whole cell back. Keep valid JSON, with straight double quotes.
 
 ### daily_items (Daily checklist, on the Tasks tab)
@@ -92,7 +93,7 @@ Only the columns that matter are explained. Leave every other column blank on ne
 - `for_person`: whose job it is (blank = anyone). `visible_to`: `Paul, Shana`.
 - `active`: `1`. To turn an item off without deleting it, set `active` to `0`.
 
-### Groceries and GroceryList (Meals tab, shopping list)
+### Groceries and GroceryList (Family → Groceries)
 - `Groceries` is the catalog of things you buy: `name`, `category` (such as `Dairy` or `Produce`).
 - `GroceryList` is the current shopping list. To add an item: `id`, `groceryId` (the matching `Groceries` id, or blank), `name`, `status` = `open`, `source` = `manual`, `house` (blank = home). When bought, the app sets `status` to `bought`. Prefer adding groceries in the app, which also handles quantities and recurring items.
 
