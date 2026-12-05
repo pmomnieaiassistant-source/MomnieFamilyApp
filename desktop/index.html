@@ -538,6 +538,12 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
   .mf-mail .mf-footer{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;padding:4px 0}
   .mf-mail button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   @media(max-width:360px){.mf-mail{padding-inline:9px}.mf-mail .mf-avatar{display:none}.mf-mail .mf-title{font-size:21px}.mf-mail .mf-recipient{padding:10px;gap:6px}}
+  .mf-session-content{padding:4px 0 8px;gap:12px;max-width:none}
+  .mf-session-content .mf-session-options{min-width:0}
+  .mf-session-content .mf-choice .chip{min-height:44px}
+  .mf-session-content .two{display:block}
+  .mf-session-content .two > div:empty{display:none}
+  .mf-session-content .two select{width:100%;min-height:44px}
   @media(prefers-reduced-motion:reduce){.mf-mail .btn:active{transform:none}}
 </style>
 </head>
@@ -557,7 +563,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.17 desktop preview · Dec 5, 2026';
+const APP_VERSION = '17.18 desktop preview · Dec 5, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -2327,8 +2333,8 @@ A.caiSave = async (v, el) => { const d = el.closest('dialog'), ops = [], pics = 
   if (nNew + nUp === 1) setTimeout(() => openCard('Households', hid), 300); };
 A.cAddMailing = () => { fabSet(false); editForm('Mailings', null); };
 A.cAddGo = (v, el) => { A.close(v, el); setTimeout(() => v === 'mailing' ? editForm('Mailings', null) : A.cNew(), 200); };
-A.msTag = v => { MS.tags = MS.tags.includes(v) ? MS.tags.filter(x => x !== v) : MS.tags.concat(v); render(); };
-A.msN = v => { MS.n = v; render(); }; A.msWhich = v => { MS.which = v; render(); }; A.msWhichSet = v => { MS.which = v; render(); }; A.mFilt = v => { MFILT = v; render(); };
+A.msTag = v => { MS.tags = MS.tags.includes(v) ? MS.tags.filter(x => x !== v) : MS.tags.concat(v); refresh(); };
+A.msN = v => { MS.n = v; refresh(); }; A.msWhich = v => { MS.which = v; refresh(); }; A.msWhichSet = v => { MS.which = v; refresh(); }; A.mFilt = v => { MFILT = v; render(); };
 // Record actual postal drop-offs separately from addressing, including individual corrections.
 const mailDateOp = (it, date) => ({ t: 'MailItems', row: { id: it.id, mailedOn: date }, mailDate: { mailing: it.mailing, household: it.household, previous: it.mailedOn || '', at: it.at || '', snap: it.snap || '' } });
 function mailDateSheet(m, items, individual) {
@@ -2404,7 +2410,7 @@ A.mDone = v => { const m = byId('Mailings', v); if (m) write({ t: 'Mailings', ro
 A.mDel = async v => { const m = byId('Mailings', v); if (!m || !confirm(`Delete “${m.title}” and its progress? The contacts stay.`)) return;
   await write([{ t: 'Mailings', del: m.id }].concat(S.MailItems.filter(x => x.mailing === m.id).map(x => ({ t: 'MailItems', del: x.id })))); A.hhBack(); };
 // ----- Envelope session: full-screen white cards, black text, sideways. Right = addressed, left = skip, up = edit (then back here).
-A.mStart = v => { const m = byId('Mailings', v); if (!m) return; const ids = mailQueue(m, true).map(h => h.id); if (!ids.length) return toast('Nothing to address with these choices'); envClaim(m, ids, MS.n); };
+A.mStart = (v,el) => { const m = byId('Mailings', v); if (!m) return; const ids = mailQueue(m, true).map(h => h.id); if (!ids.length) return toast('Nothing to address with these choices'); const d=el&&el.closest('dialog'); if(d)d.close(); envClaim(m, ids, MS.n); };
 /** Reserves the envelopes on the server (so the other person's session skips them), then starts. Offline: starts anyway, unreserved. */
 async function envClaim(m, ids, n) { if (ENV_BUSY) return; ENV_BUSY = true; toast('Getting your envelopes…');
   try { const r = await api('mail_claim', { mailing: m.id, ids, n }), q = r.claim || [], who = Object.keys(r.held || {});
@@ -2749,9 +2755,33 @@ function hhDays(n, rowsFor, max) { const out = []; for (let i = 0; i < n && out.
 function mailQueue(m, every) { const hs = mailHH(m).filter(h => !mailHeld(m, h) && (!MS.tags.length || tagsOf(h).some(x => MS.tags.includes(x))) && (MS.which === 'skipped' ? (mailItem(m, h) || {}).status === 'skipped' : MS.which === 'both' ? !(mailItem(m, h) || {}).status || mailItem(m, h).status === 'skipped' : !mailItem(m, h) || !mailItem(m, h).status))
     .sort((a, b) => addrName(a).localeCompare(addrName(b)));
   return MS.n === 'all' || every ? hs : hs.slice(0, +MS.n); }
+// Session configuration lives in a sheet, not on the mailing overview.
+function mailSessionBody(id) {
+  const m=byId('Mailings',id); if(!m)return null;
+  const c=mailCounts(m),hs=mailHH(m),mtags=[...new Set(hs.flatMap(tagsOf))].sort(),q=mailQueue(m);
+  return `<div class="mf-mail mf-session-content"><div><div class="mf-overline">Envelope session</div><h2 class="mf-title">Start a session</h2><div class="mf-sub">${esc(m.title)}</div></div>
+    <div class="mf-session-options">
+      <div class="small muted" style="margin-top:2px">Full-screen envelopes, one at a time. Tap the right side when it's addressed, the left to go back, swipe down to skip, up to edit. Skipped ones are kept for later.</div>
+      ${mtags.length > 1 ? `<div class="lbl" style="margin-top:10px">Tags (optional)</div><div class="mf-choice">${mtags.map(x => `<button class="chip ${MS.tags.includes(x) ? 'on' : ''}" data-a="msTag" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
+      ${(() => { const by = {}; hs.forEach(h => { const w = mailHeld(m, h); if (w) by[w] = (by[w] || 0) + 1; }); const ws = Object.keys(by);
+        return ws.length ? `<div class="alert plain" style="margin-top:10px">${ic('users', 16)}<span class="grow">${ws.map(w => `<b>${esc(w)}</b> is addressing ${by[w]} right now`).join(' · ')}. Your session will leave those out.</span></div>` : ''; })()}
+      <div class="lbl" style="margin-top:12px">Which envelopes</div>
+      <div class="mf-choice">${[['both', 'All', c.left + c.skip], ['left', 'New', c.left], ['skipped', 'Skipped', c.skip]].map(([k, l, n]) => `<button class="chip ${MS.which === k ? 'on' : ''}" data-a="msWhichSet" data-v="${k}" ${k === 'skipped' && !n ? 'disabled style="opacity:.45"' : ''}>${l} · ${n}</button>`).join('')}</div>
+      <div class="two" style="margin-top:10px"><div><label>How many</label><select data-c="msN">${[['10', '10'], ['25', '25'], ['50', '50'], ['all', 'All']].map(([k, l]) => `<option value="${k}" ${MS.n === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div><div></div></div>
+      <div class="actions"><button class="btn mf-primary" data-a="mStart" data-v="${esc(m.id)}" ${q.length ? '' : 'disabled'}>${ic('mail', 16)}Start · ${q.length} envelope${q.length === 1 ? '' : 's'}</button></div>
+      <button class="btn gray mf-primary" data-a="close" style="margin-top:8px">Cancel</button></div></div>`;
+}
+A.mSessionOpen=v=>{
+  const m=byId('Mailings',v);if(!m)return;
+  const tags=new Set(mailHH(m).flatMap(tagsOf)),c=mailCounts(m);
+  MS.tags=MS.tags.filter(x=>tags.has(x));
+  if(MS.which==='skipped'&&!c.skip)MS.which='left';
+  if(MS.which==='left'&&!c.left&&c.skip)MS.which='skipped';
+  sheet(()=>mailSessionBody(m.id),'mf-session-sheet');
+};
 function mailPage(id, back) {
   const m = byId('Mailings', id); if (!m) return back + '<div class="empty">That mailing is gone.</div>';
-  const c = mailCounts(m), hs = mailHH(m), pct = c.total ? Math.round(c.sent / c.total * 100) : 0, mtags = [...new Set(hs.flatMap(tagsOf))].sort(), q = mailQueue(m);
+  const c = mailCounts(m), hs = mailHH(m), pct = c.total ? Math.round(c.sent / c.total * 100) : 0;
   const st = h => { const it = mailItem(m, h); return it && it.status === 'sent' ? (it.mailedOn ? 'mailed' : 'sent') : it && it.status === 'skipped' ? 'skipped' : 'left'; };
   const shown = hs.filter(h => MFILT === 'all' || st(h) === MFILT || (MFILT === 'changed' && mailChanged(mailItem(m,h),h))).sort((a, b) => addrName(a).localeCompare(addrName(b)));
   const chipFor=h=>{const s2=st(h),it=mailItem(m,h),label=s2==='mailed'?'Mailed':s2==='sent'?'Addressed':s2==='skipped'?'Skipped':'To go',date=s2==='mailed'?mailDay(it.mailedOn):s2==='sent'?fmtDate(it.at||''):'';
@@ -2764,15 +2794,8 @@ function mailPage(id, back) {
     <div class="mf-track" role="progressbar" aria-label="Envelopes prepared or mailed" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i class="mailed" style="width:${mailedPct}%"></i><i class="addressed" style="width:${readyPct}%"></i></div>
     <div class="mf-progress-copy"><span><strong>${c.mailed} of ${c.total}</strong> mailed</span><span>${Math.round(mailedPct)}% mailed</span></div>
     ${c.changed?`<div class="mf-sub red">${c.changed} address${c.changed===1?'':'es'} changed since addressing</div>`:''}</section>
-    <section class="mf-panel" aria-label="Envelope session"><div class="mf-section-title">Start a session</div>
-      <div class="small muted" style="margin-top:2px">Full-screen envelopes, one at a time. Tap the right side when it's addressed, the left to go back, swipe down to skip, up to edit. Skipped ones are kept for later.</div>
-      ${mtags.length > 1 ? `<div class="lbl" style="margin-top:10px">Tags (optional)</div><div class="mf-choice">${mtags.map(x => `<button class="chip ${MS.tags.includes(x) ? 'on' : ''}" data-a="msTag" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
-      ${(() => { const by = {}; hs.forEach(h => { const w = mailHeld(m, h); if (w) by[w] = (by[w] || 0) + 1; }); const ws = Object.keys(by);
-        return ws.length ? `<div class="alert plain" style="margin-top:10px">${ic('users', 16)}<span class="grow">${ws.map(w => `<b>${esc(w)}</b> is addressing ${by[w]} right now`).join(' · ')}. Your session will leave those out.</span></div>` : ''; })()}
-      <div class="lbl" style="margin-top:12px">Which envelopes</div>
-      <div class="mf-choice">${[['both', 'All', c.left + c.skip], ['left', 'New', c.left], ['skipped', 'Skipped', c.skip]].map(([k, l, n]) => `<button class="chip ${MS.which === k ? 'on' : ''}" data-a="msWhichSet" data-v="${k}" ${k === 'skipped' && !n ? 'disabled style="opacity:.45"' : ''}>${l} · ${n}</button>`).join('')}</div>
-      <div class="two" style="margin-top:10px"><div><label>How many</label><select data-c="msN">${[['10', '10'], ['25', '25'], ['50', '50'], ['all', 'All']].map(([k, l]) => `<option value="${k}" ${MS.n === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div><div></div></div>
-      <div class="actions"><button class="btn mf-primary" data-a="mStart" data-v="${esc(m.id)}" ${q.length ? '' : 'disabled'}>${ic('mail', 16)}Start · ${q.length} envelope${q.length === 1 ? '' : 's'}</button></div>
+    <section class="mf-panel" aria-label="Mailing actions">
+      <button type="button" class="btn mf-primary" data-a="mSessionOpen" data-v="${esc(m.id)}">${ic('mail',16)}Start a session</button>
       <div class="mf-dropoff"><div class="mf-section-title">Mail envelopes</div><div class="mf-sub">${c.ready} addressed, not mailed</div><div class="actions"><button class="btn mf-primary mf-mail-action" data-a="mMailAll" data-v="${esc(m.id)}" ${c.ready ? '' : 'disabled'}>${ic('mail',16)}Mark all addressed as mailed · ${c.ready}</button></div></div></section>
     <div class="mf-list-heading"><div><div class="mf-section-title">Recipients</div><div class="mf-sub">${shown.length} of ${c.total} households</div></div><button class="btn mf-add" data-a="mAddRecipient" data-v="${esc(m.id)}">${ic('plus',16)}Add contacts</button></div>
     <div class="mf-filter" aria-label="Filter recipients">${[['left', 'To go', c.left], ['skipped', 'Skipped', c.skip], ['sent', 'Addressed, not mailed', c.ready], ['mailed', 'Mailed', c.mailed], ['changed', 'Changed', c.changed], ['all', 'All', c.total]].filter(x => x[0] !== 'changed' || x[2]).map(([k, l, n]) => `<button class="chip ${MFILT === k ? 'on' : ''}" data-a="mFilt" data-v="${k}" aria-pressed="${MFILT===k}">${l} ${n}</button>`).join('')}</div>` +
