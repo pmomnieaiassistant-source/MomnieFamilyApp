@@ -535,6 +535,15 @@ function listMerge_(json, op) {
   if(op&&op.add&&!op.add.k)op.add.k=id_();
   return JSON.stringify(checklistApply(its,op||{}));
 }
+// Inline mailing status edits use the same lock as envelope claims and other writes.
+function mailStatusRow_(row, me) {
+  if (['sent', 'skipped', ''].indexOf(row.status) < 0 || !row.id || !get_('Mailings', row.mailing) || !get_('Households', row.household)) throw new Error('Invalid mailing status or recipient.');
+  var it = rows_('MailItems').find(function (i) { return i.mailing === row.mailing && i.household === row.household; });
+  var cut = Utilities.formatDate(new Date(Date.now() - CLAIM_MIN * 60000), tz_(), "yyyy-MM-dd'T'HH:mm:ss");
+  if (it && it.status !== 'sent' && it.by && it.by !== me && it.claimed && it.claimed > cut) throw new Error('Someone else is addressing this envelope right now.');
+  if (it && it.id !== row.id || !it && get_('MailItems', row.id)) throw new Error('This envelope changed on another device. Please try again after it refreshes.');
+  return { id: row.id, mailing: row.mailing, household: row.household, status: row.status, at: row.status ? today_() : '', snap: row.status === 'sent' ? String(row.snap || '') : row.status === 'skipped' && it ? it.snap || '' : '', by: '', claimed: '' };
+}
 /** Generic writes: ops = [{t, row, log}] to insert/update, or [{t, del, log}] to delete. */
 function write_(b, me) {
   (b.ops || []).forEach(function (op) {
@@ -546,7 +555,9 @@ function write_(b, me) {
       if (r && op.t === 'Activities') actUnsync_(r);
       if (r && op.t === 'Photos' && r.fileId) photoTrash_(r.fileId);
     } else {
-      var row = op.row || {}, isNew = !row.id || !get_(op.t, row.id), c = cols_(op.t);
+      var row = op.row || {};
+      if (op.t === 'MailItems' && op.mailStatus) row = mailStatusRow_(row, me);
+      var isNew = !row.id || !get_(op.t, row.id), c = cols_(op.t);
       if (op.t === 'Lists' && op.listOp && !isNew) row = { id: row.id, items: listMerge_(get_('Lists', row.id).items, op.listOp) };   // one tick or one new item, applied to the newest copy
       if (isNew) {
         if (c.indexOf('time') >= 0 && !row.time) row.time = now_();

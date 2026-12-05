@@ -510,7 +510,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.10 desktop preview · Dec 4, 2026';
+const APP_VERSION = '17.14 desktop preview · Dec 5, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -2271,6 +2271,26 @@ A.cAddMailing = () => { fabSet(false); editForm('Mailings', null); };
 A.cAddGo = (v, el) => { A.close(v, el); setTimeout(() => v === 'mailing' ? editForm('Mailings', null) : A.cNew(), 200); };
 A.msTag = v => { MS.tags = MS.tags.includes(v) ? MS.tags.filter(x => x !== v) : MS.tags.concat(v); render(); };
 A.msN = v => { MS.n = v; render(); }; A.msWhich = v => { MS.which = v; render(); }; A.msWhichSet = v => { MS.which = v; render(); }; A.mFilt = v => { MFILT = v; render(); };
+// Quick status changes from the mailing list, without entering an envelope session.
+A.mStatus = (v, el) => {
+  const m = byId('Mailings', el.dataset.m), h = byId('Households', el.dataset.h);
+  if (!m || !h) return toast('That mailing or household is gone.');
+  if (mailHeld(m, h)) return toast('Someone else is addressing this envelope right now.');
+  const it = mailItem(m, h), current = (it || {}).status || '', changed = mailChanged(it, h);
+  const choices = [['sent', changed ? 'Addressed at current address' : 'Addressed'], ['skipped', 'Skipped'], ['', 'To go']];
+  sheet(`<h2>Mailing status</h2><div class="small muted">${esc(addrName(h))} · ${esc(m.title)}</div>
+    <div class="actions" style="flex-direction:column">${choices.map(([k, label]) => `<button type="button" class="btn ${k === 'sent' ? '' : 'gray'}" data-a="mStatusSet" data-m="${esc(m.id)}" data-h="${esc(h.id)}" data-v="${k}" ${k === current && !changed ? 'disabled' : ''}>${esc(label)}${k === current && !changed ? ' (current)' : ''}</button>`).join('')}<button class="btn gray" data-a="close">Cancel</button></div>`);
+};
+A.mStatusSet = (status, el) => {
+  if (!['sent', 'skipped', ''].includes(status)) return;
+  const m = byId('Mailings', el.dataset.m), h = byId('Households', el.dataset.h), d = el.closest('dialog');
+  if (!m || !h || mailHeld(m, h)) { if (d) d.close(); return toast('That envelope is no longer available.'); }
+  const prev = mailItem(m, h);
+  if ((prev && prev.status || '') === status && !mailChanged(prev, h)) { if (d) d.close(); return; }
+  const row = { id: prev ? prev.id : nid(), mailing: m.id, household: h.id, status, at: status ? TODAY : '', snap: status === 'sent' ? mailSnap(h) : status === 'skipped' ? (prev && prev.snap) || '' : '', by: '', claimed: '' };
+  if (d) d.close();
+  write({ t: 'MailItems', row, mailStatus: true });
+};
 A.mEdit = v => editForm('Mailings', byId('Mailings', v));
 A.mDone = v => { const m = byId('Mailings', v); if (m) write({ t: 'Mailings', row: { id: m.id, status: m.status === 'done' ? 'active' : 'done' } }); };
 A.mDel = async v => { const m = byId('Mailings', v); if (!m || !confirm(`Delete “${m.title}” and its progress? The contacts stay.`)) return;
@@ -2625,7 +2645,8 @@ function mailPage(id, back) {
   const c = mailCounts(m), hs = mailHH(m), pct = c.total ? Math.round(c.sent / c.total * 100) : 0, mtags = [...new Set(hs.flatMap(tagsOf))].sort(), q = mailQueue(m);
   const st = h => { const it = mailItem(m, h); return mailChanged(it, h) ? 'changed' : it && it.status === 'sent' ? 'sent' : it && it.status === 'skipped' ? 'skipped' : 'left'; };
   const shown = hs.filter(h => MFILT === 'all' || st(h) === MFILT || (MFILT === 'sent' && st(h) === 'changed')).sort((a, b) => addrName(a).localeCompare(addrName(b)));
-  const chipFor = h => { const s2 = st(h), it = mailItem(m, h); return s2 === 'changed' ? '<span class="chip bad">Changed</span>' : s2 === 'sent' ? `<span class="chip ok">Addressed ${esc(fmtDate(it.at || ''))}</span>` : s2 === 'skipped' ? '<span class="chip">Skipped</span>' : ''; };
+  const chipFor = h => { const s2 = st(h), it = mailItem(m, h), label = s2 === 'changed' ? 'Changed' : s2 === 'sent' ? 'Addressed' + (it.at ? ' ' + fmtDate(it.at) : '') : s2 === 'skipped' ? 'Skipped' : 'To go';
+    return `<button type="button" class="chip ${s2 === 'changed' ? 'bad' : s2 === 'sent' ? 'ok' : ''}" style="flex-shrink:0;min-height:36px;cursor:pointer" data-a="mStatus" data-m="${esc(m.id)}" data-h="${esc(h.id)}" aria-label="${esc('Change mailing status for ' + addrName(h) + ': ' + label)}">${esc(label)} ${ic('down', 12)}</button>`; };
   return back + `<div class="box pbox" style="padding:16px"><div class="htitle" style="font-size:20px">${esc(m.title)}</div><div class="small muted">${esc(mailWho(m.tags))} · ${c.total} envelope${c.total === 1 ? '' : 's'}${m.status === 'done' ? ' · finished' : ''}</div>
       <div class="mbar" style="margin-top:10px"><i style="width:${pct}%"></i></div><div class="small" style="margin-top:6px"><b>${c.sent}</b> addressed · <b>${c.skip}</b> skipped · <b>${c.left}</b> to go${c.changed ? ` · <span class="red"><b>${c.changed}</b> changed after you addressed them</span>` : ''}</div></div>
     <div class="box pbox" style="padding:16px"><div class="b">Start a session</div>
@@ -2639,7 +2660,7 @@ function mailPage(id, back) {
       <div class="actions"><button class="btn" data-a="mStart" data-v="${esc(m.id)}" ${q.length ? '' : 'disabled'}>${ic('mail', 16)}Start · ${q.length} envelope${q.length === 1 ? '' : 's'}</button></div></div>
     <div class="pad row" style="gap:6px;flex-wrap:wrap">${[['left', 'To go', c.left], ['skipped', 'Skipped', c.skip], ['sent', 'Addressed', c.sent], ['changed', 'Changed', c.changed], ['all', 'All', c.total]].filter(x => x[0] !== 'changed' || x[2]).map(([k, l, n]) => `<button class="chip ${MFILT === k ? 'on' : ''}" data-a="mFilt" data-v="${k}">${l} ${n}</button>`).join('')}</div>` +
     (MFILT === 'skipped' && c.skip ? `<div class="actions pad" style="margin-top:0"><button class="btn sm" data-a="mSkipped" data-v="${esc(m.id)}">${ic('mail', 16)}Go through the ${c.skip} skipped</button></div>` : '') +
-    (shown.map(h => acard(`data-a="open" data-t="Households" data-id="${esc(h.id)}" data-nolink`, esc(addrName(h)), [esc(addrLines(h).join(', ')) || '<span class="red">No address</span>', st(h) === 'changed' ? 'Changed since you addressed it' : ''], chipFor(h))).join('') || '<div class="empty">Nothing here.</div>') +
+    (shown.map(h => `<div class="box hcard" data-a="open" data-t="Households" data-id="${esc(h.id)}" data-nolink><div class="row" style="align-items:flex-start"><div class="grow" style="min-width:0"><div class="htitle">${esc(addrName(h))}</div><div class="small muted" style="margin-top:3px">${esc(addrLines(h).join(', ')) || '<span class="red">No address</span>'}</div>${st(h) === 'changed' ? '<div class="small muted" style="margin-top:3px">Changed since you addressed it</div>' : ''}</div>${chipFor(h)}</div></div>`).join('') || '<div class="empty">Nothing here.</div>') +
     `<div class="actions pad"><button class="btn gray sm" data-a="mEdit" data-v="${esc(m.id)}">${ic('pen', 16)}Edit</button><button class="btn gray sm" data-a="mDone" data-v="${esc(m.id)}">${m.status === 'done' ? 'Reopen' : 'Mark finished'}</button><button class="btn danger sm" data-a="mDel" data-v="${esc(m.id)}">${ic('trash', 16)}Delete</button></div>`;
 }
 function hhProfile() {
