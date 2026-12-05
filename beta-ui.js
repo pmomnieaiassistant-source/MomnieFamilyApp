@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const original = { render, feed: vFeed, home: vHome, planner: vPlanner, todo: vTodo, dinner: vDinner, nav: A.nav, push: pushInit };
-  const B = { tab:'chat', draft:'', reply:'', require:false, expanded:false, visible:80, previous:'feed', y:0, known:null, lastMe:'', busy:false, week:false, lastScan:'', timer:0, scanning:false, search:'' };
+  const B = { files:[], tab:'chat', draft:'', reply:'', require:false, expanded:false, visible:80, previous:'feed', y:0, known:null, lastMe:'', busy:false, week:false, lastScan:'', timer:0, scanning:false, search:'' };
   const key = k => 'beta.v1.' + ME + '.' + k;
   const get = (k, fallback) => { try { return JSON.parse(store.get(key(k))) ?? fallback; } catch (_) { return fallback; } };
   const put = (k,v) => store.set(key(k),JSON.stringify(v));
@@ -101,7 +101,7 @@
     const reply=B.reply&&timeline().find(x=>x.id===B.reply);
     return '<div class="beta-chathead b3-chathead">'+messageTabs()+
       (B.tab==='activity'?'<div class="b3-activityback">'+btn('betaTab','‹ Back to conversation','data-v="chat"')+'</div>':((!participating(ME)||(memoryUndecided()&&aiCanUse()))&&B.tab==='chat'?'<div class="small muted" style="padding:8px 12px;line-height:1.35">'+esc((!participating(ME)?notice+' ':'')+(memoryUndecided()&&aiCanUse()?memoryNotice:'')+' Never share passwords or sensitive information here.')+(memoryUndecided()&&aiCanUse()?memoryButtons():'')+'</div>':'')+(B.search?'<div class="beta-searchrow"><span>Search: '+esc(B.search)+'</span>'+btn('betaClearSearch','Clear')+'</div>':''))+'</div>'+
-      (B.tab==='activity'?activityHTML():'<div class="beta-thread">'+(rows.length<all.length?btn('betaOlder','Load older messages'):'')+(html||'<div class="empty">No messages yet. Start the conversation.</div>')+'</div><div class="beta-composer b3-composer">'+(reply?'<div class="b3-replypreview"><span class="grow"><b>Replying to '+esc(reply.who)+'</b><small>'+esc(reply.text.slice(0,140))+'</small></span>'+btn('betaUnreply','×','aria-label="Cancel reply"')+'</div>':'')+'<div class="b3-inputrow"><textarea id="betaDraft" rows="1" aria-label="Message" placeholder="Message the family…">'+esc(B.draft)+'</textarea><button class="b3-send" data-a="betaSend" aria-label="Send message" '+(!B.draft.trim()||B.busy?'disabled':'')+'><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button></div>'+(B.busy?'<div class="homa-working" role="status">Sending…</div>':'<div class="homa-compose-hint">Tag @Homa to ask for Homa’s help.</div>')+'</div>');
+      (B.tab==='activity'?activityHTML():'<div class="beta-thread">'+(rows.length<all.length?btn('betaOlder','Load older messages'):'')+(html||'<div class="empty">No messages yet. Start the conversation.</div>')+'</div><div class="beta-composer b3-composer">'+(reply?'<div class="b3-replypreview"><span class="grow"><b>Replying to '+esc(reply.who)+'</b><small>'+esc(reply.text.slice(0,140))+'</small></span>'+btn('betaUnreply','×','aria-label="Cancel reply"')+'</div>':'')+''+picsHTML()+'<div class="b3-inputrow"><button type="button" class="b3-attach" data-a="betaPhoto" aria-label="Add a photo">'+ic('camera',21)+'</button><textarea id="betaDraft" rows="1" aria-label="Message" placeholder="Message the family…">'+esc(B.draft)+'</textarea><button class="b3-send" data-a="betaSend" aria-label="Send message" '+(!canSend()||B.busy?'disabled':'')+'><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button></div>'+(B.busy?'<div class="homa-working" role="status">Sending…</div>':'<div class="homa-compose-hint">Tag @Homa to ask for Homa’s help.</div>')+'</div>');
   }
   A.betaChatMenu=()=>sheet('<h2>Conversation</h2><div class="b3-chatmenu"><button data-a="betaMenuAction" data-v="search">'+ic('search',19)+' Search messages</button><button data-a="betaMenuAction" data-v="activity">'+ic('list',19)+' Family activity</button><button data-a="betaMenuAction" data-v="info">'+ic('gear',19)+' About this chat</button></div>');
   A.betaMenuAction=(k,el)=>{A.close(null,el);if(k==='activity')A.betaTab('activity');else if(k==='search')A.betaSearch();else A.betaInfo();};
@@ -129,6 +129,12 @@
   A.betaReply=id=>{B.reply=id;B.tab='chat';chatPinned=true;render();$('betaDraft')?.focus({preventScroll:true});queueChatFit();};
   A.betaUnreply=()=>{B.reply='';render();};
   A.homaAddress=()=>{if(!aiCanUse())return toast('Homa requests are not enabled for your account.');if(view!=='messages'||B.tab!=='chat')A.betaMessages();B.reply='';if(!/^\s*@?homa\b/i.test(B.draft)&&!/@homa\b/i.test(B.draft))B.draft='@Homa '+B.draft;render();$('betaDraft')?.focus({preventScroll:true});};
+  // Photos in the chat: up to 3 per message. Tagged @Homa, they go to Homa with the request; otherwise they attach to the message.
+  const canSend=()=>!!(B.draft.trim()||B.files.length);
+  const picsHTML=()=>B.files.length?'<div class="b3-pics">'+B.files.map((f,i)=>'<span class="b3-pic"><img src="'+esc(f.url)+'" alt="Photo '+(i+1)+'"><button type="button" data-a="betaPicDrop" data-v="'+i+'" aria-label="Remove photo">×</button></span>').join('')+'</div>':'';
+  const clearPics=()=>{B.files.forEach(x=>URL.revokeObjectURL(x.url));B.files=[];};
+  A.betaPhoto=()=>{if(B.files.length>=3)return toast('Up to 3 photos at a time.');const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.multiple=true;inp.onchange=()=>{for(const f of [...inp.files].slice(0,3-B.files.length))B.files.push({file:f,url:URL.createObjectURL(f)});render();};inp.click();};
+  A.betaPicDrop=v=>{const x=B.files.splice(+v,1)[0];if(x)URL.revokeObjectURL(x.url);render();};
   const homaCommand=t=>{const s=String(t||''),m=s.match(/^\s*@?homa(?:[\s,:]+)([\s\S]+)$/i);if(m)return m[1].trim();return /(?:^|[^\w@])@homa\b/i.test(s)?s.replace(/@homa\b[,:]?\s*/ig,' ').replace(/\s{2,}/g,' ').replace(/\s+([?.!,])/g,'$1').trim():'';};   // "Homa, …" at the start, or @Homa anywhere
   // Small, predictable first set of conversational controls. All other direct
   // requests use the existing authenticated AI action engine.
@@ -140,35 +146,35 @@
     if(q)return {key:{weather:'weather','daily schedule':'plan','assistant summary':'ai','task reminders':'tasks','message reminders':'messages'}[q[2]],value:q[1]==='hide'?'0':'1',label:q[2]};
     return null;
   }
-  async function homaDirect(command,full){
+  async function homaDirect(command,full,pics=[]){
     const pref=homaPreference(command),rule=command.match(/^remember to remind (me|us) (.+)$/i);
     if(pref){await write([{t:'Settings',row:{id:ME+'|beta.today.'+pref.key,value:pref.value}},{t:'ai_requests',row:{id:nid(),time:stamp(),who:ME,text:full,source:'Homa',status:'done',summary:(pref.value==='0'?'Turned off ':'Turned on ')+pref.label+' on your Today Card. The other parent’s preferences are unchanged.',refs:'[]'}}]);return true;}
     if(rule&&rule[2].trim().length>=8){const audience=rule[1].toLowerCase()==='me'?ME:ADULTS.join(', '),text='Remind '+(rule[1].toLowerCase()==='me'?ME:'both parents')+' '+rule[2].trim();const existing=S.ai_rules.find(x=>x.text===text&&x.audience===audience&&x.active!=='0');const ops=existing?[]:[{t:'ai_rules',row:{id:nid(),text,audience,area:'general',active:'1'}}];ops.push({t:'ai_requests',row:{id:nid(),time:stamp(),who:ME,text:full,source:'Homa',status:'done',summary:existing?'That standing reminder rule is already active.':'Saved a standing reminder rule for Homa’s periodic review. You can inspect or change it in Assistant settings.',refs:'[]'}});await write(ops);return true;}
     if(ASK_BUSY)throw Error('Homa is already working on a request.');
-    const previous=ASK_DRAFT,previousPics=ASK_PICS;ASK_DRAFT=command;ASK_PICS=[];
-    try{await A.askSend('Homa');return ASK_DRAFT==='';}finally{ASK_DRAFT=previous;ASK_PICS=previousPics;}
+    const previous=ASK_DRAFT,previousPics=ASK_PICS;ASK_DRAFT=command;ASK_PICS=pics.slice();
+    try{await A.askSend('Homa');return ASK_DRAFT===''&&!ASK_PICS.length;}finally{ASK_DRAFT=previous;ASK_PICS=previousPics;}
   }
 
 
-  document.addEventListener('input',e=>{if(e.target.id==='betaDraft'){B.draft=e.target.value;const send=$('view').querySelector('.b3-send');if(send)send.disabled=!B.draft.trim();e.target.style.height='auto';e.target.style.height=Math.min(120,e.target.scrollHeight)+'px';}});
+  document.addEventListener('input',e=>{if(e.target.id==='betaDraft'){B.draft=e.target.value;const send=$('view').querySelector('.b3-send');if(send)send.disabled=!canSend();e.target.style.height='auto';e.target.style.height=Math.min(120,e.target.scrollHeight)+'px';}});
   document.addEventListener('pointerdown',e=>{if(e.target.closest?.('.b3-send')&&document.activeElement?.id==='betaDraft')e.preventDefault();});
   const originalMessageSave=SAVE.Messages;
   const chatScroll=()=>$('view').querySelector('.beta-thread');
   const chatBottom=()=>{const t=chatScroll();if(t)t.scrollTop=t.scrollHeight;};
-  A.betaSend=async()=>{const t=B.draft.trim();if(!t||B.busy)return;const command=homaCommand(t);if(command&&!aiCanUse())return toast('Homa requests are not enabled for your account.');B.busy=true;
+  A.betaSend=async()=>{const t=B.draft.trim(),files=B.files.slice();if((!t&&!files.length)||B.busy)return;const command=homaCommand(t),tagged=!!command||/^\s*@?homa\s*[,:]?\s*$/i.test(t)||/(?:^|[^\w@])@homa\b/i.test(t);if(tagged&&!aiCanUse())return toast('Homa requests are not enabled for your account.');B.busy=true;
     const reply=B.reply&&timeline().find(x=>x.id===B.reply),when=stamp();
     if(B.reply&&!reply){B.busy=false;toast('That message is no longer available.');return;}
     const oldDraft=B.draft,oldReply=B.reply;B.draft='';B.reply='';chatPinned=true;render();
     try {
-      if(command&&!reply){if(!await homaDirect(command,t)&&!B.draft)B.draft=oldDraft;chatPinned=true;render();requestAnimationFrame(chatBottom);return;}
+      if(tagged&&!reply){if(!command&&!files.length){if(!B.draft)B.draft=oldDraft;toast('Tell Homa what you need.');return;}let pics=[];for(const f of files){try{pics.push(await shrinkPhoto(f.file));}catch(e){toast(e.message);}}if(await homaDirect(command,t||'(sent a photo)',pics))clearPics();else if(!B.draft)B.draft=oldDraft;chatPinned=true;render();requestAnimationFrame(chatBottom);return;}
       noteSend(when);
-      if(reply){const id=nid(),ops=[{t:'Comments',row:{id,table:'Messages',ref:reply.ref,text:t,who:ME,time:when},log:L('comment','replied to a message','convo',{table:'Messages',ref:reply.ref})},{t:'Settings',row:{id:'app|beta.reply|'+id,value:JSON.stringify(reply.id)}}];await write(ops,{notify:'on'});}
-      else await originalMessageSave({id:'',text:t,from:ME,time:when,tags:'',visibility:'adults',kind:'',answerType:''},'on');
-      chatPinned=true;render();requestAnimationFrame(chatBottom);
+      if(reply){const id=nid(),ops=[{t:'Comments',row:{id,table:'Messages',ref:reply.ref,text:t||(files.length>1?'Photos':'Photo'),who:ME,time:when},log:L('comment','replied to a message','convo',{table:'Messages',ref:reply.ref})},{t:'Settings',row:{id:'app|beta.reply|'+id,value:JSON.stringify(reply.id)}}];await write(ops,{notify:'on'});if(files.length)attachAll('Messages',reply.ref,files.map(f=>f.file));}
+      else await originalMessageSave({id:'',text:t||(files.length>1?'Photos':'Photo'),from:ME,time:when,tags:'',visibility:'adults',kind:'',answerType:'',_files:files.map(f=>f.file)},'on');
+      clearPics();chatPinned=true;render();requestAnimationFrame(chatBottom);
       // The established production engine already reviews in-app conversations under its existing settings.
       // Trigger the native path after sync rather than adding an independent writer or inventing a pickup.
       if(nativeReviewEnabled())reviewNativeSoon();
-    }catch(e){if(!B.draft){B.draft=oldDraft;B.reply=oldReply;}toast(e.message||'Could not send message');}finally{B.busy=false;const send=$('view').querySelector('.b3-send');if(send)send.disabled=!B.draft.trim();if(view==='messages')render();}
+    }catch(e){if(!B.draft){B.draft=oldDraft;B.reply=oldReply;}toast(e.message||'Could not send message');}finally{B.busy=false;const send=$('view').querySelector('.b3-send');if(send)send.disabled=!canSend();if(view==='messages')render();}
   };
   let nativeReviewTimer=0,nativeReviewBusy=false,nativeReviewAgain=false;
   function reviewNativeSoon(){clearTimeout(nativeReviewTimer);nativeReviewTimer=setTimeout(async()=>{if(!nativeReviewEnabled())return;if(nativeReviewBusy){nativeReviewAgain=true;return;}nativeReviewBusy=true;try{await outboxEmpty();if(outbox.length)return;const r=await api('ai_convo');if(r.convo?.actions?.length){await load();}else if(!typingNow())render();}catch(_){}finally{nativeReviewBusy=false;if(nativeReviewAgain){nativeReviewAgain=false;reviewNativeSoon();}}},1400);}
@@ -503,7 +509,8 @@
     else if(currentReply)currentReply.remove();else if(newReply)oldComposer.prepend(newReply);
     const input=oldComposer.querySelector('#betaDraft'),send=oldComposer.querySelector('.b3-send');
     if(input&&input.value!==B.draft){input.value=B.draft;input.style.height='auto';input.style.height=Math.min(120,input.scrollHeight)+'px';}
-    if(send)send.disabled=!B.draft.trim()||B.busy;
+    if(send)send.disabled=!canSend()||B.busy;
+    const pics=oldComposer.querySelector('.b3-pics'),newPics=nextComposer.querySelector('.b3-pics');if(pics&&newPics){if(pics.innerHTML!==newPics.innerHTML)pics.replaceWith(newPics);}else if(pics)pics.remove();else if(newPics)oldComposer.querySelector('.b3-inputrow')?.before(newPics);
     const hint=oldComposer.querySelector('.homa-working,.homa-compose-hint'),newHint=nextComposer.querySelector('.homa-working,.homa-compose-hint');if(hint&&newHint&&hint.outerHTML!==newHint.outerHTML)hint.replaceWith(newHint);
     if(atEnd){chatPinned=true;chatBottom();}else oldThread.scrollTop=y;
   }
