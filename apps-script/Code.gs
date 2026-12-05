@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.80 (2026-12-05)
+ * Version 3.81 (2026-12-05)
+ *   3.81: Homa also offers untagged requests it can do (contacts, lists, questions); Yes runs it as an @Homa request with the message's photos.
  *   3.80: Homa's offers and their notifications go only to people Homa is turned on for (Paul for now).
  *   3.79: Homa offers instead of acting on untagged chat ("Want me to add…?" with Yes / No; homa_offer). Messages tagged @Paul or @Shana get no offer. Memory learning on unless paused.
  *   3.78: Homa reads all app data (Paul's call): address book, gift ideas, mailings, every family message. Per-person private items stay private.
@@ -2186,8 +2187,8 @@ function aiConvo_(t, manual) {
     var cs = cmt.filter(function (c) { return c.table === 'Messages' && c.ref === m.id; }), newest = [m.time].concat(cs.map(function (c) { return c.time; })).sort().pop();
     // Paul's rule (3.79): a message addressed to a parent (@Shana) is for them, so Homa offers nothing on it (memory still learns);
     // a message tagged @Homa already went to Homa as a request.
-    var addressed = homaAddressed_(m.text);
-    return { id: m.id, time: m.time, from: m.from, text: m.text, asked: m.kind === 'question' ? (m.tags || 'the other parent') : '', answerKind: m.kind === 'question' ? m.answerType : '', isNew: newest > last && !addressed,
+    var addressed = homaAddressed_(m.text), pics = rows_('Photos').filter(function (x) { return x.table === 'Messages' && x.ref === m.id && (!x.mime || /^image\//.test(x.mime)); }).length;
+    return { id: m.id, time: m.time, from: m.from, text: m.text, photos: pics, asked: m.kind === 'question' ? (m.tags || 'the other parent') : '', answerKind: m.kind === 'question' ? m.answerType : '', isNew: newest > last && !addressed,
       replies: cs.map(function (c) { return { who: c.who, time: c.time, text: c.system === 'answer' && m.answerType === 'time' ? t12_(c.text) : c.text, isAnswer: c.system === 'answer' }; }) };
   });
   if (!threads.some(function (x) { return x.isNew; })) return { actions: [] };
@@ -2202,7 +2203,7 @@ function aiConvo_(t, manual) {
     .concat(rows_('ai_requests').filter(function (q) { return q.status === 'question'; }).map(function (q) { return { id: q.id, kind: 'question', askedOf: q.who, question: q.question }; }));
   var S = { type: 'string' }, o = function (props) { return { type: 'object', additionalProperties: false, required: Object.keys(props), properties: props }; },
       strs = function (keys) { var x = {}; keys.forEach(function (k) { x[k] = S; }); return x; };
-  var schema = o({ actions: { type: 'array', items: o({ thread_id: S, offer: S, summary: S, forPerson: S,
+  var schema = o({ actions: { type: 'array', items: o({ thread_id: S, offer: S, summary: S, forPerson: S, request: S,
     events: { type: 'array', items: o(strs(['title', 'category', 'date', 'allDay', 'endDate', 'start', 'end', 'people', 'location', 'house', 'dropoff', 'pickup', 'notes'])) },
     todos: { type: 'array', items: o(strs(['type', 'title', 'amount', 'due', 'assignee', 'repeat', 'house', 'kid', 'notes'])) },
     schoolRuns: { type: 'array', items: o({ key: S, who: S }) },
@@ -2211,6 +2212,7 @@ function aiConvo_(t, manual) {
     'You are not pushy: you never change anything on your own here. When a conversation settles a concrete plan that is not already in the app, you offer to add it, and nothing is saved unless a parent taps Yes. Examples: asked "What time are you coming home today?" and Paul answered 6:30 PM: offer an event "Paul home" today at 18:30 with people Paul, category Family. ' +
     'Asked "Are you picking the kids up?" and the answer was Yes: set that school run (from schoolRuns, by key) to the person who answered. Someone agreed to buy or do something: add a to-do for them.\n' +
     'Only act on things that were clearly answered or agreed, in threads marked isNew. Never act on open questions, maybes or jokes. Never duplicate anything in "plan", "alreadyAdded" or "alreadyOffered". Most of the time return no actions.\n' +
+    'Requests: when a parent\'s new message (in a thread marked isNew) asks for something that is not one of the plans above, such as adding or updating a contact or address, putting someone on a mailing or card list, changing a list or recipe, or a question about the family\'s records, leave events, todos, schoolRuns and dinners empty and set request to a complete instruction for you to carry out later, written as the parent would ask it ("Add Doug and his wife Erin Higgins to contacts as new, tag Paul work, and add them to the Christmas card 2026 mailing"); if the message has photos, end it with "Use the attached photo(s)." Then offer is a short question ("Want me to add Doug and Erin to contacts and the Christmas card list?"). Do not answer or do it now. Otherwise request is "".\n' +
     'Dinners: when someone says they are making dinner (or taking tonight, or answers who is cooking), add a dinners entry with that date and cook set to them ("away" is a name only if someone says they will not be home for dinner; otherwise ""). Use dates from "dinners".\n' +
     '"myPosts" are notes and questions you posted earlier. When a thread answers or settles one of them, put its id in resolves so it can be cleared from the Feed, even if nothing needs adding to the plan.\n' +
     'Family: ' + people.map(function (p) { return p.name + (p.kind === 'kid' ? ' (kid)' : ''); }).join(', ') + '. Ride options: ' + rides_().join(', ') + '. Today is ' + nice_(t) + ' (' + t + '), time ' + now_().slice(11, 16) + '. ' +
@@ -2231,6 +2233,15 @@ function aiConvo_(t, manual) {
     (a.dinners || []).forEach(function (x) { if (!isDate_(x.date) || x.date < t || x.date > addDays_(t, 7)) return; var cook = one_(x.cook, ADULTS), away = one_(x.away, ADULTS); if (!cook && !away) return;
       var mid = monday_(x.date) + '-' + DAYS[dow_(x.date)], mrow = get_('Menus', mid); if (!mrow) { weekAdd_(monday_(x.date)); mrow = get_('Menus', mid); } if (!mrow) return;
       var upd = { id: mid }; if (cook) upd.cook = cook; if (away) upd.away = away; ops.push({ t: 'Menus', row: upd }); refs.push(['Menus', mid]); });
+    var req = txt_(a.request, 1500);
+    if (!ops.length && req && aiUseFor_().indexOf(th.from) >= 0) {
+      // Something only Homa can do (contacts, lists, questions): offer it; Yes runs it as an @Homa request with the message's photos.
+      var rid = id_(), rask = txt_(a.offer, 300) || 'Want me to take care of that?';
+      put_('Settings', { id: 'app|homa.offer|' + rid, value: JSON.stringify({ state: 'pending', kind: 'request', time: now_(), thread: th.id, request: req + '\n\nOriginal message from ' + th.from + ': ' + String(th.text || '').slice(0, 2000), summary: txt_(a.summary, 300) || rask, who: th.from }) });
+      put_('Messages', { id: 'homa-offer-' + rid, ref: 'homa-offer|' + rid, from: 'Assistant', time: now_(), visibility: 'adults', kind: '', tags: '', text: rask });
+      aiUseFor_().forEach(function (p) { if (ADULTS.indexOf(p) >= 0 && pref_(p, 'ai')) notify_(p, 'Homa', rask); });
+      out.push(rask); return;
+    }
     if (!ops.length) return;
     // Offer instead of acting: the plan waits in Settings until a parent taps Yes (homaOffer_).
     var snippet = th.from + ': ' + th.text + th.replies.slice(-2).map(function (c) { return ' / ' + c.who + ': ' + c.text; }).join('');
@@ -2258,6 +2269,13 @@ function homaOffer_(b, me) {
   try { rec = row && JSON.parse(row.value); } catch (e) { rec = null; }
   if (!rec) return { ok: false, error: 'That offer is no longer available.' };
   if (rec.state !== 'pending') return { offer: rec.state };
+  if (b.accept && rec.kind === 'request') {
+    // The app runs it through the normal @Homa path, so the result shows in the chat like any request.
+    var photos = rows_('Photos').filter(function (x) { return x.table === 'Messages' && x.ref === rec.thread && x.fileId && (!x.mime || /^image\//.test(x.mime)); }).slice(0, 3).map(function (x) {
+      try { var bl = DriveApp.getFileById(x.fileId).getBlob(); return 'data:' + (bl.getContentType() || 'image/jpeg') + ';base64,' + Utilities.base64Encode(bl.getBytes()); } catch (e) { console.error(e); return ''; } }).filter(function (d) { return d && d.length < 8000000; });
+    rec.state = 'accepted'; rec.by = me; rec.at = now_(); put_('Settings', { id: row.id, value: JSON.stringify(rec) });
+    return { offer: 'run', request: rec.request, photos: photos };
+  }
   if (b.accept) {
     write_({ ops: rec.ops || [] }, 'Assistant');
     put_('ai_requests', { id: id_(), time: now_(), who: rec.who || me, text: String(rec.text || '').slice(0, 500), source: 'Conversation', status: 'done', summary: txt_(rec.summary, 300), question: '', answer: '', refs: JSON.stringify(rec.refs || []) });
