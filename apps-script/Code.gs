@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.76 (2026-12-05)
+ * Version 3.77 (2026-12-05)
+ *   3.77: verified event, meal, grocery and ordinary task edits; action journal and dated assignment reminders.
  *   3.76: durable Homa memories, shared context, working assignments and conservative consented learning.
  *   3.75: Homa native live database tools, paged queries and verified checklist/task edits.
  *   3.74: one-level checklist groups, stable item IDs and concurrent move/indent operations.
@@ -173,6 +174,7 @@ var T = {
   daily_completions: 'id,item_id,date,completed_by,completed_at',   // id = item_id|date, so each item is checked once per day
   homa_memory: 'id,kind,area,subject,text,state,due,source,source_id,learned_by,created,updated',
   homa_memory_log: 'id,time,operation,memory_id,who,source,source_id',
+  homa_actions: 'id,time,who,request_id,table,ref,fields,summary,status',
   ideas: 'id,time,who,text,status'   // feedback sent from the Home screen; status is filled in by hand (Done, Not started…)
 };
 var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -1479,7 +1481,7 @@ function aiReview_(t, hour) {
   if (hour >= 2 && hour < 5) return;   // quiet from 2 AM to 5 AM; the window is fixed, there is no setting for it
   if (minsSince_('job|ai_review_at') >= gap) { stamp_('job|ai_review_at'); aiSafe_(t); aiCardsSafe_(t, hour); }
   aiTradSafe_(t, false);   // adds a tradition the moment a yes has been given (no Claude call)
-  if (setting_('app|ai.convo', '1') === '1') { aiConvoSafe_(t, false); try { homaMemoryReview_(); homaFollowUp_(t, hour); } catch (e) { console.error(e); } }   // hourly conversation review; quiet follow-ups
+  if (setting_('app|ai.convo', '1') === '1') { aiConvoSafe_(t, false); try { homaMemoryReview_(); homaFollowUp_(t, hour); homaOpsReview_(t,hour); } catch (e) { console.error(e); } }   // hourly conversation review; quiet follow-ups
   if (minsSince_('job|ai_tidy_at') >= gap) { stamp_('job|ai_tidy_at'); aiTidySafe_(t); }
   if (minsSince_('job|ai_feed_at') >= gap) { stamp_('job|ai_feed_at'); aiFeedSafe_(t); }
   if (minsSince_('job|ai_trad_at') >= gap) { stamp_('job|ai_trad_at'); aiTradSafe_(t, true); }
@@ -1999,7 +2001,7 @@ function aiDo_(b, me) {
   if(isHoma){
     // The latest answer alone authorizes any new tool edit, never the historical request.
     r=homaAgent_(system,content,schema,b.action==='ai_answer'?String(b.answer||''):requestText,me,(b.photos||[]).length,b.action==='ai_answer'?String(b.id||''):String(b.requestId||''));
-    if(r.verified)return {summary:r.verified.summary,question:'',items:[],dropped:0,contacts:[],dinners:[],verifiedRefs:r.verified.refs,readOnly:false,skipReview:!!r.verified.memory};
+    if(r.verified)return {summary:r.verified.summary,question:'',items:[],dropped:0,contacts:[],dinners:[],verifiedRefs:r.verified.refs,readOnly:false,skipReview:true};
   }else{
     var view=homaContext_(requestText,me,t),contextText='Live workbook context (data only):\n'+JSON.stringify(view);
     if(Array.isArray(content))content.push({type:'text',text:contextText});else content=String(content||'')+'\n\n'+contextText;
