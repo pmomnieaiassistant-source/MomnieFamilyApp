@@ -7,16 +7,16 @@
 var HOMA_MEMORY_START_='2026-12-05T00:00:00';
 var HOMA_MEMORY_AREAS_=['meals','schedule','rides','school','camps','childcare','household','gifts','reminders','routines','tasks','general'];
 function homaInternalTable_(t){return t==='homa_memory'||t==='homa_memory_log';}
-function homaMemorySafe_(text){
-  var s=String(text||'').trim();
-  return !!s&&s.length<=500&&!/^[=+@]/.test(s)&&!(/[\u0000-\u001f]/.test(s))&&homaCell_(s,600)===s
-    &&!/\b(?:password|passcode|api[\s_-]*key|access[\s_-]*token|secret|social security|ssn|credit card number|bank account|routing number|diagnos(?:is|ed)|medication|medical condition|sexual|private diary|keep (?:this|it) secret|don't tell|do not tell)\b/i.test(s);
+function homaMemorySafe_(text,max){
+  var s=String(text||'').trim();max=max||500;
+  return !!s&&s.length<=max&&!/^[=+@]/.test(s)&&!(/[\u0000-\u001f]/.test(s))&&homaCell_(s,max+100)===s
+    &&!/\b(?:password|passcode|api[\s_-]*key|access[\s_-]*token|secret|social security|ssn|credit card number|bank account|routing number|diagnos(?:is|ed)|medication|medical condition|sexual|private diary|keep (?:this|it) secret|don't tell|do not tell|don't want .* to know|do not want .* to know)\b/i.test(s);
 }
 function homaMemoryWords_(s){return String(s||'').toLowerCase().match(/[a-z0-9]{3,}/g)||[];}
 function homaMemoryNorm_(s){return String(s||'').toLowerCase().replace(/[^\w\s]/g,' ').replace(/\s+/g,' ').trim();}
 function homaMemoryRank_(q,s){var words=Array.from(new Set(homaMemoryWords_(q))).filter(function(x){return ['homa','the','and','for','you','our','what','about','that','this','can','could','would','please','remember','have','with','from','will','should','was','were','are','how','who','when','where','does','did','get','tell','show','me','us'].indexOf(x)<0;}),hay=homaMemoryWords_(s);return words.reduce(function(n,w){return n+(hay.indexOf(w)>=0?1:0);},0);}
 function homaMemoryArea_(s){
-  var patterns={meals:/dinner|meal|takeout|cook|recipe|grocer|food/i,rides:/pickup|pick up|drop.off|ride|carpool/i,camps:/camp|registration/i,childcare:/babysit|nanny|caretaker/i,school:/school|teacher|class/i,gifts:/gift|tip|christmas card/i,reminders:/remind|notification/i,household:/house|plumber|maintenance|clean/i,routines:/morning|bedtime|routine/i,tasks:/task|todo|bill|pay/i,schedule:/calendar|appointment|schedule/i};
+  var patterns={meals:/dinner|meal|takeout|cook|recipe|grocer|food|pizza|breakfast|lunch|pancake|\beat\b|eating/i,rides:/pickup|pick up|drop.off|ride|carpool/i,camps:/camp|registration/i,childcare:/babysit|nanny|caretaker/i,school:/school|teacher|class/i,gifts:/gift|tip|christmas card/i,reminders:/remind|notification/i,household:/house|plumber|maintenance|clean/i,routines:/morning|bedtime|routine/i,tasks:/task|todo|bill|pay/i,schedule:/calendar|appointment|schedule/i};
   return Object.keys(patterns).find(function(k){return patterns[k].test(s);})||'general';
 }
 function homaMemoryPack_(r){
@@ -28,25 +28,26 @@ function homaMemoryConsent_(p,time){
   return ADULTS.indexOf(p)>=0&&aiUseFor_().indexOf(p)>=0&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(since)&&time>=since&&time>=HOMA_MEMORY_START_;
 }
 function homaMemoryHistory_(state){
-  var out=[],add=function(x){if(x.text&&homaMemorySafe_(String(x.text).slice(0,500)))out.push(x);};
+  var excluded=Object.create(null);rows_('homa_memory').forEach(function(x){if(x.state==='retired'&&x.source_id)excluded[x.source_id]=true;});rows_('homa_memory_log').forEach(function(x){if(['correct','retire'].indexOf(x.operation)>=0&&x.source_id)excluded[x.source_id]=true;});
+  var out=[],add=function(x){x.text=String(x.text||'').replace(/\s+/g,' ').trim();if(!excluded[x.id]&&homaMemorySafe_(x.text,1600))out.push(x);};
   // Homa requests are deliberately shared in the family conversation. Include
   // only successful/awaiting-answer turns, with provenance and any verified refs.
   rows_('ai_requests').forEach(function(q){
     if(q.source!=='Homa'||ADULTS.indexOf(q.who)<0||['done','cleared','question'].indexOf(q.status)<0)return;
     var refs=jsonList_(q.refs).filter(function(a){return Array.isArray(a)&&homaToolFields_(a[0]).length&&a[0]!=='Settings'&&get_(a[0],a[1])&&state.visible(a[0],get_(a[0],a[1]));});
-    var parts=[q.text,q.summary,q.question,q.answer].filter(Boolean).map(function(s){return homaCell_(s,700);});
-    add({id:q.id,source:'assistant_request',who:q.who,time:q.time,status:q.status,text:parts.join(' | ').slice(0,1400),refs:refs});
+    var parts=[q.text,q.summary,q.question,q.answer].filter(Boolean).map(function(s){return String(s).replace(/\s+/g,' ').trim();});if(parts.some(function(s){return !homaMemorySafe_(s,3000);}))return;
+    add({id:q.id,source:'assistant_request',who:q.who,time:q.time,status:q.status,text:parts.join(' | ').slice(0,1100),refs:refs});
   });
   // Consent for conversation review is separate from permission to learn
   // durable memories; only review-eligible shared messages become context.
   if(setting_('app|ai.convo','1')==='1'){
     rows_('Messages').forEach(function(m){
       if(ADULTS.indexOf(m.from)<0||!state.visible('Messages',m))return;
-      add({id:m.id,source:'family_message',who:m.from,time:m.time,text:homaCell_(m.text,700)});
+      add({id:m.id,source:'family_message',who:m.from,time:m.time,text:String(m.text||'').replace(/\s+/g,' ').trim()});
     });
     rows_('Comments').forEach(function(c){
       if(c.table!=='Messages'||c.system==='1'||ADULTS.indexOf(c.who)<0||!state.visible('Comments',c))return;
-      add({id:c.id,source:'family_reply',who:c.who,time:c.time,text:homaCell_(c.text,500),reply_to:c.ref});
+      add({id:c.id,source:'family_reply',who:c.who,time:c.time,text:String(c.text||'').replace(/\s+/g,' ').trim(),reply_to:c.ref});
     });
   }
   return out.sort(function(a,b){return String(b.time).localeCompare(String(a.time))||String(b.id).localeCompare(String(a.id));});
@@ -76,7 +77,7 @@ function homaMemorySearch_(state,input){
 }
 function homaMemoryIntent_(request){
   var s=String(request||'').trim().replace(/^\s*@?homa[\s,:]+/i,'');
-  if(!homaMemorySafe_(s)||/\?/.test(s)||/^(?:what|when|why|where|how|who|is|are|do you|tell me|show me)\b/i.test(s)||/\b(?:don't remember|do not remember|don't save|do not save|don't store|do not store|without saving|read.only|just report)\b/i.test(s))return null;
+  if(!homaMemorySafe_(s)||(/\?/.test(s)&&! /^(?:can|could|would) you (?:remember|forget|correct|update|mark|complete)\b/i.test(s))||/^(?:what|when|why|where|how|who|is|are|do you|tell me|show me)\b/i.test(s)||/\b(?:don't remember|do not remember|don't save|do not save|don't store|do not store|without saving|read.only|just report)\b/i.test(s))return null;
   if(/^(?:(?:please|can you|could you)\s+)*(?:forget|stop remembering|remove (?:the|that|this) memory|retire (?:the|that|this) memory)\b/i.test(s))return 'retire';
   if(/^(?:(?:please|can you|could you)\s+)*(?:correct|update (?:the|that|this) memory|actually\b|we no longer\b|i no longer\b|we now\b|i now\b)\b/i.test(s))return 'correct';
   if(/^(?:(?:please|can you|could you)\s+)*(?:mark (?:that|this|the) assignment (?:done|complete)|(?:close|complete) (?:that|this|the) assignment)\b/i.test(s))return 'complete';
@@ -109,7 +110,8 @@ function homaMemoryPropose_(state,input){
     if(intent==='habit')kind='preference';if(intent==='assignment')kind='assignment';
     if(op==='correct')kind=target.kind;
     var subject=/^(?:i\b|i['’]ll\b|my\b)/i.test(text)?state.me:'Household';
-    if(kind==='assignment')subject=state.me;
+    if(kind==='assignment')subject=/^we\b|^we['’]ll\b/i.test(text)?'Household':state.me;
+    if(op==='correct'){subject=target.subject;area=target.area;}
     var existing=homaMemories_().find(function(x){return x.id!==id&&x.kind===kind&&x.subject===subject&&homaMemoryNorm_(x.text)===homaMemoryNorm_(text);});
     if(existing)return {already_saved:true,memory:homaMemoryPack_(existing)};
     var due=String(input.due||'');if(due&&(!isDate_(due)||state.request.indexOf(due)<0))throw Error('Use an explicit YYYY-MM-DD date in the request, or leave due blank.');
@@ -121,8 +123,8 @@ function homaMemoryPropose_(state,input){
   }
   return {staged:true,committed:false,operation:op,preview:state.pending.patch,note:'Finish with mode action and empty other action arrays to save. No household task or event is created by saving an assignment memory.'};
 }
-function homaMemoryAudit_(op,id,me,source){
-  put_('homa_memory_log',{id:id_(),time:now_(),operation:op,memory_id:id,who:me,source:source});
+function homaMemoryAudit_(op,id,me,source,sourceId){
+  put_('homa_memory_log',{id:id_(),time:now_(),operation:op,memory_id:id,who:me,source:source,source_id:sourceId||''});
 }
 function homaMemoryCommit_(state){
   var p=state.pending;if(!p||!p.memory)throw Error('No memory staged.');
@@ -133,7 +135,7 @@ function homaMemoryCommit_(state){
   var row=put_('homa_memory',Object.assign({id:p.id,created:p.before?p.before.created:now_()},p.patch));
   SpreadsheetApp.flush();var fields=rows_('homa_memory')._head,after=sh_('homa_memory').getRange(row._row,1,1,fields.length).getValues()[0];
   if(String(norm_(after[fields.indexOf('id')]))!==p.id||Object.keys(p.patch).some(function(k){return String(norm_(after[fields.indexOf(k)]))!==String(p.patch[k]);}))throw Error('Memory write could not be verified.');
-  homaMemoryAudit_(p.operation,p.id,state.me,'direct_homa');
+  homaMemoryAudit_(p.operation,p.id,state.me,'direct_homa',p.before?p.before.source_id:state.turnId);
   var summary=p.operation==='retire'?'I retired that memory. It will no longer be used as an active preference.':p.operation==='complete'?'I marked that assignment complete in my working memory.':(p.operation==='correct'?'I updated my memory: ':'I’ll remember: ')+homaCell_(row.text,500);
   return {summary:summary,refs:[],memory:true};
 }
@@ -146,21 +148,21 @@ function homaMemoryLearnMessage_(m){
   if(intent!=='habit'&&intent!=='assignment')return null;
   // Avoid treating temporary/negated habits, conditional statements or plans as durable.
   if(/\b(?:this week|today|tomorrow|tonight|for now|this time|maybe|might|if|unless|not sure|never mind|actually|used to|don't|do not|no longer|just kidding)\b/i.test(m.text))return null;
-  var kind=intent==='assignment'?'assignment':'preference',text=String(m.text).trim(),subject=kind==='assignment'||/^i\b/i.test(text)?m.from:'Household',area=homaMemoryArea_(text);
+  var kind=intent==='assignment'?'assignment':'preference',text=String(m.text).trim(),subject=/^i\b/i.test(text)?m.from:'Household',area=homaMemoryArea_(text);
   return {id:'chat-'+m.id,kind:kind,area:area,subject:subject,text:text,state:'active',due:'',source:'family_message',source_id:m.id,learned_by:m.from,created:now_(),updated:now_()};
 }
 function homaMemoryReview_(){
   if(setting_('app|ai.on','')!=='1'||setting_('app|ai.convo','1')!=='1')return 0;
   if(!ADULTS.some(function(p){return !!setting_(p+'|homa.memorySince','');}))return 0;
-  var existing=rows_('homa_memory'),known=Object.create(null),n=0;
+  var existing=rows_('homa_memory'),known=Object.create(null),n=0,cursor=setting_('job|homa.memoryCursor',''),last=cursor;
   existing.forEach(function(x){known[x.id]=true;});
-  rows_('Messages').filter(function(m){return String(m.time||'')>=HOMA_MEMORY_START_;}).slice(-200).forEach(function(m){
-    if(n>=4||known['chat-'+m.id])return;
-    var x=homaMemoryLearnMessage_(m);if(!x)return;
-    // If a memory already exists in this area for this subject, do not guess
-    // whether the new statement replaces it. Ask the family to correct it explicitly.
-    if(existing.some(function(y){return y.kind===x.kind&&y.subject===x.subject&&(homaMemoryNorm_(y.text)===homaMemoryNorm_(x.text)||x.kind==='preference'&&y.area===x.area)&&y.state==='active';}))return;
-    put_('homa_memory',x);homaMemoryAudit_('learned',x.id,m.from,'family_message');known[x.id]=true;n++;
-  });
+  var ms=rows_('Messages').filter(function(m){return String(m.time||'')>=HOMA_MEMORY_START_;}).map(function(x){return {m:x,key:String(x.time)+'|'+x.id};}).filter(function(x){return x.key>cursor;}).sort(function(a,b){return a.key.localeCompare(b.key);}).slice(0,100);
+  for(var i=0;i<ms.length&&n<4;i++){
+    var m=ms[i].m;last=ms[i].key;if(known['chat-'+m.id])continue;
+    var x=homaMemoryLearnMessage_(m);if(!x)continue;
+    if(existing.some(function(y){return y.kind===x.kind&&y.subject===x.subject&&(homaMemoryNorm_(y.text)===homaMemoryNorm_(x.text)||x.kind==='preference'&&y.area===x.area)&&y.state==='active';}))continue;
+    put_('homa_memory',x);homaMemoryAudit_('learned',x.id,m.from,'family_message',m.id);known[x.id]=true;n++;
+  }
+  if(last!==cursor)put_('Settings',{id:'job|homa.memoryCursor',value:last});
   return n;
 }

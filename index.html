@@ -3481,7 +3481,7 @@ async function assistApply(plan, meta, req) {
     // An answered question is settled: the plan is updated, the card leaves the Feed, and the log keeps the record.
     if (status === 'done') toast(summary || 'Updated');
     return write({ t: 'ai_requests', row: { id: req.id, status: status === 'done' ? 'cleared' : status, summary: summary || req.summary, question: plan.question || '', answer: meta.answer, refs: JSON.stringify(refs) } }); }
-  return write({ t: 'ai_requests', row: { id: nid(), time: stamp(), who: ME, text: meta.text, source: meta.source, status, summary, question: plan.question || '', answer: '', refs: JSON.stringify(made) } });
+  return write({ t: 'ai_requests', row: { id: meta.requestId || nid(), time: stamp(), who: ME, text: meta.text, source: meta.source, status, summary, question: plan.question || '', answer: '', refs: JSON.stringify(made) } });
 }
 /** The composer, shared by the quick assistant and the Assistant page: a text box, photos, Send. */
 const askComposer = (src, rows) => `<textarea data-askdraft rows="${rows || 4}" placeholder="Ask or tell me anything: plans, dinners, a to-do, a flier…" aria-label="Message to the assistant">${esc(ASK_DRAFT)}</textarea>
@@ -3518,9 +3518,10 @@ A.askPhoto = () => { const inp = document.createElement('input'); inp.type = 'fi
 A.askPicDrop = v => { ASK_PICS.splice(+v, 1); refresh(); };
 A.askSend = async src => { const text = ASK_DRAFT.trim(), pics = ASK_PICS.slice(); if (text.length < 4 && !pics.length) return toast('Tell the assistant what you need.'); if (ASK_BUSY) return;
   ASK_BUSY = 'new'; refresh();
-  try { const r = await api('ai_do', { text, photos: pics, source: src, today: TODAY, now: nowHM() }), plan = r.plan || {};
+  const requestId=nid();
+  try { const r = await api('ai_do', { text, photos: pics, source: src, today: TODAY, now: nowHM(), requestId }), plan = r.plan || {};
     if (plan.error) toast(plan.error); else { const said = text || (pics.length === 1 ? '(sent a photo)' : '(sent ' + pics.length + ' photos)');
-      const meta = { text: said, source: src }; await assistApply(plan, meta); ASK_DRAFT = ''; ASK_PICS = []; if(!plan.readOnly)aiConvoSoon();
+      const meta = { text: said, source: src, requestId }; await assistApply(plan, meta); ASK_DRAFT = ''; ASK_PICS = []; if(!plan.readOnly&&!plan.skipReview)aiConvoSoon();
       ASK_LAST = (S.ai_requests.filter(q => q.who === ME).sort((a, b) => (b.time || '').localeCompare(a.time || ''))[0] || {}).id || '';
       // The photos it worked from go on everything it made, as a comment (a photo a contact came from goes on that household instead).
       const forContacts = new Set((plan.contacts || []).map(c => (c.photo || 0) - 1).filter(i => i >= 0)), rest = pics.filter((p, i) => !forContacts.has(i));
@@ -3533,7 +3534,7 @@ A.askSend = async src => { const text = ASK_DRAFT.trim(), pics = ASK_PICS.slice(
 A.askAnswer = async id => { const q = byId('ai_requests', id), answer = (ANS_DRAFT[id] || '').trim(); if (!q || ASK_BUSY) return; if (!answer) return toast('Type your answer first.');
   ASK_BUSY = id; refresh();
   try { const r = await api('ai_answer', { id, answer, today: TODAY, now: nowHM() }), plan = r.plan || {};
-    if (plan.error) toast(plan.error); else { await assistApply(plan, { answer }, q); delete ANS_DRAFT[id]; if(!plan.readOnly)aiConvoSoon(); } }
+    if (plan.error) toast(plan.error); else { await assistApply(plan, { answer }, q); delete ANS_DRAFT[id]; if(!plan.readOnly&&!plan.skipReview)aiConvoSoon(); } }
   catch (e) { toast(e.message); }
   ASK_BUSY = ''; refresh(); };
 document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.askans; if (k) ANS_DRAFT[k] = e.target.value; });

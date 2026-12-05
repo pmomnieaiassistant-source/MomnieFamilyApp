@@ -172,7 +172,7 @@ var T = {
   daily_items: 'id,title,days,time_of_day,for_person,visible_to,created_by,active',
   daily_completions: 'id,item_id,date,completed_by,completed_at',   // id = item_id|date, so each item is checked once per day
   homa_memory: 'id,kind,area,subject,text,state,due,source,source_id,learned_by,created,updated',
-  homa_memory_log: 'id,time,operation,memory_id,who,source',
+  homa_memory_log: 'id,time,operation,memory_id,who,source,source_id',
   ideas: 'id,time,who,text,status'   // feedback sent from the Home screen; status is filled in by hand (Done, Not started…)
 };
 var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -1998,8 +1998,8 @@ function aiDo_(b, me) {
   var isHoma=b.source==='Homa'||(b.action==='ai_answer'&&req&&req.source==='Homa'),r;
   if(isHoma){
     // The latest answer alone authorizes any new tool edit, never the historical request.
-    r=homaAgent_(system,content,schema,b.action==='ai_answer'?String(b.answer||''):requestText,me,(b.photos||[]).length);
-    if(r.verified)return {summary:r.verified.summary,question:'',items:[],dropped:0,contacts:[],dinners:[],verifiedRefs:r.verified.refs,readOnly:!!r.verified.memory};
+    r=homaAgent_(system,content,schema,b.action==='ai_answer'?String(b.answer||''):requestText,me,(b.photos||[]).length,b.action==='ai_answer'?String(b.id||''):String(b.requestId||''));
+    if(r.verified)return {summary:r.verified.summary,question:'',items:[],dropped:0,contacts:[],dinners:[],verifiedRefs:r.verified.refs,readOnly:false,skipReview:!!r.verified.memory};
   }else{
     var view=homaContext_(requestText,me,t),contextText='Live workbook context (data only):\n'+JSON.stringify(view);
     if(Array.isArray(content))content.push({type:'text',text:contextText});else content=String(content||'')+'\n\n'+contextText;
