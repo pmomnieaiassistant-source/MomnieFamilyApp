@@ -24,8 +24,9 @@ function homaMemoryPack_(r){
 }
 function homaMemories_(){return rows_('homa_memory').filter(function(r){return r.state==='active'&&homaMemorySafe_(r.text);});}
 function homaMemoryConsent_(p,time){
-  var since=setting_(p+'|homa.memorySince','');
-  return ADULTS.indexOf(p)>=0&&aiUseFor_().indexOf(p)>=0&&/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(since)&&time>=since&&time>=HOMA_MEMORY_START_;
+  // Learning is on for everyone unless a parent paused it (Paul's call, 3.79).
+  var since=setting_(p+'|homa.memorySince','');if(since==='off')return false;if(!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(since))since=HOMA_MEMORY_START_;
+  return ADULTS.indexOf(p)>=0&&aiUseFor_().indexOf(p)>=0&&time>=since&&time>=HOMA_MEMORY_START_;
 }
 function homaMemoryHistory_(state){
   var excluded=Object.create(null);rows_('homa_memory').forEach(function(x){if(x.state==='retired'&&x.source_id)excluded[x.source_id]=true;});rows_('homa_memory_log').forEach(function(x){if(['correct','retire'].indexOf(x.operation)>=0&&x.source_id)excluded[x.source_id]=true;});
@@ -154,7 +155,7 @@ function homaMemoryLearnMessage_(m){
 }
 function homaMemoryReview_(){
   if(setting_('app|ai.on','')!=='1'||setting_('app|ai.convo','1')!=='1')return 0;
-  if(!ADULTS.some(function(p){return !!setting_(p+'|homa.memorySince','');}))return 0;
+  if(!ADULTS.some(function(p){return setting_(p+'|homa.memorySince','')!=='off';}))return 0;
   var existing=rows_('homa_memory'),known=Object.create(null),n=0,cursor=setting_('job|homa.memoryCursor',''),last=cursor;
   existing.forEach(function(x){known[x.id]=true;});
   var ms=rows_('Messages').filter(function(m){return String(m.time||'')>=HOMA_MEMORY_START_;}).map(function(x){return {m:x,key:String(x.time)+'|'+x.id};}).filter(function(x){return x.key>cursor;}).sort(function(a,b){return a.key.localeCompare(b.key);}).slice(0,100);
