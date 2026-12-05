@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.77 (2026-12-05)
+ * Version 3.78 (2026-12-05)
+ *   3.78: Homa reads all app data (Paul's call): address book, gift ideas, mailings, every family message. Per-person private items stay private.
  *   3.77: verified event, meal, grocery and ordinary task edits; action journal and dated assignment reminders.
  *   3.76: durable Homa memories, shared context, working assignments and conservative consented learning.
  *   3.75: Homa native live database tools, paged queries and verified checklist/task edits.
@@ -1874,8 +1875,8 @@ function houseClean_(x) {
   return e.title ? e : null;
 }
 var AI_KINDS_ = { events: ['Events', evClean_], todos: ['Todos', todoClean_], activities: ['Activities', actClean_], caretaker: ['Childcare', careClean_], schooldays: ['SchoolCal', schoolClean_], housecards: ['HouseCards', houseClean_] };
-// Homa's live workbook view: explicit operational fields, never arbitrary
-// Settings values, private gifts, raw address book data, GPS coordinates or file bytes.
+// Homa's live workbook view: every app table (Paul's call, 3.78), including the address book and gift ideas.
+// Never arbitrary Settings values or file bytes; items one parent keeps private stay out of the shared chat.
 // Build from server-side rows, not a possibly stale browser cache.
 var HOMA_READ_FIELDS_ = {
   People:'id,name,kind,schoolId,workDays,workStart,workEnd,birthday,extDays',
@@ -1883,9 +1884,9 @@ var HOMA_READ_FIELDS_ = {
   Activities:'id,name,kids,days,start,end,from,until,location,teacher,dropoff,pickup,house,notes',
   Overrides:'id,ref,date,dropoff,pickup,cancelled',
   Events:'id,title,date,endDate,allDay,start,end,category,people,house,location,dropoff,pickup,notes,proposal,proposedBy,proposedTo,vacation',
-  Caretakers:'id,name,relationship,roster,drive,rate,unpaid,pay,payDay,weekly',
+  Caretakers:'id,name,relationship,phone,roster,birthday,drive,rate,unpaid,notes,pay,payDay,weekly',
   Childcare:'id,date,start,end,task,place,kids,roster,notes,confirmedId,paidAmount,paidOn,createdBy',
-  Birthdays:'id,name,date', Lists:'id,time,by,title,items',
+  Birthdays:'id,name,date,notes', Lists:'id,time,by,title,items',
   Vacations:'id,name,where,from,to,people,notes',
   Camps:'id,name,kids,from,to,days,start,end,cost,costPer,location,description,status,notes,addedBy,created,signup,deposit,depositDue,balance,balanceDue,kind,campId',
   Annuals:'id,name,from,to,when,where,notes,years,remind',
@@ -1910,7 +1911,10 @@ var HOMA_READ_FIELDS_ = {
   notes:'id,time,who,text', places:'id,name,radius',
   daily_items:'id,title,days,time_of_day,for_person,visible_to,created_by,active',
   daily_completions:'id,item_id,date,completed_by,completed_at',
-  Mailings:'id,title,tags,created,status,notes', MailItems:'id,mailing,status,at,by,mailedOn',
+  Mailings:'id,title,tags,created,status,notes,included,excluded', MailItems:'id,mailing,household,status,at,by,mailedOn',
+  Households:'id,style,addressee,family,together,formal,superformal,street,street2,city,state,zip,country,company,tags,notes,confirmedOn,updatedOn,anniversary',
+  Contacts:'id,household,title,first,last,role,phone,email,birthday,notes',
+  gifts:'id,recipient,added_by,name,description,url,assigned_to,created_at', ideas:'id,time,who,text,status',
   NeedsReview:'id,recipe,ingredient,closest,action'
 };
 var HOMA_FOCUS_ = {
@@ -1923,7 +1927,8 @@ var HOMA_FOCUS_ = {
   Menus:/dinner|meal|menu|cook|food/i, Recipes:/recipe|dinner|meal|cook|ingredient/i,
   Groceries:/grocery|groceries|shopping|ingredient/i, GroceryList:/grocery|groceries|shopping/i,
   HouseCards:/house|maintenance|repair|upkeep/i, Annuals:/tradition|annual|holiday/i,
-  Birthdays:/birthday/i, MailItems:/mail|card|envelope/i, Mailings:/mail|card|envelope/i,
+  Birthdays:/birthday/i, Households:/contact|address|live|lives|moved|family|families|card|envelope|phone|email|town|street/i, Contacts:/contact|address|live|lives|moved|phone|email|cell|birthday|who is|who's/i,
+  gifts:/gift|present|christmas|birthday|wish/i, MailItems:/mail|card|envelope/i, Mailings:/mail|card|envelope/i,
   Messages:/said|asked|message|conversation|chat|agreed/i, ai_requests:/said|asked|assistant|homa|conversation/i,
   ai_rules:/rule|remember|preference|reminder/i, Activity:/history|activity|usage|changed|audit/i
 };
@@ -1937,13 +1942,13 @@ function homaShared_(value) {
   var a=list_(value);return !a.length||ADULTS.every(function(p){return a.indexOf(p)>=0;});
 }
 function homaContext_(request, me, today) {
-  var q=String(request||''), now=now_(), snap={asOf:now,requester:me,scope:'Shared operational records only. Each table reports included and eligible row counts; omitted rows are not evidence of absence. Blank fields mean not recorded. Credentials, private gifts, private-audience records, raw contact details and raw GPS are not supplied.',tables:{},protected:{},derived:{}};
+  var q=String(request||''), now=now_(), snap={asOf:now,requester:me,scope:'All family app records, including the address book and gift ideas. Each table reports included and eligible row counts; omitted rows are not evidence of absence. Blank fields mean not recorded. Items one parent keeps private and recognizable credentials are not supplied. Gift ideas are often surprises: never mention them where the kids could see.',tables:{},protected:{},derived:{}};
   var starts={}; ADULTS.forEach(function(p){starts[p]=setting_(p+'|beta.analysisSince','');});
-  var consent=function(who,time){return ADULTS.indexOf(who)<0||(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(starts[who]||'')&&String(time||'')>=starts[who]);};
+  var consent=function(){return true;};   // every family message is in scope (Paul's call, 3.78)
   var messages={};rows_('Messages').forEach(function(m){if(consent(m.from,m.time))messages[m.id]=1;});
   var daily={};rows_('daily_items').forEach(function(x){if(homaShared_(x.visible_to))daily[x.id]=1;});
   var visibleActivity=function(a){return a.type==='ai' ? homaShared_(a.audience||setting_('app|ai.who','Paul')) : homaShared_(a.audience);};
-  var allowedRef=function(t,id){if(!t)return true;if(['gifts','Contacts','Households','Settings','ideas'].indexOf(t)>=0)return false;if(t==='Messages')return !!messages[id];if(t==='daily_items')return !!daily[id];if(t==='Activity'||t==='ai_rules')return false;return Object.prototype.hasOwnProperty.call(HOMA_READ_FIELDS_,t);};
+  var allowedRef=function(t,id){if(!t)return true;if(t==='Settings')return false;if(t==='Messages')return !!messages[id];if(t==='daily_items')return !!daily[id];if(t==='Activity'||t==='ai_rules')return false;return Object.prototype.hasOwnProperty.call(HOMA_READ_FIELDS_,t);};
   var include=function(t,x){
     if(t==='Messages')return !!messages[x.id];
     if(t==='Activity')return visibleActivity(x)&&allowedRef(x.table,x.ref);
@@ -1970,11 +1975,6 @@ function homaContext_(request, me, today) {
     }
     remaining-=used;snap.tables[k]={eligible:raw.length,included:packed.length,complete:packed.length===raw.length&&!clipped,rows:packed};
   });
-  // Keep the address book local. Only aggregated directory/mailing facts are supplied.
-  snap.protected.Households={count:rows_('Households').length,note:'Address book contents stay local.'};
-  snap.protected.Contacts={count:rows_('Contacts').length,note:'Names, addresses, phone numbers and emails are not exported as a directory.'};
-  snap.protected.gifts={note:'Surprise gift records excluded from shared chat.'};
-  snap.protected.ideas={note:'Internal development feedback excluded.'};
   // Safe, known shared settings and the requesting parent's own Today preferences.
   var settings={};rows_('Settings').forEach(function(s){
     if(/^app\|(?:draftDay|ai\.(?:on|convo|every|topics|use|who|card))$/.test(s.id)||s.id.indexOf(me+'|beta.today.')===0&&/^(?:cook|away|partnerWork|birthdays|tasks|messages|rides|care|conflicts|proposals|vacations|weather|work|plan|ai)$/.test(s.id.slice((me+'|beta.today.').length))){
@@ -2016,7 +2016,7 @@ function aiDo_(b, me) {
   var rules = 'What each list is for: events = one-time plans (category School, Work, Kids, Family, or Medical for doctor, dentist, therapy and other medical appointments, a kid\'s included); activities = things that repeat weekly (lessons, sports, clubs), with a slot per day; todos = tasks and bills (type "bill" needs an amount; repeat is like "1 month" or "6 months"); ' +
     'caretaker = asking a babysitter or caretaker to babysit, pick up or bring kids somewhere (task: babysit, pick up or bring to; roster: Boston or Cape); schooldays = school calendar entries (kind: off = no school, half = half day with end = dismissal time, event = school is on); housecards = house info or upkeep that repeats every N months; ' +
     'dinners = what the family is eating for dinner on a night ("tacos Monday, salmon Tuesday", a week of dinners): one entry per night with its date. recipeId: the recipe from the list above when it is clearly the same dish ("tacos" matches "Chicken Tacos"); otherwise recipeId "" and newRecipe = a short, nicely capitalised name for the dish (e.g. "Shrimp Scampi"). For nights that are not a dish to cook (eating out, takeout, leftovers, at Grandma\'s, fend for yourself) use note (e.g. "Eating out") with recipeId and newRecipe "". A day named without a date means the next one from today (today counts); "next week" means the week after this one. Dinners go only in dinners, never in events or todos. ' +
-    'contacts = the family\'s address book: someone moved, a new or changed cell or email, a birthday, a new family to add, a holiday card or envelope with a return address. You do not see the address book: just report who and what was said, and the app will match it and let them check. ' + CONTACT_RULES_ + '\n' +
+    'contacts = the family\'s address book: someone moved, a new or changed cell or email, a birthday, a new family to add, a holiday card or envelope with a return address. The address book is in the data for answering questions; for a change, report who and what was said, and the app will match it and let them check. ' + CONTACT_RULES_ + '\n' +
     'Photos may be attached (a flier, an invitation, a schedule, a card or envelope): read them like typed text and make the items they describe.\n' +
     'Dates are YYYY-MM-DD, times 24-hour HH:MM. Work out relative dates from today. Use only names from the lists above. Fill only what is said or clearly implied; use "" for anything else. Never invent details.\n' +
     'For kids\' events and activities, "I\'ll take them" means dropoff is the person asking. ' +

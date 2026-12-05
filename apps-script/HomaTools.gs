@@ -7,7 +7,7 @@
 function homaToolPolicy_(me) {
   var starts={}, daily={}, messages={}, privRules={};
   ADULTS.forEach(function(p){starts[p]=setting_(p+'|beta.analysisSince','');});
-  var consent=function(who,time){return ADULTS.indexOf(who)<0||(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(starts[who]||'')&&String(time||'')>=starts[who]);};
+  var consent=function(){return true;};   // every family message is in scope (3.78)
   rows_('Messages').forEach(function(m){if(consent(m.from,m.time)&&(!m.visibility||m.visibility==='adults'||m.visibility==='all'||homaShared_(m.visibility)))messages[m.id]=1;});
   rows_('daily_items').forEach(function(x){if(homaShared_(x.visible_to))daily[x.id]=1;});
   rows_('ai_rules').forEach(function(x){if(homaShared_(x.audience))privRules[x.id]=1;});
@@ -79,7 +79,7 @@ function homaToolQuery_(state,input){
   result.rows=out;result.offset=off;result.next_offset=off+out.length<matches.length?off+out.length:null;result.complete=result.next_offset===null&&off===0&&!out.some(function(x){return x.truncatedFields;});return result;
 }
 function homaToolCatalog_(state){
-  return {tables:Object.keys(HOMA_READ_FIELDS_).concat(['Settings']).map(function(t){return {table:t,fields:homaToolFields_(t)};}),protected:{Contacts:'directory count only',Households:'directory count only',gifts:'private surprises excluded',ideas:'internal excluded'},directoryCounts:{Contacts:rows_('Contacts').length,Households:rows_('Households').length},note:'Only shared eligible records. Settings is allowlisted. Dates are local YYYY-MM-DD, times HH:MM. Filters are case-insensitive; counts include all matching eligible rows. For dates, use ISO strings. Query Lists.items for nested checklists.'};
+  return {tables:Object.keys(HOMA_READ_FIELDS_).concat(['Settings']).map(function(t){return {table:t,fields:homaToolFields_(t)};}),note:'All family app records, including the address book (Households = addresses, Contacts = people, linked by household) and gift ideas (often surprises: never mention them where the kids could see). Items one parent keeps private are left out. Settings is allowlisted. Dates are local YYYY-MM-DD, times HH:MM. Filters are case-insensitive; counts include all matching eligible rows. For dates, use ISO strings. Query Lists.items for nested checklists.'};
 }
 function homaToolSchedule_(input){
   var start=String(input.start||today_()),days=Math.min(14,Math.max(1,Math.floor(Number(input.days)||7)));
