@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.79 (2026-12-05)
+ * Version 3.80 (2026-12-05)
+ *   3.80: Homa's offers and their notifications go only to people Homa is turned on for (Paul for now).
  *   3.79: Homa offers instead of acting on untagged chat ("Want me to add…?" with Yes / No; homa_offer). Messages tagged @Paul or @Shana get no offer. Memory learning on unless paused.
  *   3.78: Homa reads all app data (Paul's call): address book, gift ideas, mailings, every family message. Per-person private items stay private.
  *   3.77: verified event, meal, grocery and ordinary task edits; action journal and dated assignment reminders.
@@ -2236,7 +2237,7 @@ function aiConvo_(t, manual) {
     var oid = id_(), ask = txt_(a.offer, 300) || 'Want me to add this? ' + txt_(a.summary, 280);
     put_('Settings', { id: 'app|homa.offer|' + oid, value: JSON.stringify({ state: 'pending', time: now_(), thread: th.id, ops: ops, refs: refs, summary: txt_(a.summary, 300), who: one_(a.forPerson, people.map(function (p) { return p.name; })) || th.from, text: snippet.slice(0, 500) }) });
     put_('Messages', { id: 'homa-offer-' + oid, ref: 'homa-offer|' + oid, from: 'Assistant', time: now_(), visibility: 'adults', kind: '', tags: '', text: ask });
-    ADULTS.forEach(function (p) { if (pref_(p, 'ai')) notify_(p, 'Homa', ask); });
+    aiUseFor_().forEach(function (p) { if (ADULTS.indexOf(p) >= 0 && pref_(p, 'ai')) notify_(p, 'Homa', ask); });   // only people who have Homa (3.80)
     out.push(ask);
   });
   return { actions: out };
@@ -2252,6 +2253,7 @@ function homaOffers_() {
 }
 /** A parent's Yes or No on one of Homa's offers. Yes saves the plan exactly as offered. */
 function homaOffer_(b, me) {
+  if (aiUseFor_().indexOf(me) < 0) return { ok: false, error: 'Homa is not turned on for you.' };
   var id = String(b.id || ''), row = get_('Settings', 'app|homa.offer|' + id), rec;
   try { rec = row && JSON.parse(row.value); } catch (e) { rec = null; }
   if (!rec) return { ok: false, error: 'That offer is no longer available.' };
