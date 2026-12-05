@@ -4,7 +4,7 @@
 
 **Do not add What's new splashes** unless Paul asks for one (Paul's call, Dec 5 2026). The notes below explain how they work if he does.
 
-**Homa is Paul-only for now** (`app|ai.use` = `Paul`) until Paul and Shana sort out how it should work. Shana sees a plain two-person "Chat" tab with no Homa messages. Don't turn it back on for her unless Paul asks.
+**Homa is Paul-only for now** (`app|ai.use` = `Paul`) until Paul and Shana sort out how it should work. Shana sees a "Homa is coming soon" card on the Homa tab instead of the chat. Don't turn it back on for her unless Paul asks.
 
 **Add a splash when** people will notice something new they can use or that behaves differently: a new feature, a new screen or button, a changed way of doing something familiar (for example a new post type, the assistant asking new kinds of questions, a new Home page).
 
