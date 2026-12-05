@@ -139,7 +139,7 @@ var T = {
   Camps: 'id,name,kids,from,to,days,start,end,cost,costPer,location,description,link,status,notes,addedBy,created,signup,deposit,depositDue,balance,balanceDue,kind,campId',   // kind camp = the directory entry (details); kind session = a booking of that camp (campId, kids, from/to, payments)   // signup: sign-up date; deposit/balance: amounts due on depositDue/balanceDue (each becomes a to-do and shows on the Planner)   // school-break camps; days like "Mon, Tue"; costPer total, week or day; status idea or booked
   Households: 'id,style,addressee,family,together,formal,superformal,street,street2,city,state,zip,country,company,tags,notes,confirmedOn,askedOn,updatedOn,anniversary',   // contacts by address; style picks the envelope name (family / together / formal / superformal / custom = addressee). Never sent to the assistant.
   Contacts: 'id,household,title,first,last,role,phone,email,birthday,notes',
-  Mailings: 'id,title,tags,created,status,notes',   // a mailing (e.g. Christmas cards 2027) goes to every household with any of its tags (blank = everyone); status active or done
+  Mailings: 'id,title,tags,created,status,notes,included,excluded',   // a mailing (e.g. Christmas cards 2027) goes to every household with any of its tags (blank = everyone); status active or done
   MailItems: 'id,mailing,household,status,at,snap,by,claimed,mailedOn',   // by/claimed: who has it in an envelope session right now (a claim lasts 20 minutes from their last activity)
     // one household in a mailing: status sent or skipped; snap = envelope name and address as written, to flag later edits   // people in a household (role adult or kid); birthday YYYY-MM-DD, or MM-DD when the year is unknown   // people away from..to (blank people = the whole family): their usual school, work, activities and dinners are skipped   // checklists: items is JSON [{t: text, d: 1 when ticked, by}]
   Annuals: 'id,name,from,to,when,where,link,notes,years,remind',   // annual traditions: things we like to do each year (month and day repeat); years = the years we went
@@ -535,9 +535,23 @@ function listMerge_(json, op) {
   if(op&&op.add&&!op.add.k)op.add.k=id_();
   return JSON.stringify(checklistApply(its,op||{}));
 }
+function mailMember_(m,h) {
+  return !!m && !!h && list_(m.excluded).indexOf(h.id)<0 && (list_(m.included).indexOf(h.id)>=0 || !list_(m.tags).length || list_(h.tags).some(function(x){return list_(m.tags).indexOf(x)>=0;}));
+}
+function mailMemberRow_(row,op,me) {
+  var m=get_('Mailings',row.id), h=get_('Households',op.household);
+  if(!m||!h||typeof op.add!=='boolean')throw new Error('Invalid mailing recipient.');
+  if(!op.add){
+    var it=rows_('MailItems').find(function(x){return x.mailing===m.id&&x.household===h.id;}),cut=Utilities.formatDate(new Date(Date.now()-CLAIM_MIN*60000),tz_(),"yyyy-MM-dd'T'HH:mm:ss");
+    if(it&&it.status!=='sent'&&it.by&&it.by!==me&&it.claimed&&it.claimed>cut)throw new Error('Someone else is addressing this envelope right now.');
+  }
+  var inc=list_(m.included).filter(function(x){return x!==h.id;}),exc=list_(m.excluded).filter(function(x){return x!==h.id;});
+  (op.add?inc:exc).push(h.id);
+  return {id:m.id,included:inc.join(','),excluded:exc.join(',')};
+}
 // Inline mailing status edits use the same lock as envelope claims and other writes.
 function mailStatusRow_(row, me, expected) {
-  if (['sent', 'skipped', ''].indexOf(row.status) < 0 || !row.id || !get_('Mailings', row.mailing) || !get_('Households', row.household)) throw new Error('Invalid mailing status or recipient.');
+  if (['sent', 'skipped', ''].indexOf(row.status) < 0 || !row.id || !mailMember_(get_('Mailings',row.mailing),get_('Households',row.household))) throw new Error('Invalid mailing status or recipient.');
   var it = rows_('MailItems').find(function (i) { return i.mailing === row.mailing && i.household === row.household; });
   var cut = Utilities.formatDate(new Date(Date.now() - CLAIM_MIN * 60000), tz_(), "yyyy-MM-dd'T'HH:mm:ss");
   if (it && it.status !== 'sent' && it.by && it.by !== me && it.claimed && it.claimed > cut) throw new Error('Someone else is addressing this envelope right now.');
@@ -552,7 +566,7 @@ function mailDateRows_(ops) {
   (ops || []).forEach(function(op) {
     if (!op.mailDate) return;
     var row = op.row || {}, p = op.mailDate, date = row.mailedOn, it = get_('MailItems',row.id);
-    if (op.t !== 'MailItems' || op.del || !it || seen[row.id] || it.mailing !== p.mailing || it.household !== p.household || it.status !== 'sent' || !get_('Mailings',it.mailing) || !get_('Households',it.household)) throw new Error('An envelope is no longer addressed. Refresh and try again.');
+    if (op.t !== 'MailItems' || op.del || !it || seen[row.id] || it.mailing !== p.mailing || it.household !== p.household || it.status !== 'sent' || !mailMember_(get_('Mailings',it.mailing),get_('Households',it.household))) throw new Error('An envelope is no longer addressed. Refresh and try again.');
     seen[row.id] = true;
     if (typeof date !== 'string' || (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0,10) !== date || date > today_()))) throw new Error('Choose a valid mailing date, today or earlier.');
     if ((it.mailedOn || '') !== p.previous || (it.at || '') !== p.at || (it.snap || '') !== p.snap) throw new Error('An envelope changed on another device. Refresh and try again.');
@@ -571,7 +585,9 @@ function write_(b, me) {
       if (r && op.t === 'Photos' && r.fileId) photoTrash_(r.fileId);
     } else {
       var row = op.row || {};
+      if(op.t==='Mailings' && op.mailMember) row=mailMemberRow_(row,op.mailMember,me);
       if (op.t === 'MailItems' && op.mailStatus) row = mailStatusRow_(row, me, op.mailExpected);
+      if(op.t==='MailItems' && row.status!==undefined && !mailMember_(get_('Mailings',row.mailing || (get_('MailItems',row.id)||{}).mailing),get_('Households',row.household || (get_('MailItems',row.id)||{}).household))) throw new Error('This recipient was removed from the mailing.');
       var isNew = !row.id || !get_(op.t, row.id), c = cols_(op.t);
       if (op.t === 'Lists' && op.listOp && !isNew) row = { id: row.id, items: listMerge_(get_('Lists', row.id).items, op.listOp) };   // one tick or one new item, applied to the newest copy
       if (isNew) {
@@ -1238,7 +1254,7 @@ function mailTodos_() {
   items.forEach(function (i) { (byM[i.mailing] = byM[i.mailing] || {})[i.household] = i; });
   mailings.forEach(function (m) {
     ids[m.id] = 1;
-    var tg = list_(m.tags), mine = hhs.filter(function (h) { return !tg.length || list_(h.tags).some(function (x) { return tg.indexOf(x) >= 0; }); }), left = 0;
+    var mine = hhs.filter(function(h){return mailMember_(m,h);}), left = 0;
     mine.forEach(function (h) { var it = (byM[m.id] || {})[h.id]; if (!it || it.status !== 'sent') left++; });
     var outstanding = m.status !== 'done' && left > 0, title = 'Address envelopes: ' + m.title + ' (' + left + ' to go)';
     ADULTS.forEach(function (who) {
@@ -1266,7 +1282,7 @@ function mailClaim_(b, me) {
   if (b.release) return {};
   var want = b.n === 'all' ? 100000 : Math.max(1, parseInt(b.n, 10) || 25), got = [], held = {};
   (b.ids || []).forEach(function (hid) {
-    hid = String(hid); if (got.length >= want || !get_('Households', hid)) return;
+    hid = String(hid); if (got.length >= want || !mailMember_(m,get_('Households',hid))) return;
     var it = byH[hid];
     if (it && it.status === 'sent') return;
     if (it && it.by && it.by !== me && it.claimed && it.claimed > cut) { held[it.by] = (held[it.by] || 0) + 1; return; }

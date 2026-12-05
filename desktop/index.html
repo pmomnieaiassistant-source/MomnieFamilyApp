@@ -510,7 +510,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.15 desktop preview · Dec 5, 2026';
+const APP_VERSION = '17.16 desktop preview · Dec 5, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -857,7 +857,8 @@ const NEWROW = { Messages: () => ({ from: ME, time: stamp() }), Comments: () => 
 function applyOps(ops) {
   (ops || []).forEach(o => { if (!o || !o.t) return; const tb = S[o.t] || (S[o.t] = []);
     if (o.del) { S[o.t] = tb.filter(x => x.id !== String(o.del)); return; }
-    const r = o.row || {}, ex = tb.find(x => x.id === String(r.id));
+    let r = o.row || {}; const ex = tb.find(x => x.id === String(r.id));
+    if(o.t==='Mailings' && o.mailMember && ex) r=mailMemberPatch(ex,o.mailMember.household,o.mailMember.add);
     // A new row starts with every column the tab has (blank), like rows from the Sheet, so code can rely on them.
     if (ex) Object.assign(ex, r); else tb.push(Object.assign(tb[0] ? Object.fromEntries(Object.keys(tb[0]).map(k => [k, ''])) : {}, NEWROW[o.t] ? NEWROW[o.t]() : {}, r)); });
 }
@@ -996,7 +997,14 @@ function bdayParse(v) { v = String(v || '').trim(); if (!v) return '';
 let CVIEW = 'households', CQ = '', CTAG = '', CMENU = false;
 // ----- Mailings: a round of envelopes (e.g. Christmas cards 2027) to every household with any of its tags (none = everyone) -----
 const allTags = () => [...new Set(S.Households.flatMap(tagsOf))].sort();
-const mailHH = m => { const tg = list(m.tags); return S.Households.filter(h => !tg.length || tagsOf(h).some(x => tg.includes(x))); };
+const mailMember = (m,h) => !!h && !list(m.excluded).includes(h.id) && (list(m.included).includes(h.id) || !list(m.tags).length || tagsOf(h).some(x => list(m.tags).includes(x)));
+const mailHH = m => S.Households.filter(h => mailMember(m,h));
+function mailMemberPatch(m, hid, add) {
+  const inc = new Set(list(m.included)), exc = new Set(list(m.excluded));
+  if (add) { exc.delete(hid); inc.add(hid); } else { inc.delete(hid); exc.add(hid); }
+  return { id: m.id, included: [...inc].join(','), excluded: [...exc].join(',') };
+}
+const mailMemberOp = (m,hid,add) => ({ t:'Mailings', row:mailMemberPatch(m,hid,add), mailMember:{ household:hid, add } });
 const mailItem = (m, h) => S.MailItems.find(x => x.mailing === m.id && x.household === h.id);
 const mailSnap = h => addrName(h) + ' | ' + addrLines(h).join(' / ');   // what went on the envelope
 const mailChanged = (it, h) => !!(it && it.status === 'sent' && it.snap && it.snap !== mailSnap(h));
@@ -1830,7 +1838,8 @@ async function saveRow(t, v) {
     if (!v.id && CAMP_AFTER) { const a = CAMP_AFTER; CAMP_AFTER = null; setTimeout(() => a.pick ? A.campPick(id) : campBookForm(id, a.kid, a.w), 350); } return r; }
   if (t === 'Contacts') { need((v.first || '').trim(), 'First name is required.'); return write({ t, row: Object.assign({}, v, { id: v.id || nid(), first: v.first.trim(), last: (v.last || '').trim(), birthday: bdayParse(v.birthday) }) }); }
   if (t === 'Mailings') { need((v.title || '').trim(), 'Give the mailing a name.'); const id = v.id || nid();
-    const r = await write({ t, row: Object.assign({}, v, { id, title: v.title.trim(), created: v.created || TODAY, status: v.status || 'active' }) }); if (!v.id) setTimeout(() => A.hhGo('mail:' + id), 250); return r; }
+    const row = Object.assign({}, v, { id, title: v.title.trim(), created: v.created || TODAY, status: v.status || 'active' }); delete row.included; delete row.excluded;
+    const r = await write({ t, row }); if (!v.id) setTimeout(() => A.hhGo('mail:' + id), 250); return r; }
   if (t === 'Households') { need([v.street, v.city].some(x => (x || '').trim()) || v.id, 'Add at least a street or a town.'); const id = v.id || nid();
     const r = await write({ t, row: Object.assign({}, v, { id, updatedOn: TODAY, addressee: v.style === 'custom' ? v.addressee || '' : v.addressee || '' }) }); if (!v.id) setTimeout(() => openCard('Households', id), 300);
     else { const h = byId('Households', id), hit = h && S.Mailings.filter(m => m.status !== 'done' && mailChanged(mailItem(m, h), h)); if (hit && hit.length) setTimeout(() => toast(`Heads up: you already addressed ${hit.map(m => m.title).join(', ')} with the old details`), 400); }
@@ -1942,7 +1951,7 @@ const CARD = {
       kv('Tags', tagsOf(h).join(', ')) + kv('Last confirmed', h.confirmedOn ? fmtDate(h.confirmedOn) + ', ' + h.confirmedOn.slice(0, 4) : 'Not yet') + kv('Company', h.company) + kv('Notes', h.notes) +
       `<h3>People</h3>` + (ppl.map(c => rowLi('Contacts', c.id, cName(c) + (c.role === 'kid' ? ' (kid)' : ''), [c.birthday && 'Birthday ' + bdayTxt(c.birthday), c.phone, c.email].filter(Boolean).join(' · '))).join('') || '<div class="small muted">No one yet.</div>') +
       `<div class="actions"><button class="btn sm" data-a="hhAddPerson">${ic('plus', 16)}Add family member</button><button class="btn gray sm" data-a="hhCheck">${ic('image', 16)}Check address</button></div>` +
-      (() => { const ms = S.Mailings.filter(m => mailItem(m, h)); if (!ms.length) return '';
+      (() => { const ms = S.Mailings.filter(m => {const it=mailItem(m,h);return it && (mailMember(m,h)||it.mailedOn);}); if (!ms.length) return '';
         return `<h3>Mailings</h3>` + ms.map(m => { const it = mailItem(m, h), ch = mailChanged(it, h);
           return `<div class="kv"><span>${esc(m.title)}</span>${it.status === 'sent' ? (it.mailedOn ? 'Mailed ' + esc(mailDay(it.mailedOn)) + (it.at ? '<div class="small muted">Addressed ' + esc(mailDay(it.at)) + '</div>' : '') : 'Addressed ' + esc(mailDay(it.at))) : it.status === 'skipped' ? 'Skipped' : 'To go'}${ch ? ` <span class="chip bad">Changed since you addressed it</span><div class="small muted" style="white-space:normal;margin-top:4px">On the envelope: ${esc(it.snap)}</div>` : ''}</div>`; }).join(''); })() + std(); },
   Contacts(c) { const h = byId('Households', c.household);
@@ -2300,6 +2309,28 @@ function mailDateSave(el, clear) {
 }
 A.mMailSave = (v,el) => mailDateSave(el,false);
 A.mMailUndo = (v,el) => mailDateSave(el,true);
+// Individual recipient overrides apply only to this mailing; address-book tags stay intact.
+A.mAddRecipient = v => {
+  const m = byId('Mailings',v); if (!m) return;
+  const candidates = S.Households.filter(h => !mailMember(m,h)).sort((a,b)=>addrName(a).localeCompare(addrName(b)));
+  const d = sheet(`<h2>Add contacts to mailing</h2><div class="small muted">${esc(m.title)} · one envelope per household</div>
+    <div class="actions"><button class="btn" data-a="mNewRecipient" data-v="${esc(m.id)}">${ic('plus',16)}Create new contact</button></div>
+    <input type="search" placeholder="Search existing contacts" aria-label="Search existing contacts" style="margin:10px 0" id="mRecipientSearch">
+    <div id="mRecipientResults">${candidates.map(h=>`<button type="button" class="btn gray" style="width:100%;justify-content:flex-start;margin-bottom:6px;white-space:normal;text-align:left" data-a="mPickRecipient" data-m="${esc(m.id)}" data-v="${esc(h.id)}" data-search="${esc([addrName(h),addrLines(h).join(' '),hhPeople(h).map(cName).join(' ')].join(' ').toLowerCase())}">${ic('plus',16)}<span>${esc(addrName(h))}<span class="small muted" style="display:block">${esc(addrLines(h).join(', '))}</span></span></button>`).join('') || '<div class="small muted">All existing contacts are already included.</div>'}</div>`);
+  d.querySelector('#mRecipientSearch').addEventListener('input',e=>{const q=e.target.value.toLowerCase().trim();d.querySelectorAll('[data-search]').forEach(b=>b.style.display=b.dataset.search.includes(q)?'':'none');});
+};
+A.mPickRecipient = (v,el) => {
+  const m = byId('Mailings',el.dataset.m), h = byId('Households',v); if (!m || !h) return;
+  if (mailMember(m,h)) return toast('Already in this mailing.');
+  write(mailMemberOp(m,h.id,true)); el.remove(); toast('Added to mailing');
+};
+A.mNewRecipient = (v,el) => { const d=el.closest('dialog'); if(d)d.close(); A.cNew(v); };
+A.mRemoveRecipient = (v,el) => {
+  const m=byId('Mailings',el.dataset.m), h=byId('Households',el.dataset.h); if(!m||!h||!mailMember(m,h))return;
+  if(mailHeld(m,h))return toast('Someone else is addressing this envelope right now.');
+  if(!confirm('Remove '+addrName(h)+' from '+m.title+'? Their contact and any recorded mailing history will be kept.'))return;
+  const d=el.closest('dialog'); if(d)d.close(); write(mailMemberOp(m,h.id,false)); toast('Removed from mailing');
+};
 // Quick status changes from the mailing list, without entering an envelope session.
 A.mStatus = (v, el) => {
   const m = byId('Mailings', el.dataset.m), h = byId('Households', el.dataset.h);
@@ -2308,12 +2339,12 @@ A.mStatus = (v, el) => {
   const it = mailItem(m, h), current = (it || {}).status || '', changed = mailChanged(it, h);
   const choices = [['sent', it && it.mailedOn ? 'Addressed (remove mailing date)' : changed ? 'Addressed at current address' : 'Addressed'], ['skipped', 'Skipped'], ['', 'To go']];
   sheet(`<h2>Mailing status</h2><div class="small muted">${esc(addrName(h))} · ${esc(m.title)}</div>
-    <div class="actions" style="flex-direction:column">${current === 'sent' ? `<button class="btn" data-a="mMailOne" data-m="${esc(m.id)}" data-h="${esc(h.id)}">${it.mailedOn ? 'Edit mailed date · ' + esc(mailDay(it.mailedOn)) : 'Mark mailed'}</button>` : ''}${choices.map(([k, label]) => `<button type="button" class="btn ${k === 'sent' ? '' : 'gray'}" data-a="mStatusSet" data-m="${esc(m.id)}" data-h="${esc(h.id)}" data-v="${k}" ${k === current && !changed && !(it && it.mailedOn) ? 'disabled' : ''}>${esc(label)}${k === current && !changed && !(it && it.mailedOn) ? ' (current)' : ''}</button>`).join('')}<button class="btn gray" data-a="close">Cancel</button></div>`);
+    <div class="actions" style="flex-direction:column">${current === 'sent' ? `<button class="btn" data-a="mMailOne" data-m="${esc(m.id)}" data-h="${esc(h.id)}">${it.mailedOn ? 'Edit mailed date · ' + esc(mailDay(it.mailedOn)) : 'Mark mailed'}</button>` : ''}${choices.map(([k, label]) => `<button type="button" class="btn ${k === 'sent' ? '' : 'gray'}" data-a="mStatusSet" data-m="${esc(m.id)}" data-h="${esc(h.id)}" data-v="${k}" ${k === current && !changed && !(it && it.mailedOn) ? 'disabled' : ''}>${esc(label)}${k === current && !changed && !(it && it.mailedOn) ? ' (current)' : ''}</button>`).join('')}<button class="btn danger" data-a="mRemoveRecipient" data-m="${esc(m.id)}" data-h="${esc(h.id)}">Remove from mailing</button><button class="btn gray" data-a="close">Cancel</button></div>`);
 };
 A.mStatusSet = (status, el) => {
   if (!['sent', 'skipped', ''].includes(status)) return;
   const m = byId('Mailings', el.dataset.m), h = byId('Households', el.dataset.h), d = el.closest('dialog');
-  if (!m || !h || mailHeld(m, h)) { if (d) d.close(); return toast('That envelope is no longer available.'); }
+  if (!m || !h || !mailMember(m,h) || mailHeld(m, h)) { if (d) d.close(); return toast('That envelope is no longer available.'); }
   const prev = mailItem(m, h);
   if ((prev && prev.status || '') === status && !mailChanged(prev, h) && !(prev && prev.mailedOn)) { if (d) d.close(); return; }
   if (prev && prev.mailedOn && !confirm('Remove the recorded mailing date and change this status?')) return;
@@ -2441,7 +2472,7 @@ A.addrAccept = (v, el) => { const d = el.closest('dialog'), f = d._fix, h = byId
   const n = Object.keys(row).length - 3; write({ t: 'Households', row }); d.close(); toast(n ? `Updated ${n} field${n === 1 ? '' : 's'} · marked as confirmed` : 'Marked as confirmed');
   const hit = S.Mailings.filter(m => m.status !== 'done' && mailChanged(mailItem(m, byId('Households', h.id)), byId('Households', h.id))); if (n && hit.length) setTimeout(() => toast(`Heads up: you already addressed ${hit.map(m => m.title).join(', ')} with the old details`), 2700); };
 A.addrSame = (v, el) => { const d = el.closest('dialog'), f = d._fix; write({ t: 'Households', row: { id: f.id, confirmedOn: TODAY } }); d.close(); toast('Marked as confirmed'); };
-A.cNew = () => form('New contact', [F('first', 'First name'), F('last', 'Last name'),
+A.cNew = mailingId => form('New contact', [F('first', 'First name'), F('last', 'Last name'),
     F('street', 'Street'), F('street2', 'Apt, unit or PO box'), F('city', 'City or town'), F('state', 'State'), F('zip', 'Zip'), F('country', 'Country', 'text', null, { ph: 'United States' }),
     F('phone', 'Cell phone', 'tel'), F('email', 'Email'), F('birthday', 'Birthday', 'text', null, { ph: 'e.g. June 21, or 6/21/1985' }),
     F('_family', 'Family members (optional)', 'rows', null, { add: 'Add family member', init: () => [], noDur: 1,
@@ -2453,7 +2484,8 @@ A.cNew = () => form('New contact', [F('first', 'First name'), F('last', 'Last na
     const fam = (x._family || []).filter(r => (r.first || '').trim()).map(r => ({ id: nid(), household: hid, first: r.first.trim(), last: (r.last || '').trim() || last, role: r.role === 'Kid' ? 'kid' : 'adult', birthday: bdayParse(r.birthday) }));
     const ops = [{ t: 'Households', row: { id: hid, style: 'gtogether', street: x.street || '', street2: x.street2 || '', city: x.city || '', state: x.state || '', zip: x.zip || '', country: x.country || 'United States', tags: x.tags || '', updatedOn: TODAY } },
       { t: 'Contacts', row: { id: nid(), household: hid, first: x.first.trim(), last, role: 'adult', phone: x.phone || '', email: x.email || '', birthday: bdayParse(x.birthday) } }].concat(fam.map(row => ({ t: 'Contacts', row })));
-    await write(ops); setTimeout(() => openCard('Households', hid), 300); });
+    const m=mailingId && byId('Mailings',mailingId); if(m)ops.push(mailMemberOp(m,hid,true));
+    await write(ops); if(m)toast('Contact created and added to mailing'); else setTimeout(() => openCard('Households', hid), 300); });
 A.hhAddPerson = (v, el) => { const h = byId('Households', ctx(el).id); if (!h) return; editForm('Contacts', null, { household: h.id, last: (hhPeople(h)[0] || {}).last || '', role: 'adult' }); };
 A.vacEvent = (v, el) => { const r = byId('Vacations', ctx(el).id); if (!r) return; editForm('Events', null, { date: r.from >= TODAY ? r.from : (r.to || r.from) >= TODAY ? TODAY : r.from, vacation: '1', category: 'Family', people: vacWho(r).join(', '), allDay: '1' }); };
 A.workWk = v => { WORKWK = addDays(WORKWK || mondayOf(TODAY), +v); render(); };
@@ -2679,7 +2711,6 @@ function mailPage(id, back) {
     return `<button type="button" class="chip ${s2 === 'mailed' ? 'ok' : mailChanged(it,h) ? 'bad' : s2 === 'sent' ? 'ok' : ''}" style="flex-shrink:0;min-height:36px;cursor:pointer" data-a="mStatus" data-m="${esc(m.id)}" data-h="${esc(h.id)}" aria-label="${esc('Change mailing status for ' + addrName(h) + ': ' + label)}">${esc(label)} ${ic('down', 12)}</button>`; };
   return back + `<div class="box pbox" style="padding:16px"><div class="htitle" style="font-size:20px">${esc(m.title)}</div><div class="small muted">${esc(mailWho(m.tags))} · ${c.total} envelope${c.total === 1 ? '' : 's'}${m.status === 'done' ? ' · finished' : ''}</div>
       <div class="mbar" style="margin-top:10px"><i style="width:${pct}%"></i></div><div class="small" style="margin-top:6px"><b>${c.mailed}</b> mailed · <b>${c.ready}</b> addressed, not mailed · <b>${c.skip}</b> skipped · <b>${c.left}</b> to go${c.changed ? ` · <span class="red"><b>${c.changed}</b> changed after you addressed them</span>` : ''}</div></div>
-    <div class="box pbox" style="padding:16px"><div class="b">Mail envelopes</div><div class="small muted" style="margin-top:3px">${c.ready ? c.ready + ' addressed and waiting to be mailed.' : 'No addressed envelopes waiting to be mailed.'}</div><div class="actions"><button class="btn" data-a="mMailAll" data-v="${esc(m.id)}" ${c.ready ? '' : 'disabled'}>${ic('mail',16)}Mail all addressed${c.ready ? ' · ' + c.ready : ''}</button></div></div>
     <div class="box pbox" style="padding:16px"><div class="b">Start a session</div>
       <div class="small muted" style="margin-top:2px">Full-screen envelopes, one at a time. Tap the right side when it's addressed, the left to go back, swipe down to skip, up to edit. Skipped ones are kept for later.</div>
       ${mtags.length > 1 ? `<div class="lbl" style="margin-top:10px">Tags (optional)</div><div class="chips" style="flex-wrap:wrap;padding:4px 0 0">${mtags.map(x => `<button class="chip ${MS.tags.includes(x) ? 'on' : ''}" data-a="msTag" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>` : ''}
@@ -2688,7 +2719,9 @@ function mailPage(id, back) {
       <div class="lbl" style="margin-top:12px">Which envelopes</div>
       <div class="chips" style="flex-wrap:wrap;padding:4px 0 0">${[['both', 'All', c.left + c.skip], ['left', 'New', c.left], ['skipped', 'Skipped', c.skip]].map(([k, l, n]) => `<button class="chip ${MS.which === k ? 'on' : ''}" data-a="msWhichSet" data-v="${k}" ${k === 'skipped' && !n ? 'disabled style="opacity:.45"' : ''}>${l} · ${n}</button>`).join('')}</div>
       <div class="two" style="margin-top:10px"><div><label>How many</label><select data-c="msN">${[['10', '10'], ['25', '25'], ['50', '50'], ['all', 'All']].map(([k, l]) => `<option value="${k}" ${MS.n === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div><div></div></div>
-      <div class="actions"><button class="btn" data-a="mStart" data-v="${esc(m.id)}" ${q.length ? '' : 'disabled'}>${ic('mail', 16)}Start · ${q.length} envelope${q.length === 1 ? '' : 's'}</button></div></div>
+      <div class="actions"><button class="btn" data-a="mStart" data-v="${esc(m.id)}" ${q.length ? '' : 'disabled'}>${ic('mail', 16)}Start · ${q.length} envelope${q.length === 1 ? '' : 's'}</button></div>
+      <div style="border-top:1px solid var(--line);margin-top:14px;padding-top:12px"><div class="small muted">${c.ready} addressed, not mailed</div><div class="actions"><button class="btn" data-a="mMailAll" data-v="${esc(m.id)}" ${c.ready ? '' : 'disabled'}>${ic('mail',16)}Mark all addressed as mailed · ${c.ready}</button></div></div></div>
+    <div class="pad actions" style="margin-top:4px"><button class="btn gray" data-a="mAddRecipient" data-v="${esc(m.id)}">${ic('plus',16)}Add contacts to mailing</button></div>
     <div class="pad row" style="gap:6px;flex-wrap:wrap">${[['left', 'To go', c.left], ['skipped', 'Skipped', c.skip], ['sent', 'Addressed, not mailed', c.ready], ['mailed', 'Mailed', c.mailed], ['changed', 'Changed', c.changed], ['all', 'All', c.total]].filter(x => x[0] !== 'changed' || x[2]).map(([k, l, n]) => `<button class="chip ${MFILT === k ? 'on' : ''}" data-a="mFilt" data-v="${k}">${l} ${n}</button>`).join('')}</div>` +
     (MFILT === 'skipped' && c.skip ? `<div class="actions pad" style="margin-top:0"><button class="btn sm" data-a="mSkipped" data-v="${esc(m.id)}">${ic('mail', 16)}Go through the ${c.skip} skipped</button></div>` : '') +
     (shown.map(h => `<div class="box hcard" data-a="open" data-t="Households" data-id="${esc(h.id)}" data-nolink><div class="row" style="align-items:flex-start"><div class="grow" style="min-width:0"><div class="htitle">${esc(addrName(h))}</div><div class="small muted" style="margin-top:3px">${esc(addrLines(h).join(', ')) || '<span class="red">No address</span>'}</div>${mailChanged(mailItem(m,h),h) ? '<div class="small muted" style="margin-top:3px">Changed since you addressed it</div>' : ''}</div>${chipFor(h)}</div></div>`).join('') || '<div class="empty">Nothing here.</div>') +
