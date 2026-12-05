@@ -537,3 +537,7 @@ nav.bottom button[data-v="messages"].on>.ic{background:#294679;color:white}
 .b3-offer{display:flex;gap:8px;margin:6px 0 0 4px;flex-wrap:wrap}.b3-offer.done{display:block}
 #view .b3-chathead:has(.b3-helpbubble),body.b31-chat-layout #view .b3-chathead:has(.b3-helpbubble){max-height:none;overflow:visible}
 .b3-helpbubble{font-size:12.5px}
+/* Homa "coming soon" card for people Homa is not on for yet (17.25) */
+.b3-soon{margin:40px 20px;padding:32px 22px;text-align:center;background:white;border:1px solid var(--b2-border);border-radius:20px}
+.b3-soon-ic{display:inline-grid;place-items:center;width:60px;height:60px;border-radius:50%;background:var(--b2-blue);color:white;margin-bottom:12px}
+.b3-soon h2{margin:0 0 6px;font-size:20px;color:var(--b2-ink)}.b3-soon p{margin:0;color:var(--b2-muted);font-size:14px;line-height:1.4}

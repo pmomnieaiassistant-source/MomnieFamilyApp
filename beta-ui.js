@@ -17,7 +17,7 @@
   // Display both parents and the existing assistant records in one chronological conversation.
   // Keep the human-only timeline for the legacy agreement analyzer, so Homa never reviews its own outputs as instructions.
   // Homa is Paul-only for now (Paul's call, 17.24): people without the assistant see a plain two-person chat.
-  const chatName=()=>aiCanUse()?'Homa':'Chat';
+  const chatName=()=>'Homa';
   const homaTimeline=()=>!aiCanUse()?timeline():timeline().concat(
     S.Messages.filter(m=>m.from==='Assistant'&&m.text).flatMap(m=>[
       {id:'h:'+m.id,ref:m.id,who:'Homa',time:m.time,text:m.text,m,homaMessage:true},
@@ -64,7 +64,7 @@
   const myOpen = () => openItems().filter(x=>x.owner===ME||x.owner==='Unassigned'||String(x.owner||'').split(', ').includes(ME));
   const label = x => x.status==='resolved'?'Resolved':x.status==='in_progress'?'In progress':x.source==='Possible'?'Possible '+String(x.kind||'Question').toLowerCase():x.kind+' open';
   const link = (id,txt) => btn('betaJump',esc(txt),'data-v="'+esc(id)+'"');
-  const count = () => unseen().length;
+  const count = () => aiCanUse()?unseen().length:0;
   function badge() {const h=document.querySelector('nav.bottom button[data-v="messages"]');if(!h||!ME)return;const n=count();h.classList.add('homa-nav');let b=h.querySelector('.homa-unread');if(!b){b=document.createElement('i');b.className='homa-unread';h.append(b);}b.textContent=n?String(Math.min(n,99)):'';b.hidden=!n;h.setAttribute('aria-label',(aiCanUse()?'Homa family':'Family')+' chat: '+n+' unread');const sp=h.querySelector('span');if(sp&&sp.textContent!==chatName())sp.textContent=chatName();TITLES.messages=chatName();}
   function preview(full) {
     const latest=homaTimeline().slice(-2).reverse(), n=count(), o=openItems().length;
@@ -503,6 +503,8 @@
   // Keep the exact same textarea node across writes and live sync. Replacing a focused
   // input causes iOS Safari to dismiss/reopen the keyboard and jump the conversation.
   function paintConversation(v,chat){
+    // Homa is Paul-only for now (17.25): everyone else sees a Coming soon card instead of the chat.
+    if(!aiCanUse()){v.classList.remove('b3-chat-active');v.replaceChildren(parseHTML('<div class="b3-soon"><span class="b3-soon-ic">'+ic('spark',30)+'</span><h2>Homa is coming soon</h2><p>The family chat with Homa isn’t ready yet. Check back soon.</p></div>'));return;}
     const oldThread=chatScroll(),oldComposer=v.querySelector('.b3-composer'),oldHead=v.querySelector('.b3-chathead');
     const next=parseHTML(conversation());
     const oldAssistant=!!oldComposer?.classList.contains('b36-assist-composer'),newAssistant=B.tab==='assistant';if(oldAssistant!==newAssistant){v.replaceChildren(next);chatPinned=true;chatBottom();return;}
