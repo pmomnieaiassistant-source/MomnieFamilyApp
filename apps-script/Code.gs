@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.78 (2026-12-05)
+ * Version 3.79 (2026-12-05)
+ *   3.79: Homa offers instead of acting on untagged chat ("Want me to add…?" with Yes / No; homa_offer). Messages tagged @Paul or @Shana get no offer. Memory learning on unless paused.
  *   3.78: Homa reads all app data (Paul's call): address book, gift ideas, mailings, every family message. Per-person private items stay private.
  *   3.77: verified event, meal, grocery and ordinary task edits; action journal and dated assignment reminders.
  *   3.76: durable Homa memories, shared context, working assignments and conservative consented learning.
@@ -483,6 +484,8 @@ function route_(b, me) {
       return { plan: aiDo_(b, me) };
     case 'ai_after':   // the app calls this once a request has been saved: a quick review while things are fresh
       return { after: aiAfter_(isDate_(b.today) ? b.today : today_()) };
+    case 'homa_offer': // Yes / No on one of Homa's offers in the family chat
+      return homaOffer_(b, me);
     case 'ai_convo':   // after someone answers a question post: turn a settled plan into app items
       if (setting_('app|ai.on', '') !== '1' || setting_('app|ai.convo', '1') !== '1') return { convo: null };
       return { convo: aiConvoSafe_(today_(), false) };
@@ -2178,9 +2181,12 @@ function aiConvoSafe_(t, manual) { try { return aiConvo_(t, manual); } catch (e)
 function aiConvo_(t, manual) {
   var last = setting_('app|ai.convoLast', ''), since = addDays_(t, -3), people = rows_('People');
   var cmt = rows_('Comments').filter(function (c) { return c.system !== '1' && c.time >= since; });
-  var threads = rows_('Messages').filter(function (m) { return !/^(tradition|again|homa-followup\|)/.test(m.ref || '') && (m.time >= since || cmt.some(function (c) { return c.table === 'Messages' && c.ref === m.id; })); }).map(function (m) {
+  var threads = rows_('Messages').filter(function (m) { return !/^(tradition|again|homa-followup\||homa-offer\|)/.test(m.ref || '') && (m.time >= since || cmt.some(function (c) { return c.table === 'Messages' && c.ref === m.id; })); }).map(function (m) {
     var cs = cmt.filter(function (c) { return c.table === 'Messages' && c.ref === m.id; }), newest = [m.time].concat(cs.map(function (c) { return c.time; })).sort().pop();
-    return { id: m.id, time: m.time, from: m.from, text: m.text, asked: m.kind === 'question' ? (m.tags || 'the other parent') : '', answerKind: m.kind === 'question' ? m.answerType : '', isNew: newest > last,
+    // Paul's rule (3.79): a message addressed to a parent (@Shana) is for them, so Homa offers nothing on it (memory still learns);
+    // a message tagged @Homa already went to Homa as a request.
+    var addressed = homaAddressed_(m.text);
+    return { id: m.id, time: m.time, from: m.from, text: m.text, asked: m.kind === 'question' ? (m.tags || 'the other parent') : '', answerKind: m.kind === 'question' ? m.answerType : '', isNew: newest > last && !addressed,
       replies: cs.map(function (c) { return { who: c.who, time: c.time, text: c.system === 'answer' && m.answerType === 'time' ? t12_(c.text) : c.text, isAnswer: c.system === 'answer' }; }) };
   });
   if (!threads.some(function (x) { return x.isNew; })) return { actions: [] };
@@ -2189,25 +2195,26 @@ function aiConvo_(t, manual) {
   var plan = rows_('Events').filter(function (e) { return e.date >= t && e.date <= addDays_(t, 14); }).map(function (e) { return e.date + ' ' + (e.start || 'all day') + ' ' + evName_(e) + (e.people ? ' (' + e.people + ')' : ''); })
     .concat(rows_('Todos').filter(function (x) { return x.status !== 'Done'; }).slice(0, 40).map(function (x) { return 'To-do: ' + x.title + (x.assignee ? ' (' + x.assignee + ')' : ''); }));
   var done = rows_('ai_requests').filter(function (q) { return q.source === 'Conversation' && q.time >= since; }).map(function (q) { return q.summary; });
+  var offered = homaOffers_().filter(function (x) { return x.time >= since; }).map(function (x) { return x.summary + (x.state === 'declined' ? ' (declined: do not offer again)' : ' (already offered)'); });
   var dinners = []; for (var di = 0; di < 4; di++) { var dd2 = addDays_(t, di), mm = get_('Menus', monday_(dd2) + '-' + DAYS[dow_(dd2)]); dinners.push({ date: dd2, dinner: mm ? (dishName_(mm) || 'nothing planned') : 'nothing planned', cook: mm && mm.cook || '', notHome: mm && mm.away || '' }); }
   var myPosts = rows_('Activity').filter(function (a) { return a.type === 'ai' && !a.stack && a.state !== 'cleared' && a.time >= since; }).map(function (a) { return { id: a.id, kind: 'note', text: a.text }; })
     .concat(rows_('ai_requests').filter(function (q) { return q.status === 'question'; }).map(function (q) { return { id: q.id, kind: 'question', askedOf: q.who, question: q.question }; }));
   var S = { type: 'string' }, o = function (props) { return { type: 'object', additionalProperties: false, required: Object.keys(props), properties: props }; },
       strs = function (keys) { var x = {}; keys.forEach(function (k) { x[k] = S; }); return x; };
-  var schema = o({ actions: { type: 'array', items: o({ thread_id: S, summary: S, forPerson: S,
+  var schema = o({ actions: { type: 'array', items: o({ thread_id: S, offer: S, summary: S, forPerson: S,
     events: { type: 'array', items: o(strs(['title', 'category', 'date', 'allDay', 'endDate', 'start', 'end', 'people', 'location', 'house', 'dropoff', 'pickup', 'notes'])) },
     todos: { type: 'array', items: o(strs(['type', 'title', 'amount', 'due', 'assignee', 'repeat', 'house', 'kid', 'notes'])) },
     schoolRuns: { type: 'array', items: o({ key: S, who: S }) },
     dinners: { type: 'array', items: o({ date: S, cook: S, away: S }) }, resolves: { type: 'array', items: S } }) } });
   var system = 'You are the Assistant inside a family\'s home app. You read the family\'s recent conversations in the app (posts, replies, and answers to question posts). ' +
-    'When a conversation settles a concrete plan that is not already in the app, add it so nobody has to type it in. Examples: asked "What time are you coming home today?" and Paul answered 6:30 PM: add an event "Paul home" today at 18:30 with people Paul, category Family. ' +
+    'You are not pushy: you never change anything on your own here. When a conversation settles a concrete plan that is not already in the app, you offer to add it, and nothing is saved unless a parent taps Yes. Examples: asked "What time are you coming home today?" and Paul answered 6:30 PM: offer an event "Paul home" today at 18:30 with people Paul, category Family. ' +
     'Asked "Are you picking the kids up?" and the answer was Yes: set that school run (from schoolRuns, by key) to the person who answered. Someone agreed to buy or do something: add a to-do for them.\n' +
-    'Only act on things that were clearly answered or agreed, in threads marked isNew. Never act on open questions, maybes or jokes. Never duplicate anything in "plan" or "alreadyAdded". Most of the time return no actions.\n' +
+    'Only act on things that were clearly answered or agreed, in threads marked isNew. Never act on open questions, maybes or jokes. Never duplicate anything in "plan", "alreadyAdded" or "alreadyOffered". Most of the time return no actions.\n' +
     'Dinners: when someone says they are making dinner (or taking tonight, or answers who is cooking), add a dinners entry with that date and cook set to them ("away" is a name only if someone says they will not be home for dinner; otherwise ""). Use dates from "dinners".\n' +
     '"myPosts" are notes and questions you posted earlier. When a thread answers or settles one of them, put its id in resolves so it can be cleared from the Feed, even if nothing needs adding to the plan.\n' +
     'Family: ' + people.map(function (p) { return p.name + (p.kind === 'kid' ? ' (kid)' : ''); }).join(', ') + '. Ride options: ' + rides_().join(', ') + '. Today is ' + nice_(t) + ' (' + t + '), time ' + now_().slice(11, 16) + '. ' +
-    'Dates are YYYY-MM-DD, times 24-hour HH:MM; "today" in a thread means the day it was written. One action per thread: summary is one short past-tense sentence ("Added Paul home at 6:30 PM today."), forPerson is the person the plan is about (a name from the family, or ""). Use "" for anything not said.';
-  var r = claude_(system, JSON.stringify({ threads: threads, schoolRuns: runs, plan: plan, dinners: dinners, myPosts: myPosts, alreadyAdded: done }), schema, 'low');
+    'Dates are YYYY-MM-DD, times 24-hour HH:MM; "today" in a thread means the day it was written. One action per thread: offer is one short, friendly question in your own voice ("Want me to add Paul home at 6:30 PM today?"), summary is one short past-tense sentence for after a Yes ("Added Paul home at 6:30 PM today."), forPerson is the person the plan is about (a name from the family, or ""). Use "" for anything not said.';
+  var r = claude_(system, JSON.stringify({ threads: threads, schoolRuns: runs, plan: plan, dinners: dinners, myPosts: myPosts, alreadyAdded: done, alreadyOffered: offered }), schema, 'low');
   if (r.error || r.refused || !r.data) return { error: r.error || 'declined' };
   var out = [], keys = {}; runs.forEach(function (x) { keys[x.key] = 1; });
   (r.data.actions || []).forEach(function (a) {
@@ -2224,13 +2231,38 @@ function aiConvo_(t, manual) {
       var mid = monday_(x.date) + '-' + DAYS[dow_(x.date)], mrow = get_('Menus', mid); if (!mrow) { weekAdd_(monday_(x.date)); mrow = get_('Menus', mid); } if (!mrow) return;
       var upd = { id: mid }; if (cook) upd.cook = cook; if (away) upd.away = away; ops.push({ t: 'Menus', row: upd }); refs.push(['Menus', mid]); });
     if (!ops.length) return;
-    write_({ ops: ops }, 'Assistant');
+    // Offer instead of acting: the plan waits in Settings until a parent taps Yes (homaOffer_).
     var snippet = th.from + ': ' + th.text + th.replies.slice(-2).map(function (c) { return ' / ' + c.who + ': ' + c.text; }).join('');
-    put_('ai_requests', { id: id_(), time: now_(), who: one_(a.forPerson, people.map(function (p) { return p.name; })) || th.from, text: snippet.slice(0, 500), source: 'Conversation', status: 'done', summary: txt_(a.summary, 300), question: '', answer: '', refs: JSON.stringify(refs) });
-    ADULTS.forEach(function (p) { if (pref_(p, 'ai')) notify_(p, 'Assistant', txt_(a.summary, 300)); });
-    out.push(a.summary);
+    var oid = id_(), ask = txt_(a.offer, 300) || 'Want me to add this? ' + txt_(a.summary, 280);
+    put_('Settings', { id: 'app|homa.offer|' + oid, value: JSON.stringify({ state: 'pending', time: now_(), thread: th.id, ops: ops, refs: refs, summary: txt_(a.summary, 300), who: one_(a.forPerson, people.map(function (p) { return p.name; })) || th.from, text: snippet.slice(0, 500) }) });
+    put_('Messages', { id: 'homa-offer-' + oid, ref: 'homa-offer|' + oid, from: 'Assistant', time: now_(), visibility: 'adults', kind: '', tags: '', text: ask });
+    ADULTS.forEach(function (p) { if (pref_(p, 'ai')) notify_(p, 'Homa', ask); });
+    out.push(ask);
   });
   return { actions: out };
+}
+/** True when a message is addressed to a parent by tag (@Shana), or to Homa (@Homa). */
+function homaAddressed_(text) {
+  var s = String(text || ''), names = ADULTS.concat(['Homa']);
+  return names.some(function (n) { return new RegExp('(?:^|[^\\w@])@' + n + '\\b', 'i').test(s); });
+}
+function homaOffers_() {
+  return rows_('Settings').filter(function (x) { return String(x.id).indexOf('app|homa.offer|') === 0; }).map(function (x) {
+    try { var v = JSON.parse(x.value); v.id = x.id.slice('app|homa.offer|'.length); return v; } catch (e) { return null; } }).filter(Boolean);
+}
+/** A parent's Yes or No on one of Homa's offers. Yes saves the plan exactly as offered. */
+function homaOffer_(b, me) {
+  var id = String(b.id || ''), row = get_('Settings', 'app|homa.offer|' + id), rec;
+  try { rec = row && JSON.parse(row.value); } catch (e) { rec = null; }
+  if (!rec) return { ok: false, error: 'That offer is no longer available.' };
+  if (rec.state !== 'pending') return { offer: rec.state };
+  if (b.accept) {
+    write_({ ops: rec.ops || [] }, 'Assistant');
+    put_('ai_requests', { id: id_(), time: now_(), who: rec.who || me, text: String(rec.text || '').slice(0, 500), source: 'Conversation', status: 'done', summary: txt_(rec.summary, 300), question: '', answer: '', refs: JSON.stringify(rec.refs || []) });
+  }
+  rec.state = b.accept ? 'accepted' : 'declined'; rec.by = me; rec.at = now_();
+  put_('Settings', { id: row.id, value: JSON.stringify(rec) });
+  return { offer: rec.state };
 }
 function jsonList_(s) { try { var a = JSON.parse(s || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } }
 
