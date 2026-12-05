@@ -510,7 +510,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.10 · Dec 4, 2026';
+const APP_VERSION = '17.11 · Dec 5, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -3453,7 +3453,7 @@ function askPost(q) {
 }
 /** Saves what the assistant worked out, then records the request (new) or updates it (answer). */
 async function assistApply(plan, meta, req) {
-  const made = [], errs = [];
+  const made = (plan.verifiedRefs || []).filter(r=>Array.isArray(r)&&r.length===2&&byId(r[0],r[1])), errs = [];
   for (const it of plan.items || []) {
     const cur = it.id ? byId(it.t, it.id) : null; if (it.id && !cur) continue;
     const v = Object.assign({}, cur || {}, it.row);
@@ -3520,7 +3520,7 @@ A.askSend = async src => { const text = ASK_DRAFT.trim(), pics = ASK_PICS.slice(
   ASK_BUSY = 'new'; refresh();
   try { const r = await api('ai_do', { text, photos: pics, source: src, today: TODAY, now: nowHM() }), plan = r.plan || {};
     if (plan.error) toast(plan.error); else { const said = text || (pics.length === 1 ? '(sent a photo)' : '(sent ' + pics.length + ' photos)');
-      const meta = { text: said, source: src }; await assistApply(plan, meta); ASK_DRAFT = ''; ASK_PICS = []; aiConvoSoon();
+      const meta = { text: said, source: src }; await assistApply(plan, meta); ASK_DRAFT = ''; ASK_PICS = []; if(!plan.readOnly)aiConvoSoon();
       ASK_LAST = (S.ai_requests.filter(q => q.who === ME).sort((a, b) => (b.time || '').localeCompare(a.time || ''))[0] || {}).id || '';
       // The photos it worked from go on everything it made, as a comment (a photo a contact came from goes on that household instead).
       const forContacts = new Set((plan.contacts || []).map(c => (c.photo || 0) - 1).filter(i => i >= 0)), rest = pics.filter((p, i) => !forContacts.has(i));
@@ -3533,7 +3533,7 @@ A.askSend = async src => { const text = ASK_DRAFT.trim(), pics = ASK_PICS.slice(
 A.askAnswer = async id => { const q = byId('ai_requests', id), answer = (ANS_DRAFT[id] || '').trim(); if (!q || ASK_BUSY) return; if (!answer) return toast('Type your answer first.');
   ASK_BUSY = id; refresh();
   try { const r = await api('ai_answer', { id, answer, today: TODAY, now: nowHM() }), plan = r.plan || {};
-    if (plan.error) toast(plan.error); else { await assistApply(plan, { answer }, q); delete ANS_DRAFT[id]; aiConvoSoon(); } }
+    if (plan.error) toast(plan.error); else { await assistApply(plan, { answer }, q); delete ANS_DRAFT[id]; if(!plan.readOnly)aiConvoSoon(); } }
   catch (e) { toast(e.message); }
   ASK_BUSY = ''; refresh(); };
 document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.askans; if (k) ANS_DRAFT[k] = e.target.value; });

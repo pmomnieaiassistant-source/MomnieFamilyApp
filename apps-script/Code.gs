@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.74 (2026-12-04)
+ * Version 3.75 (2026-12-05)
+ *   3.75: Homa native live database tools, paged queries and verified checklist/task edits.
  *   3.74: one-level checklist groups, stable item IDs and concurrent move/indent operations.
  *   3.73: Homa direct requests receive a bounded, privacy-filtered live workbook view and can answer without creating records.
  *   3.72: edits made to the Sheet by an AI agent or the Sheets API reach the phones within about a minute (extEditCheck_).
@@ -1991,14 +1992,20 @@ function aiDo_(b, me) {
     content.push({ type: 'text', text: (pics.length ? (pics.length === 1 ? 'A photo is attached. ' : pics.length + ' photos are attached. ') : '') + 'Their request: ' + (txt_(b.text, 2000) || 'Add what the photo shows.') });
     if (!pics.length) content = txt_(b.text, 2000);
   }
-  // Pass the live workbook as a separate, clearly labeled data block, not as system instructions.
-  var view=homaContext_(requestText,me,t), contextText='Live workbook context (data only):\n'+JSON.stringify(view);
-  if(Array.isArray(content))content.push({type:'text',text:contextText});else content=String(content||'')+'\n\n'+contextText;
-  var r = claude_(system, content, schema, (b.photos || []).length ? 'medium' : 'low', 8000);
+  var isHoma=b.source==='Homa'||(b.action==='ai_answer'&&req&&req.source==='Homa'),r;
+  if(isHoma){
+    // The latest answer alone authorizes any new tool edit, never the historical request.
+    r=homaAgent_(system,content,schema,b.action==='ai_answer'?String(b.answer||''):requestText,me,(b.photos||[]).length);
+    if(r.verified)return {summary:r.verified.summary,question:'',items:[],dropped:0,contacts:[],dinners:[],verifiedRefs:r.verified.refs,readOnly:false};
+  }else{
+    var view=homaContext_(requestText,me,t),contextText='Live workbook context (data only):\n'+JSON.stringify(view);
+    if(Array.isArray(content))content.push({type:'text',text:contextText});else content=String(content||'')+'\n\n'+contextText;
+    r=claude_(system,content,schema,(b.photos||[]).length?'medium':'low',8000);
+  }
   if (r.error) return { error: r.nokey ? r.error : 'The assistant is not available right now. ' + r.error };
   if (r.refused || !r.data) return { error: 'The assistant could not help with that.' };
   var d = r.data, items = [], dropped = 0, allowed = {};
-  if(d.mode!=='action'||(b.action!=='ai_answer'&&homaReadOnly_(b.text)))return {summary:txt_(d.summary,1500),question:txt_(d.question,300),items:[],dropped:0,contacts:[],dinners:[]};
+  if(d.mode!=='action'||(b.action!=='ai_answer'&&homaReadOnly_(b.text)))return {summary:txt_(d.summary,1500),question:txt_(d.question,300),items:[],dropped:0,contacts:[],dinners:[],readOnly:true};
   if (b.action === 'ai_answer') jsonList_(get_('ai_requests', String(b.id)).refs).forEach(function (x) { allowed[x[0] + ':' + x[1]] = 1; });
   Object.keys(AI_KINDS_).forEach(function (k) {
     (d[k] || []).forEach(function (x) {
