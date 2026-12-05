@@ -140,7 +140,7 @@ var T = {
   Households: 'id,style,addressee,family,together,formal,superformal,street,street2,city,state,zip,country,company,tags,notes,confirmedOn,askedOn,updatedOn,anniversary',   // contacts by address; style picks the envelope name (family / together / formal / superformal / custom = addressee). Never sent to the assistant.
   Contacts: 'id,household,title,first,last,role,phone,email,birthday,notes',
   Mailings: 'id,title,tags,created,status,notes',   // a mailing (e.g. Christmas cards 2027) goes to every household with any of its tags (blank = everyone); status active or done
-  MailItems: 'id,mailing,household,status,at,snap,by,claimed',   // by/claimed: who has it in an envelope session right now (a claim lasts 20 minutes from their last activity)
+  MailItems: 'id,mailing,household,status,at,snap,by,claimed,mailedOn',   // by/claimed: who has it in an envelope session right now (a claim lasts 20 minutes from their last activity)
     // one household in a mailing: status sent or skipped; snap = envelope name and address as written, to flag later edits   // people in a household (role adult or kid); birthday YYYY-MM-DD, or MM-DD when the year is unknown   // people away from..to (blank people = the whole family): their usual school, work, activities and dinners are skipped   // checklists: items is JSON [{t: text, d: 1 when ticked, by}]
   Annuals: 'id,name,from,to,when,where,link,notes,years,remind',   // annual traditions: things we like to do each year (month and day repeat); years = the years we went
   Todos: 'id,created,type,title,amount,where,due,status,assignee,addedBy,doneOn,doneBy,notes,house,kid,repeat,link,source',
@@ -536,16 +536,31 @@ function listMerge_(json, op) {
   return JSON.stringify(checklistApply(its,op||{}));
 }
 // Inline mailing status edits use the same lock as envelope claims and other writes.
-function mailStatusRow_(row, me) {
+function mailStatusRow_(row, me, expected) {
   if (['sent', 'skipped', ''].indexOf(row.status) < 0 || !row.id || !get_('Mailings', row.mailing) || !get_('Households', row.household)) throw new Error('Invalid mailing status or recipient.');
   var it = rows_('MailItems').find(function (i) { return i.mailing === row.mailing && i.household === row.household; });
   var cut = Utilities.formatDate(new Date(Date.now() - CLAIM_MIN * 60000), tz_(), "yyyy-MM-dd'T'HH:mm:ss");
   if (it && it.status !== 'sent' && it.by && it.by !== me && it.claimed && it.claimed > cut) throw new Error('Someone else is addressing this envelope right now.');
   if (it && it.id !== row.id || !it && get_('MailItems', row.id)) throw new Error('This envelope changed on another device. Please try again after it refreshes.');
-  return { id: row.id, mailing: row.mailing, household: row.household, status: row.status, at: row.status ? today_() : '', snap: row.status === 'sent' ? String(row.snap || '') : row.status === 'skipped' && it ? it.snap || '' : '', by: '', claimed: '' };
+  if ((it && it.mailedOn || '') !== (expected || '')) throw new Error('The mailing date changed on another device. Refresh and try again.');
+  return { id: row.id, mailing: row.mailing, household: row.household, status: row.status, at: row.status === 'sent' && it && it.status === 'sent' && it.snap === row.snap ? it.at : row.status ? today_() : '', snap: row.status === 'sent' ? String(row.snap || '') : row.status === 'skipped' && it ? it.snap || '' : '', by: '', claimed: '', mailedOn: '' };
 }
 /** Generic writes: ops = [{t, row, log}] to insert/update, or [{t, del, log}] to delete. */
+// Validate the complete batch under the existing script lock before any mailing dates are written.
+function mailDateRows_(ops) {
+  var seen = Object.create(null);
+  (ops || []).forEach(function(op) {
+    if (!op.mailDate) return;
+    var row = op.row || {}, p = op.mailDate, date = row.mailedOn, it = get_('MailItems',row.id);
+    if (op.t !== 'MailItems' || op.del || !it || seen[row.id] || it.mailing !== p.mailing || it.household !== p.household || it.status !== 'sent' || !get_('Mailings',it.mailing) || !get_('Households',it.household)) throw new Error('An envelope is no longer addressed. Refresh and try again.');
+    seen[row.id] = true;
+    if (typeof date !== 'string' || (date && (!/^\d{4}-\d{2}-\d{2}$/.test(date) || isNaN(Date.parse(date)) || new Date(date).toISOString().slice(0,10) !== date || date > today_()))) throw new Error('Choose a valid mailing date, today or earlier.');
+    if ((it.mailedOn || '') !== p.previous || (it.at || '') !== p.at || (it.snap || '') !== p.snap) throw new Error('An envelope changed on another device. Refresh and try again.');
+    op.row = { id: it.id, mailedOn: date };
+  });
+}
 function write_(b, me) {
+  mailDateRows_(b.ops);
   (b.ops || []).forEach(function (op) {
     if (!T[op.t] || homaInternalTable_(op.t)) throw new Error('Unknown or restricted table ' + op.t);
     var r;
@@ -556,7 +571,7 @@ function write_(b, me) {
       if (r && op.t === 'Photos' && r.fileId) photoTrash_(r.fileId);
     } else {
       var row = op.row || {};
-      if (op.t === 'MailItems' && op.mailStatus) row = mailStatusRow_(row, me);
+      if (op.t === 'MailItems' && op.mailStatus) row = mailStatusRow_(row, me, op.mailExpected);
       var isNew = !row.id || !get_(op.t, row.id), c = cols_(op.t);
       if (op.t === 'Lists' && op.listOp && !isNew) row = { id: row.id, items: listMerge_(get_('Lists', row.id).items, op.listOp) };   // one tick or one new item, applied to the newest copy
       if (isNew) {
@@ -1879,7 +1894,7 @@ var HOMA_READ_FIELDS_ = {
   notes:'id,time,who,text', places:'id,name,radius',
   daily_items:'id,title,days,time_of_day,for_person,visible_to,created_by,active',
   daily_completions:'id,item_id,date,completed_by,completed_at',
-  Mailings:'id,title,tags,created,status,notes', MailItems:'id,mailing,status,at,by',
+  Mailings:'id,title,tags,created,status,notes', MailItems:'id,mailing,status,at,by,mailedOn',
   NeedsReview:'id,recipe,ingredient,closest,action'
 };
 var HOMA_FOCUS_ = {
