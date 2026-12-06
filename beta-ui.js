@@ -126,6 +126,9 @@
   // Contact changes Homa found stay here until saved or dismissed (closing the review screen never loses them).
   const contactsWaitHTML=()=>{if(typeof CAI_WAIT==='undefined'||!CAI_WAIT||!aiCanUse())return '';const n=(CAI_WAIT.contacts||[]).length;
     return '<article class="beta-bubblewrap theirs b3-cwait"><div class="homa-sender">Homa</div><div class="beta-bubble homa-agent-bubble"><div class="beta-message">I have '+(n===1?'a contact change':n+' contact changes')+' ready for you to check before I save '+(n===1?'it':'them')+'.</div></div><div class="b3-offer"><button class="btn sm" data-a="caiReview">Review contact changes</button><button class="btn gray sm" data-a="caiDismiss">Dismiss</button></div></article>';};
+  // Someone else's @Homa message (17.31): sent live so the other parent sees it at once, with Homa's dots, until Homa's answer arrives from the Sheet.
+  const liveHoma=()=>liveRows('h').filter(v=>v.from!==ME&&Date.now()-(+v.ts||0)<15*60000&&!S.ai_requests.some(q=>q.who===v.from&&String(q.time||'')>=String(v.time||'').slice(0,16)));
+  const liveHomaHTML=x=>'<article class="beta-bubblewrap theirs b3-livehoma"><div class="homa-sender">'+esc(x.who)+'</div><div class="beta-bubble"><div class="beta-message">'+withTags(x.text)+'</div></div><div class="b3-msgtime">'+esc(fmtT(String(x.time||'').slice(11,16)))+'</div></article><article class="beta-bubblewrap theirs b3-homathinking" role="status" aria-label="Homa is working on it"><div class="homa-sender">Homa</div><div class="beta-bubble homa-agent-bubble"><span class="b3-dots"><i></i><i></i><i></i></span></div></article>';
   const homaThinkingHTML=()=>B.pending.length?'<article class="beta-bubblewrap theirs b3-homathinking" role="status" aria-label="Homa is working on it"><div class="homa-sender">Homa</div><div class="beta-bubble homa-agent-bubble"><span class="b3-dots"><i></i><i></i><i></i></span></div></article>':'';
   const helpBubble=()=>'<div class="b3-helpbubble" role="dialog" aria-label="How Homa works"><button type="button" class="b3-helpx" data-a="betaHelp" aria-label="Close">×</button><p><b>Homa reads this chat</b> and can see everything in the app.</p><ul><li>Tag <b>@Homa</b> when you want Homa to do something.</li><li>Tag <b>@Paul</b> or <b>@Shana</b> for a message meant for them. Homa won’t act on it, but may remember it.</li><li>Otherwise Homa may offer to help (“Want me to add that?”) and changes nothing until someone taps Yes.</li></ul><p class="b3-helpwarn">This chat is not private or secure. Never share passwords or sensitive information here.</p></div>';
   A.betaHelp=()=>{B.help=!B.help;render();};
@@ -141,10 +144,10 @@
   A.betaAssistant=()=>{sheets.slice().reverse().forEach(d=>d.close());A.betaMessages();};
   A.betaAssistantOlder=()=>{const t=chatScroll(),y=t?.scrollTop||0,h=t?.scrollHeight||0;assistantLimit+=80;render();const next=chatScroll();if(next)next.scrollTop=y+next.scrollHeight-h;};
   function conversation() {
-    const all=homaTimeline().concat(B.search?[]:B.pending.map(p=>({id:'p:'+p.id,who:ME,time:p.time,text:p.text,pending:p}))).filter(x=>!B.search||[x.text,x.who].join(' ').toLowerCase().includes(B.search.toLowerCase())),rows=all.slice(-B.visible);let day='',html='';
+    const all=homaTimeline().concat(B.search?[]:B.pending.map(p=>({id:'p:'+p.id,who:ME,time:p.time,text:p.text,pending:p})),B.search?[]:liveHoma().map(v=>({id:'lh:'+v.id,who:v.from,time:v.time,text:v.text,liveHoma:v}))).filter(x=>!B.search||[x.text,x.who].join(' ').toLowerCase().includes(B.search.toLowerCase())),rows=all.slice(-B.visible);let day='',html='';
     for(const x of rows){
       const d=(x.time||'').slice(0,10);if(day!==d){day=d;html+='<div class="beta-date">'+esc(d?fmtLong(d):'Earlier')+'</div>';}
-      if(x.pending){html+=pendingHTML(x);continue;}if(x.q){html+=homaRequestHTML(x.q);continue;}if(x.homaMessage||x.homaAnswer){html+=homaMessageHTML(x);continue;}
+      if(x.pending){html+=pendingHTML(x);continue;}if(x.liveHoma){html+=liveHomaHTML(x);continue;}if(x.q){html+=homaRequestHTML(x.q);continue;}if(x.homaMessage||x.homaAnswer){html+=homaMessageHTML(x);continue;}
       const mine=x.who===ME,quote=quoteFor(x);
       html+='<article class="beta-bubblewrap '+(mine?'mine':'theirs')+'" id="beta-'+esc(x.id.replace(':','-'))+'">'+(!mine?'<div class="homa-sender">'+esc(x.who)+'</div>':'')+'<div class="beta-bubble b3-hold" tabindex="0" role="button" aria-label="Message from '+esc(x.who)+'. Press and hold for actions" data-message="'+esc(x.id)+'">'+
         (quote?'<div class="beta-quote"><b>'+esc(quote.who)+'</b><span>'+esc(quote.text.slice(0,130))+'</span></div>':'')+
@@ -222,7 +225,7 @@
       if(tagged&&!reply){if(!command&&!files.length){if(!B.draft)B.draft=oldDraft;toast('Tell Homa what you need.');return;}
         if(B.pending.length){if(!B.draft)B.draft=oldDraft;toast('Homa is still working on your last message.');return;}
         // Show the message right away; Homa works on it in the background while the chat stays usable.
-        const p={id:nid(),text:t||'(sent a photo)',time:when,urls:files.map(f=>f.url)};B.pending.push(p);B.files=[];chatPinned=true;render();requestAnimationFrame(chatBottom);
+        const p={id:nid(),text:t||'(sent a photo)',time:when,urls:files.map(f=>f.url)};B.pending.push(p);chatLiveSend({id:p.id,kind:'h',from:ME,text:p.text,time:when});B.files=[];chatPinned=true;render();requestAnimationFrame(chatBottom);
         (async()=>{let ok=false;try{const pics=[];for(const f of files){try{pics.push(await shrinkPhoto(f.file));}catch(e){toast(e.message);}}ok=await homaDirect(command,t||'(sent a photo)',pics);}catch(e){toast(e.message||'Homa could not do that');}
           finally{B.pending=B.pending.filter(x=>x!==p);if(ok)files.forEach(x=>URL.revokeObjectURL(x.url));else{if(!B.draft)B.draft=oldDraft;if(!B.files.length)B.files=files;toast('Not sent to Homa. Your message is back in the box.');}chatPinned=true;render();requestAnimationFrame(chatBottom);}})();
         return;}
