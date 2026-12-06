@@ -547,3 +547,14 @@ nav.bottom button[data-v="messages"].on>.ic{background:#294679;color:white}
 .b3-dots i{width:5px;height:5px;border-radius:50%;background:var(--b2-muted);animation:b3dot 1.2s infinite ease-in-out}
 .b3-dots i:nth-child(2){animation-delay:.15s}.b3-dots i:nth-child(3){animation-delay:.3s}
 @keyframes b3dot{0%,60%,100%{opacity:.3;transform:translateY(0)}30%{opacity:1;transform:translateY(-2px)}}
+/* Chat feel (17.29): fixed photo size so photos never make the chat jump, @Homa tag, pending message, @ suggestions */
+.beta-thread .phpost{width:min(240px,62vw);height:240px;max-height:none;object-fit:cover;background:var(--b2-border)}
+.mention.homa-tag{color:var(--b2-blue);font-weight:700}
+.beta-bubblewrap.mine .mention.homa-tag{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.b3-pending .beta-bubble{opacity:.85}
+.b3-homathinking .beta-bubble{padding:10px 12px}
+.b3-msugg{display:flex;gap:6px;flex-wrap:wrap;padding:4px 2px 6px}
+.b3-msugg .chip{font-size:13px;padding:5px 10px}
+.b3-msugg .homa-chip{background:var(--b2-blue);color:white;border-color:var(--b2-blue)}
+.homa-compose-hint.to-homa{color:var(--b2-blue);font-weight:600}
+.b3-homathinking .b3-dots{border:0;background:none;padding:4px 2px}
