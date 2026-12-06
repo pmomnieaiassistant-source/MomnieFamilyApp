@@ -541,3 +541,9 @@ nav.bottom button[data-v="messages"].on>.ic{background:#294679;color:white}
 .b3-soon{margin:40px 20px;padding:32px 22px;text-align:center;background:white;border:1px solid var(--b2-border);border-radius:20px}
 .b3-soon-ic{display:inline-grid;place-items:center;width:60px;height:60px;border-radius:50%;background:var(--b2-blue);color:white;margin-bottom:12px}
 .b3-soon h2{margin:0 0 6px;font-size:20px;color:var(--b2-ink)}.b3-soon p{margin:0;color:var(--b2-muted);font-size:14px;line-height:1.4}
+/* Live chat typing line (17.27) */
+.b3-typing{display:flex;align-items:center;gap:7px;margin:4px 14px 8px;color:var(--b2-muted);font-size:12.5px}
+.b3-dots{display:inline-flex;gap:3px;padding:7px 9px;border-radius:12px;background:white;border:1px solid var(--b2-border)}
+.b3-dots i{width:5px;height:5px;border-radius:50%;background:var(--b2-muted);animation:b3dot 1.2s infinite ease-in-out}
+.b3-dots i:nth-child(2){animation-delay:.15s}.b3-dots i:nth-child(3){animation-delay:.3s}
+@keyframes b3dot{0%,60%,100%{opacity:.3;transform:translateY(0)}30%{opacity:1;transform:translateY(-2px)}}
