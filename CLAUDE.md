@@ -6,6 +6,8 @@
 
 **Homa is Paul-only for now** (`app|ai.use` = `Paul`) until Paul and Shana sort out how it should work. Shana sees a "Homa is coming soon" card on the Homa tab instead of the chat. Don't turn it back on for her unless Paul asks.
 
+**Live chat (Paul's call, Dec 6 2026):** chat messages go through Firebase Realtime Database (`chat/main`) as well as the Sheet, so they arrive instantly. This replaces the old rule that Firebase holds only the change number: chat text is allowed there, nothing else. See `docs/APPS-SCRIPT-DEPLOY.md`.
+
 **Add a splash when** people will notice something new they can use or that behaves differently: a new feature, a new screen or button, a changed way of doing something familiar (for example a new post type, the assistant asking new kinds of questions, a new Home page).
 
 **Skip it for** bug fixes, spacing or color tweaks, speed or reliability work, changes to the assistant's behind-the-scenes rules, and anything only Paul sees.

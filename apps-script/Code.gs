@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.81 (2026-12-05)
+ * Version 3.82 (2026-12-06)
+ *   3.82: Live chat: fb_token signs a phone in to Firebase for chat/main; chat rules installed once (family sign-ins only).
  *   3.81: Homa also offers untagged requests it can do (contacts, lists, questions); Yes runs it as an @Homa request with the message's photos.
  *   3.80: Homa's offers and their notifications go only to people Homa is turned on for (Paul for now).
  *   3.79: Homa offers instead of acting on untagged chat ("Want me to add…?" with Yes / No; homa_offer). Messages tagged @Paul or @Shana get no offer. Memory learning on unless paused.
@@ -383,6 +384,39 @@ function livePing_(n) {
     if (r.getResponseCode() !== 200) { console.error('Live ping: ' + r.getResponseCode() + ' ' + r.getContentText().slice(0, 200)); cache.put('rtdb_off', '1', 900); }
   } catch (e) { console.error(e); cache.put('rtdb_off', '1', 900); }
 }
+// ---------- Live chat (Firebase Realtime Database, chat/main) ----------
+// Paul's call (3.82): chat messages also travel through Firebase so the other phone sees them at once. The Sheet stays the
+// full record (Homa, search, history). Only people Homa is on for get a sign-in token; the database rules (installed once,
+// below) let only those signed-in family accounts read or write chat. The key never leaves Script properties.
+function fbSa_() { var raw = PropertiesService.getScriptProperties().getProperty('FIREBASE_SERVICE_ACCOUNT'); if (!raw) throw new Error('No FIREBASE_SERVICE_ACCOUNT script property.'); return JSON.parse(raw); }
+function fbB64_(x) { return Utilities.base64EncodeWebSafe(x).replace(/=+$/, ''); }
+function fbJwt_(sa, claim) { var head = fbB64_(JSON.stringify({ alg: 'RS256', typ: 'JWT' })), body = fbB64_(JSON.stringify(claim)); return head + '.' + body + '.' + fbB64_(Utilities.computeRsaSha256Signature(head + '.' + body, sa.private_key)); }
+function fbDbUrl_(sa) { return (PropertiesService.getScriptProperties().getProperty('RTDB_URL') || 'https://' + sa.project_id + '-default-rtdb.firebaseio.com').replace(/\/+$/, ''); }
+function fbAdminToken_(sa) {
+  var cache = CacheService.getScriptCache(), at = cache.get('rtdb_at'); if (at) return at;
+  var now = Math.floor(Date.now() / 1000), tr = UrlFetchApp.fetch('https://oauth2.googleapis.com/token', { method: 'post', muteHttpExceptions: true, payload: { grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer',
+    assertion: fbJwt_(sa, { iss: sa.client_email, scope: 'https://www.googleapis.com/auth/firebase.database https://www.googleapis.com/auth/userinfo.email', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }) } });
+  at = (JSON.parse(tr.getContentText()) || {}).access_token; if (!at) throw new Error('Firebase admin sign-in failed.'); cache.put('rtdb_at', at, 3000); return at;
+}
+var FB_CHAT_RULES_ = { '.read': 'auth != null && auth.token.fam === true', '.write': 'auth != null && auth.token.fam === true',
+  '$room': { 'msgs': { '.indexOn': ['ts'], '$id': { '.validate': "newData.child('from').val() === auth.uid && newData.child('text').isString() && newData.child('text').val().length < 10000" } } } };
+/** Adds the chat rules to the database's rules once, keeping every other rule as it is. */
+function fbChatRules_(sa) {
+  var p = PropertiesService.getScriptProperties(); if (p.getProperty('CHAT_RULES') === '1') return 'ok';
+  var url = fbDbUrl_(sa) + '/.settings/rules.json', h = { Authorization: 'Bearer ' + fbAdminToken_(sa) }, g = UrlFetchApp.fetch(url, { headers: h, muteHttpExceptions: true });
+  if (g.getResponseCode() !== 200) return 'read ' + g.getResponseCode();
+  var cur; try { cur = JSON.parse(g.getContentText()); } catch (e) { return 'manual'; }   // rules with comments: leave them for Paul to edit by hand
+  cur.rules = cur.rules || {}; cur.rules.chat = FB_CHAT_RULES_;
+  var w = UrlFetchApp.fetch(url, { method: 'put', contentType: 'application/json', payload: JSON.stringify(cur), headers: h, muteHttpExceptions: true });
+  if (w.getResponseCode() !== 200) return 'write ' + w.getResponseCode();
+  p.setProperty('CHAT_RULES', '1'); return 'ok';
+}
+function fbChatToken_(me) {
+  if (setting_('app|ai.on', '') !== '1' || aiUseFor_().indexOf(me) < 0 || ADULTS.indexOf(me) < 0) return { ok: false, error: 'The chat is not on for you yet.' };
+  var sa = fbSa_(), now = Math.floor(Date.now() / 1000), rules = fbChatRules_(sa);
+  var token = fbJwt_(sa, { iss: sa.client_email, sub: sa.client_email, aud: 'https://identitytoolkit.googleapis.com/google.identity.identitytoolkit.v1.IdentityToolkit', iat: now, exp: now + 3600, uid: me, claims: { fam: true } });
+  return { token: token, db: fbDbUrl_(sa), rules: rules };
+}
 function syncRoute_(b, me) {
   extEditCheck_();
   var v = verInfo_(), since = +b.since || 0, names = APP_TABLES().filter(function (t) { return t !== 'NeedsReview' && t !== 'ideas' && !homaInternalTable_(t) && Math.max(v.tv[t] || 0, v.tv['*'] || 0) > since; }), out = {};
@@ -418,6 +452,7 @@ function doPost(e) {
   if (b.action === 'sync') { try { return json_(syncRoute_(b, me)); } catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); } }   // read only, no lock: runs every few seconds
   if (b.action === 'contact_parse') { var cp; try { cp = contactParse_(b); } catch (err) { cp = { ok: false, error: String(err && err.message || err) }; } if (cp.ok !== false) cp.ok = true; return json_(cp); }   // reads only (the app matches and saves)
   if (b.action === 'beta_conversation') { var bc; try { bc = betaConvo_(b, me); } catch (err) { console.error(err); bc = { ok: false, error: 'Conversation review could not be completed.' }; } if (bc.ok !== false) bc.ok = true; return json_(bc); }   // reads only; the beta app saves the results
+  if (b.action === 'fb_token') { var ft; try { ft = fbChatToken_(me); } catch (err) { console.error(err); ft = { ok: false, error: 'Live chat sign-in failed: ' + String(err && err.message || err) }; } if (ft.ok !== false) ft.ok = true; return json_(ft); }   // live chat (Firebase) sign-in; no Sheet writes
   if (b.action === 'addr_check') { var ac; try { ac = addrCheck_(b); } catch (err) { ac = { ok: false, error: String(err && err.message || err) }; } if (ac.ok !== false) ac.ok = true; return json_(ac); }   // reads only; the Claude call can take a while, so it runs outside the lock
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);

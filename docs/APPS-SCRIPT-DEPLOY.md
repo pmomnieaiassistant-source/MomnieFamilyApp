@@ -51,6 +51,13 @@ One-time setup, in the Firebase console for project `momniefamilyapplication`:
    and Publish. Anyone can read the change number; only the script (through `FIREBASE_SERVICE_ACCOUNT`, the same key push uses) can write.
 3. If the database address is not `https://momniefamilyapplication-default-rtdb.firebaseio.com` (another location), add it as the script property `RTDB_URL` and set `self.FIREBASE_DB_URL` to it in `config.js`.
 
+### Live chat (app 17.27, script 3.82)
+
+Chat messages also travel through the same database, under `chat/main` (`msgs` and `typing`), so the other phone sees them at once. The Sheet stays the full record; Firebase keeps two weeks.
+- The script adds the `chat` rules itself the first time a phone asks for a chat sign-in (`fb_token`), keeping the other rules, and sets the script property `CHAT_RULES=1`. Only family sign-ins (custom tokens the script makes for people Homa is on for, claim `fam`) can read or write chat.
+- If the rules can't be changed automatically, the phone records the reason in the Sheet's Settings tab as `Paul|chat.live` (for example `on (rules: manual)` or `error: auth/...`). `on` means it is working.
+- If sign-in fails with a configuration error, open Firebase console, Build, Authentication, and click Get started once (no sign-in method needs turning on).
+
 
 ## Is the live script the same as GitHub?
 

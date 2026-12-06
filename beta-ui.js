@@ -10,9 +10,12 @@
   const parseHTML = html => { const t = document.createElement('template'); t.innerHTML = html; return t.content; };
   const outer = f => { const t=document.createElement('template'); t.content.append(f); return t.innerHTML; };
   const btn = (a,label,opts='') => '<button type="button" class="beta-link" data-a="'+a+'" '+opts+'>'+label+'</button>';
-  const messageRows = () => S.Messages.filter(m => m.text && ADULTS.includes(m.from)).slice().sort((a,b)=>(a.time||'').localeCompare(b.time||'')||String(a.id).localeCompare(String(b.id)));
+  // Live chat (17.27): messages that arrived through Firebase before the Sheet copy has synced. Merged by id, so each shows once.
+  const LC={msgs:new Map(),typing:{},db:null,started:false,status:'',typedAt:0};
+  const liveRows=kind=>{const have=new Set((kind==='m'?S.Messages:S.Comments).map(x=>String(x.id)));return [...LC.msgs.values()].filter(v=>v.kind===kind&&!have.has(String(v.id))&&ADULTS.includes(v.from)&&v.text);};
+  const messageRows = () => S.Messages.concat(liveRows('m').map(v=>({id:v.id,time:v.time,from:v.from,text:v.text,visibility:'adults',tags:'',kind:'',_live:1}))).filter(m => m.text && ADULTS.includes(m.from)).slice().sort((a,b)=>(a.time||'').localeCompare(b.time||'')||String(a.id).localeCompare(String(b.id)));
   const replyTarget=c=>{try{return JSON.parse((byId('Settings','app|beta.reply|'+c.id)||{}).value||'null');}catch(_){return null;}};
-  const commentRows = m => S.Comments.filter(c=>c.table==='Messages' && c.ref===m.id && c.system!=='1' && ADULTS.includes(c.who) && c.text);
+  const commentRows = m => S.Comments.concat(liveRows('c').map(v=>({id:v.id,table:'Messages',ref:v.ref,text:v.text,who:v.from,time:v.time,_live:1}))).filter(c=>c.table==='Messages' && c.ref===m.id && c.system!=='1' && ADULTS.includes(c.who) && c.text);
   const timeline = () => messageRows().flatMap(m=>[{id:'m:'+m.id,ref:m.id,who:m.from,time:m.time,text:m.text,m}, ...commentRows(m).map(c=>({id:'c:'+c.id,ref:m.id,who:c.who,time:c.time,text:c.system==='answer'?qShow(m,c.text):c.text,c,m}))]).sort((a,b)=>(a.time||'').localeCompare(b.time||'')||a.id.localeCompare(b.id));
   // Display both parents and the existing assistant records in one chronological conversation.
   // Keep the human-only timeline for the legacy agreement analyzer, so Homa never reviews its own outputs as instructions.
@@ -83,6 +86,30 @@
     if(ai&&q.status==='question'&&q.question&&aiCanUse()&&q.who!==ME){for(const e of [...ai.querySelectorAll(':scope > .small.muted')])if(e.textContent.startsWith('Waiting on '))e.remove();ai.append(node('div','b36-assist-answer','<textarea data-askans="'+esc(q.id)+'" rows="2" placeholder="Reply to Homa">'+esc(ANS_DRAFT[q.id]||'')+'</textarea><button class="btn sm" data-a="askAnswer" data-v="'+esc(q.id)+'" '+(ASK_BUSY?'disabled':'')+'>Answer</button>'));}
     return '<article class="b36-assist-turn homa-request" id="homa-request-'+esc(q.id)+'">'+outer(f)+'</article>';
   }
+  const typingNames=()=>Object.entries(LC.typing||{}).filter(([n,t])=>n!==ME&&ADULTS.includes(n)&&Date.now()-(+t||0)<7000).map(([n])=>n);
+  const typingHTML=()=>{const n=typingNames();return n.length?'<div class="b3-typing" role="status"><span class="b3-dots"><i></i><i></i><i></i></span> '+esc(n.join(' and '))+' is typing…</div>':'';};
+  let lcPaintT=0;const lcPaint=()=>{clearTimeout(lcPaintT);lcPaintT=setTimeout(()=>{try{if(view==='messages')render();else badge();}catch(_){}},60);};
+  const lcStatus=v=>{if(LC.status===v)return;LC.status=v;try{if((byId('Settings',ME+'|chat.live')||{}).value!==v)write({t:'Settings',row:{id:ME+'|chat.live',value:v}});}catch(_){}};
+  async function chatLiveStart(){
+    if(LC.started||!ME||!aiCanUse()||typeof FB==='undefined'||!FB.projectId)return;LC.started=true;
+    try{
+      const r=await api('fb_token');if(!r||!r.token)throw new Error(r&&r.error||'no token');
+      if(!self.firebase)await loadScript(`https://www.gstatic.com/firebasejs/${FBV}/firebase-app-compat.js`);
+      if(!firebase.auth)await loadScript(`https://www.gstatic.com/firebasejs/${FBV}/firebase-auth-compat.js`);
+      if(!firebase.database)await loadScript(`https://www.gstatic.com/firebasejs/${FBV}/firebase-database-compat.js`);
+      if(!firebase.apps.length)firebase.initializeApp(FB);
+      await firebase.auth().signInWithCustomToken(r.token);
+      const db=firebase.app().database(r.db),msgs=db.ref('chat/main/msgs');LC.db=db;
+      msgs.orderByChild('ts').limitToLast(150).on('child_added',x=>{const v=x.val();if(v&&v.id){LC.msgs.set(String(v.id),v);lcPaint();}},e=>lcStatus('read error: '+(e&&e.code||e)));
+      msgs.on('child_removed',x=>{const v=x.val();if(v&&v.id&&LC.msgs.delete(String(v.id)))lcPaint();});
+      db.ref('chat/main/typing').on('value',x=>{LC.typing=x.val()||{};lcPaint();setTimeout(lcPaint,7200);});
+      // Keep two weeks in Firebase; the Sheet holds the full history.
+      msgs.orderByChild('ts').endAt(Date.now()-14*864e5).once('value',x=>x.forEach(c=>{c.ref.remove();}));
+      lcStatus('on'+(r.rules&&r.rules!=='ok'?' (rules: '+r.rules+')':''));
+    }catch(e){LC.db=null;lcStatus('error: '+String(e&&(e.code||e.message)||e).slice(0,160));setTimeout(()=>{LC.started=false;},600000);}
+  }
+  const chatLiveSend=v=>{if(!LC.db)return;try{const row=Object.assign({ts:firebase.database.ServerValue.TIMESTAMP},v);Object.keys(row).forEach(k=>{if(row[k]===undefined||row[k]==='')delete row[k];});LC.msgs.set(String(v.id),Object.assign({},v,{ts:Date.now()}));LC.db.ref('chat/main/msgs/'+v.id).set(row).catch(e=>console.warn('Live chat send failed',e&&e.code));LC.db.ref('chat/main/typing/'+ME).remove().catch(()=>{});LC.typedAt=0;}catch(e){console.warn('Live chat send failed',e);}};
+  const chatLiveTyping=()=>{if(!LC.db||Date.now()-LC.typedAt<3000)return;LC.typedAt=Date.now();LC.db.ref('chat/main/typing/'+ME).set(Date.now()).catch(()=>{});};
   const helpBubble=()=>'<div class="b3-helpbubble" role="dialog" aria-label="How Homa works"><button type="button" class="b3-helpx" data-a="betaHelp" aria-label="Close">×</button><p><b>Homa reads this chat</b> and can see everything in the app.</p><ul><li>Tag <b>@Homa</b> when you want Homa to do something.</li><li>Tag <b>@Paul</b> or <b>@Shana</b> for a message meant for them. Homa won’t act on it, but may remember it.</li><li>Otherwise Homa may offer to help (“Want me to add that?”) and changes nothing until someone taps Yes.</li></ul><p class="b3-helpwarn">This chat is not private or secure. Never share passwords or sensitive information here.</p></div>';
   A.betaHelp=()=>{B.help=!B.help;render();};
   const offerOf=x=>{const m=/^homa-offer\|(.+)$/.exec(x.m&&x.m.ref||'');if(!m)return null;try{return Object.assign({id:m[1]},JSON.parse((byId('Settings','app|homa.offer|'+m[1])||{}).value||'null'));}catch(_){return null;}};
@@ -110,7 +137,7 @@
     const reply=B.reply&&timeline().find(x=>x.id===B.reply);
     return '<div class="beta-chathead b3-chathead">'+messageTabs()+
       (B.tab==='activity'?'<div class="b3-activityback">'+btn('betaTab','‹ Back to conversation','data-v="chat"')+'</div>':(B.help&&aiCanUse()&&B.tab==='chat'?helpBubble():'')+(B.search?'<div class="beta-searchrow"><span>Search: '+esc(B.search)+'</span>'+btn('betaClearSearch','Clear')+'</div>':''))+'</div>'+
-      (B.tab==='activity'?activityHTML():'<div class="beta-thread">'+(rows.length<all.length?btn('betaOlder','Load older messages'):'')+(html||'<div class="empty">No messages yet. Start the conversation.</div>')+'</div><div class="beta-composer b3-composer">'+(reply?'<div class="b3-replypreview"><span class="grow"><b>Replying to '+esc(reply.who)+'</b><small>'+esc(reply.text.slice(0,140))+'</small></span>'+btn('betaUnreply','×','aria-label="Cancel reply"')+'</div>':'')+''+picsHTML()+'<div class="b3-inputrow"><button type="button" class="b3-attach" data-a="betaPhoto" aria-label="Add a photo">'+ic('camera',21)+'</button><textarea id="betaDraft" rows="1" aria-label="Message" placeholder="Message the family…">'+esc(B.draft)+'</textarea><button class="b3-send" data-a="betaSend" aria-label="Send message" '+(!canSend()||B.busy?'disabled':'')+'><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button></div>'+(B.busy?'<div class="homa-working" role="status">Sending…</div>':(aiCanUse()?'<div class="homa-compose-hint">Tag @Homa to ask for Homa’s help.</div>':''))+'</div>');
+      (B.tab==='activity'?activityHTML():'<div class="beta-thread">'+(rows.length<all.length?btn('betaOlder','Load older messages'):'')+(html||'<div class="empty">No messages yet. Start the conversation.</div>')+typingHTML()+'</div><div class="beta-composer b3-composer">'+(reply?'<div class="b3-replypreview"><span class="grow"><b>Replying to '+esc(reply.who)+'</b><small>'+esc(reply.text.slice(0,140))+'</small></span>'+btn('betaUnreply','×','aria-label="Cancel reply"')+'</div>':'')+''+picsHTML()+'<div class="b3-inputrow"><button type="button" class="b3-attach" data-a="betaPhoto" aria-label="Add a photo">'+ic('camera',21)+'</button><textarea id="betaDraft" rows="1" aria-label="Message" placeholder="Message the family…">'+esc(B.draft)+'</textarea><button class="b3-send" data-a="betaSend" aria-label="Send message" '+(!canSend()||B.busy?'disabled':'')+'><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button></div>'+(B.busy?'<div class="homa-working" role="status">Sending…</div>':(aiCanUse()?'<div class="homa-compose-hint">Tag @Homa to ask for Homa’s help.</div>':''))+'</div>');
   }
   A.betaChatMenu=()=>sheet('<h2>Conversation</h2><div class="b3-chatmenu"><button data-a="betaMenuAction" data-v="search">'+ic('search',19)+' Search messages</button><button data-a="betaMenuAction" data-v="activity">'+ic('list',19)+' Family activity</button><button data-a="betaMenuAction" data-v="info">'+ic('gear',19)+' About this chat</button></div>');
   A.betaMenuAction=(k,el)=>{A.close(null,el);if(k==='activity')A.betaTab('activity');else if(k==='search')A.betaSearch();else A.betaInfo();};
@@ -165,7 +192,7 @@
   }
 
 
-  document.addEventListener('input',e=>{if(e.target.id==='betaDraft'){B.draft=e.target.value;const send=$('view').querySelector('.b3-send');if(send)send.disabled=!canSend();e.target.style.height='auto';e.target.style.height=Math.min(120,e.target.scrollHeight)+'px';}});
+  document.addEventListener('input',e=>{if(e.target.id==='betaDraft'){B.draft=e.target.value;if(B.draft.trim()&&!/^\s*@?homa\b/i.test(B.draft))chatLiveTyping();const send=$('view').querySelector('.b3-send');if(send)send.disabled=!canSend();e.target.style.height='auto';e.target.style.height=Math.min(120,e.target.scrollHeight)+'px';}});
   document.addEventListener('pointerdown',e=>{if(e.target.closest?.('.b3-send')&&document.activeElement?.id==='betaDraft')e.preventDefault();});
   const originalMessageSave=SAVE.Messages;
   const chatScroll=()=>$('view').querySelector('.beta-thread');
@@ -177,8 +204,8 @@
     try {
       if(tagged&&!reply){if(!command&&!files.length){if(!B.draft)B.draft=oldDraft;toast('Tell Homa what you need.');return;}let pics=[];for(const f of files){try{pics.push(await shrinkPhoto(f.file));}catch(e){toast(e.message);}}if(await homaDirect(command,t||'(sent a photo)',pics))clearPics();else if(!B.draft)B.draft=oldDraft;chatPinned=true;render();requestAnimationFrame(chatBottom);return;}
       noteSend(when);
-      if(reply){const id=nid(),ops=[{t:'Comments',row:{id,table:'Messages',ref:reply.ref,text:t||(files.length>1?'Photos':'Photo'),who:ME,time:when},log:L('comment','replied to a message','convo',{table:'Messages',ref:reply.ref})},{t:'Settings',row:{id:'app|beta.reply|'+id,value:JSON.stringify(reply.id)}}];await write(ops,{notify:'on'});if(files.length)attachAll('Messages',reply.ref,files.map(f=>f.file));}
-      else await originalMessageSave({id:'',text:t||(files.length>1?'Photos':'Photo'),from:ME,time:when,tags:'',visibility:'adults',kind:'',answerType:'',_files:files.map(f=>f.file)},'on');
+      if(reply){const id=nid();chatLiveSend({id,kind:'c',ref:reply.ref,replyTo:reply.id,from:ME,text:t||(files.length>1?'Photos':'Photo'),time:when,photos:files.length||undefined});const ops=[{t:'Comments',row:{id,table:'Messages',ref:reply.ref,text:t||(files.length>1?'Photos':'Photo'),who:ME,time:when},log:L('comment','replied to a message','convo',{table:'Messages',ref:reply.ref})},{t:'Settings',row:{id:'app|beta.reply|'+id,value:JSON.stringify(reply.id)}}];await write(ops,{notify:'on'});if(files.length)attachAll('Messages',reply.ref,files.map(f=>f.file));}
+      else {const newId=nid();chatLiveSend({id:newId,kind:'m',from:ME,text:t||(files.length>1?'Photos':'Photo'),time:when,photos:files.length||undefined});await originalMessageSave({id:'',_newId:newId,text:t||(files.length>1?'Photos':'Photo'),from:ME,time:when,tags:'',visibility:'adults',kind:'',answerType:'',_files:files.map(f=>f.file)},'on');}
       clearPics();chatPinned=true;render();requestAnimationFrame(chatBottom);
       // The established production engine already reviews in-app conversations under its existing settings.
       // Trigger the native path after sync rather than adding an independent writer or inventing a pickup.
@@ -546,6 +573,7 @@
     if(was&&ME){$('title').textContent=chatName();$('hdrAsk').style.display='none';document.querySelectorAll('nav.bottom button').forEach(b=>b.classList.toggle('on',b.dataset.v==='messages'));paintConversation(v,chat);if(!chat){stackFitAll();stackWatch();scrollToY(y);}}
     else {try{original.render();if(ME&&PIN&&tabNames.has(view)){const copy=v.cloneNode(true);copy.querySelectorAll('.fabwrap,.fab,.padtab,.rmenu,.rshade').forEach(e=>e.remove());tabCopies.set(view,copy.innerHTML);}}catch(e){if(ME&&PIN&&tabNames.has(view)&&loading){loadingTab(view);return;}throw e;}}
     if(view==='planner'){const calendar=v.querySelector('.b2-calendar');if(calendar)calendar.scrollLeft=calX;}back.hidden=view!=='meals';$('betaMsg').hidden=true;$('hdrAsk').hidden=true;if(view==='meals'){$('title').textContent=DT==='groc'?'Groceries':'Meals & recipes';document.querySelector('nav.bottom button[data-v="home"]')?.classList.add('on');}try{notify();}catch(e){console.warn('Beta notification refresh failed',e.name);}try{badge();}catch(e){console.warn('Beta message badge refresh failed',e.name);}
+    if(ME&&!LC.started)chatLiveStart();
   };
   // Tab navigation is independent of the general click dispatcher and swipe suppression.
   const tabNames=new Set(['feed','planner','todo','meals','home']);
