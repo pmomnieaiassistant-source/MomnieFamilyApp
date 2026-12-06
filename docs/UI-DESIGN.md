@@ -20,3 +20,6 @@ Start with the mailing screen (17.17) as a pilot. The reference is the compact, 
 6. Unify proven components and retire duplicative styling.
 
 Review each screen, retain existing actions, test narrow phone widths and desktop, obtain feedback before generalizing. No feature splash for visual-only refinement.
+
+## Camp scheduler (17.31)
+Dashboard for actual school breaks, attention filters, a side-by-side child grid, daily coverage sheets, open dated reminders and a searchable camp directory. Tentative bookings are visually distinguished; price totals are estimates, not payment balances. Preserve existing booking data and controls.

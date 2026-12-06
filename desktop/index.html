@@ -548,6 +548,79 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
   .mf-session-content .two > div:empty{display:none}
   .mf-session-content .two select{width:100%;min-height:44px}
   @media(prefers-reduced-motion:reduce){.mf-mail .btn:active{transform:none}}
+
+/* Camp dashboard: scoped, responsive, same tokens as the mailing refresh. */
+.mc-camps{max-width:840px;margin:0 auto;padding:0 12px 18px;display:grid;gap:12px;min-width:0}
+.mc-camps h2{font-size:23px;line-height:1.16;letter-spacing:-.5px;margin:0;font-weight:750}
+.mc-camps h3{font-size:16px;line-height:1.3;margin:0;font-weight:720}
+.mc-camps .mc-panel{min-width:0;padding:15px;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:0 1px 2px #0f172a06}
+.mc-camps .mc-title-row,.mc-camps .mc-between{display:flex;align-items:center;justify-content:space-between;gap:10px;min-width:0}
+.mc-camps .mc-title-row{align-items:flex-start;justify-content:flex-start}
+.mc-camps .mc-icon{width:44px;height:44px;border-radius:13px;background:var(--accsoft);color:var(--accent);display:grid;place-items:center;flex:none}
+.mc-camps .mc-kicker{color:var(--muted);font-size:11px;font-weight:650;letter-spacing:.07em;text-transform:uppercase;margin-bottom:4px}
+.mc-camps .mc-sub{display:block;color:var(--muted);font-size:12px;line-height:1.4;margin-top:4px}
+.mc-camps .mc-label{display:block;margin-top:15px;font-size:12px;font-weight:650;color:var(--muted)}
+.mc-camps select,.mc-camps input[type=search]{width:100%;min-height:44px;margin:5px 0 0;padding:9px 12px;font:inherit}
+.mc-camps .mc-tabs{display:flex;gap:4px;border:1px solid var(--line);background:var(--soft);border-radius:13px;padding:4px}
+.mc-camps .mc-tabs button{flex:1;min-height:42px;border:0;border-radius:9px;background:transparent;color:var(--muted);font:inherit;font-size:14px;font-weight:650}
+.mc-camps .mc-tabs button.on{background:var(--card);color:var(--text);box-shadow:0 1px 3px #0f172a15}
+.mc-camps .mc-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:12px}
+.mc-camps .mc-metric,.mc-camps .mc-mini{background:var(--soft);border:1px solid transparent;border-radius:12px;padding:11px;min-width:0;text-align:left;color:var(--text);font:inherit}
+.mc-camps .mc-metric[aria-pressed=true]{border-color:var(--accent)}
+.mc-camps .mc-metric strong{display:block;font-size:28px;line-height:1.15;font-weight:750;letter-spacing:-.6px;font-variant-numeric:tabular-nums}
+.mc-camps .mc-metric span,.mc-camps .mc-mini small{display:block;font-size:12px;color:var(--muted);margin-top:4px}
+.mc-camps .mc-metric.good strong{color:var(--green)}.mc-camps .mc-metric.warn strong{color:var(--amber)}
+.mc-camps .mc-progress{display:flex;overflow:hidden;height:8px;background:var(--soft);border-radius:999px;margin-top:12px}
+.mc-camps .mc-progress i{height:100%;display:block;flex:none}
+.mc-camps .mc-progress .camp,.mc-camps .mc-legend .camp{background:#34865b}
+.mc-camps .mc-progress .partial,.mc-camps .mc-legend .partial{background:#dca64d}
+.mc-camps .mc-progress .gap,.mc-camps .mc-legend .gap{background:#c77c72}
+.mc-camps .mc-legend .away{background:#8da7d6}
+.mc-camps .mc-cost{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);display:flex;align-items:baseline;justify-content:space-between;gap:8px;font-size:13px}
+.mc-camps .mc-cost strong{font-size:20px;white-space:nowrap}
+.mc-camps .mc-child-progress{margin-top:13px;font-size:12px}
+.mc-camps .mc-child-progress span{color:var(--muted)}
+.mc-camps .mc-child-progress .mc-progress{height:5px;margin-top:6px}
+.mc-camps .mc-filters{display:flex;gap:6px;flex-wrap:wrap}
+.mc-camps .mc-filters .chip{min-height:40px;padding:8px 10px;font-size:12px;border-radius:9px}
+.mc-camps .mc-grid-panel{padding:12px}
+.mc-camps .mc-grid-scroll{overflow-x:auto;overscroll-behavior-x:contain;margin-top:10px}
+.mc-camps .mc-grid{min-width:calc(67px + var(--kids) * 88px + var(--kids) * 6px)}
+.mc-camps .mc-grid-row{display:grid;grid-template-columns:67px repeat(var(--kids),minmax(0,1fr));gap:6px;align-items:stretch;padding:6px 0;border-top:1px solid var(--line)}
+.mc-camps .mc-grid-head{border-top:0;text-align:center;color:var(--muted);font-size:12px;font-weight:650}
+.mc-camps .mc-grid-head span:first-child{text-align:left}
+.mc-camps .mc-weekdate{background:none;border:0;padding:4px 1px;color:var(--text);text-align:left;font:inherit;font-size:12px;min-height:48px}
+.mc-camps .mc-weekdate small,.mc-camps .mc-cell small{display:block;font-size:10px;line-height:1.3;margin-top:3px;font-weight:500;overflow-wrap:anywhere}
+.mc-camps .mc-cell{border:1px solid transparent;border-radius:10px;min-height:52px;padding:8px 6px;font:inherit;font-size:12px;text-align:left;line-height:1.3;overflow-wrap:anywhere}
+.mc-camps .mc-cell b{font-weight:650}
+.mc-camps .camp:is(.mc-cell,.mc-day,.mc-state){background:var(--greenbg);color:var(--green)}
+.mc-camps .away:is(.mc-cell,.mc-day,.mc-state){background:var(--accsoft);color:var(--accent)}
+.mc-camps .partial:is(.mc-cell,.mc-day,.mc-state),.mc-camps .idea:is(.mc-cell,.mc-day,.mc-state){background:var(--amberbg);color:var(--amber)}
+.mc-camps .gap:is(.mc-cell,.mc-day,.mc-state){background:var(--redbg);color:var(--red);border-color:#cc808455}
+.mc-camps .school:is(.mc-cell,.mc-day,.mc-state){background:var(--soft);color:var(--muted)}
+.mc-camps .mc-legend{display:flex;flex-wrap:wrap;gap:10px;font-size:11px;color:var(--muted)}
+.mc-camps .mc-legend span{display:flex;align-items:center;gap:4px}.mc-camps .mc-legend i{width:8px;height:8px;border-radius:50%}
+.mc-camps .mc-listrow{display:flex;align-items:center;gap:9px;width:100%;min-height:54px;text-align:left;background:none;color:var(--text);border:0;border-top:1px solid var(--line);padding:10px 0;font:inherit;font-size:13px}
+.mc-camps .mc-listrow:first-of-type{margin-top:8px}.mc-camps .mc-listrow .grow small{display:block;color:var(--muted);font-size:11px;margin-top:3px;line-height:1.35}
+.mc-camps .mc-date{display:grid;place-items:center;align-content:center;background:var(--soft);width:42px;min-height:44px;border-radius:10px;flex:none}
+.mc-camps .mc-date small{font-size:10px;color:var(--muted)}.mc-camps .mc-date b{font-size:19px;line-height:1.1}
+.mc-camps .mc-wide{width:100%;min-height:44px;display:flex;justify-content:center;align-items:center;gap:6px}
+.mc-camps .mc-directory{display:grid;gap:10px}
+.mc-camps .mc-camp-card{text-align:left;color:var(--text);font:inherit;display:grid;gap:9px;width:100%}
+.mc-camps [hidden]{display:none!important}.mc-camps .mc-camp-name{font-size:17px}
+.mc-camps .mc-camp-card .mc-metrics{margin:0}.mc-camps .mc-mini b{display:block;font-size:13px;margin-top:3px;overflow-wrap:anywhere}
+.mc-camps .mc-description{font-size:13px;line-height:1.4}.mc-camps .mc-link{font-size:12px;color:var(--accent);flex:none}
+.mc-camps .mc-pick{position:sticky;top:0;z-index:2;border-color:var(--accent)}
+.mc-camps.mc-detail{padding:4px 0 8px}
+.mc-camps .mc-state{font-size:12px;padding:6px 9px;border-radius:8px;font-weight:650}
+.mc-camps .mc-days{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:12px 0}
+.mc-camps .mc-days>div{text-align:center;font-size:12px;color:var(--muted)}
+.mc-camps .mc-day{height:36px;border-radius:9px;display:grid;place-items:center;margin-top:5px}
+.mc-camps .mc-day-line{display:flex;justify-content:space-between;gap:8px;border-top:1px solid var(--line);padding:8px 0;font-size:12px}
+.mc-camps .mc-day-line b{text-align:right;overflow-wrap:anywhere;max-width:65%}
+.mc-camps button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+@media(max-width:360px){.mc-camps{padding-inline:8px}.mc-camps .mc-grid-panel{padding:9px}.mc-camps .mc-panel{padding:12px}.mc-camps .mc-metric strong{font-size:24px}}
+@media(prefers-reduced-motion:reduce){.mc-camps .btn:active{transform:none}}
 </style>
 </head>
 <body>
@@ -566,7 +639,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.19 desktop preview · Dec 5, 2026';
+const APP_VERSION = '17.31 desktop preview · Dec 6, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -3066,40 +3139,83 @@ let CTAB = 'sched', CPICK = null;   // Scheduler or Camps tab; CPICK: picking a 
 function weekLabel(wk) { let best = null, span = -1; campKids().forEach(k => { const sid = (S.People.find(x => x.name === k) || {}).schoolId; if (!sid) return;
     S.SchoolCal.forEach(c => { if (c.kind !== 'off' || c.schoolId !== sid || !c.date || c.date > wk.days[4] || (c.endDate || c.date) < wk.days[0]) return; const n = (parse(c.endDate || c.date) - parse(c.date)) / 864e5; if (n > span) { span = n; best = c; } }); });
   return best ? (best.title || 'No school').trim() : (wk.why[0] || 'No school'); }
+
+let CAMP_BREAK='', CAMP_FILTER='all', CAMP_SEARCH='', CAMP_DIR_FILTER='all';
+const campNeed = s => ['gap','partial','idea'].includes(s);
+const campRange = (a,b) => fmtDate(a)+(b&&b!==a?' – '+fmtDate(b):'');
+function campGroups(all) {
+  const groups=[];
+  all.filter(bigWeek).forEach(wk=>{const name=weekLabel(wk),g=groups[groups.length-1];
+    if(g&&addDays(g.weeks[g.weeks.length-1].w,7)===wk.w&&g.name.toLowerCase()===name.toLowerCase())g.weeks.push(wk);
+    else groups.push({id:wk.w,name,weeks:[wk]});});
+  return groups;
+}
+function campDayState(k,d,off) {
+  if(!off)return {k:'school'};
+  const c=campCover(k,d);
+  return c.camp&&c.camp.status==='idea'?{...c,k:'idea'}:c;
+}
+function campUIStatus(k,wk) {
+  const base=weekStatus(k,wk); if(base.s==='school')return {...base,missing:0,ideas:0};
+  const days=wk.days.map((d,i)=>campDayState(k,d,wk.per[k][i])),off=days.filter(x=>x.k!=='school'),missing=off.filter(x=>x.k==='gap').length,ideas=off.filter(x=>x.k==='idea').length;
+  if(missing)return {...base,s:missing===off.length?'gap':'partial',missing,ideas};
+  if(ideas)return {...base,s:'idea',missing,ideas};
+  return {...base,missing,ideas};
+}
+function campOverview(weeks,ks) {
+  const rows=weeks.map(wk=>({wk,states:ks.map(k=>campUIStatus(k,wk))}));
+  const counts={total:rows.length,full:0,partial:0,gap:0};
+  rows.forEach(({states})=>{const active=states.filter(s=>s.s!=='school');if(!active.some(s=>campNeed(s.s)))counts.full++;else if(active.every(s=>s.s==='gap'))counts.gap++;else counts.partial++;});
+  return {...counts,rows,needs:counts.partial+counts.gap};
+}
+function campDeadlineRows(sessions) {
+  return sessions.flatMap(r=>CAMP_DUE.filter(([k])=>r[k]).map(([k,l,amt])=>({d:r[k],r,k,l,a:amt&&r[amt],task:S.Todos.find(t=>t.source==='camp:'+r.id+':'+k)})))
+    .filter(x=>!x.task||x.task.status!=='Done').sort((a,b)=>a.d.localeCompare(b.d));
+}
+const campUIStateLabel=s=>({camp:'Covered',away:'Away',school:'School',partial:'Partial',gap:'Needs a plan',idea:'Tentative'}[s]||s);
 function campsPage(back) {
-  if (!campKidsAll().length) return back + '<div class="empty">Add the kids under Home, Family first.</div>';
-  const seg = `<div class="seg">${[['sched', 'Scheduler'], ['camps', 'Camps']].map(([k, l]) => `<button class="${CTAB === k ? 'on' : ''}" data-a="campTab" data-v="${k}">${l}</button>`).join('')}</div>`;
-  return back + seg + (CTAB === 'camps' ? campsDirTab() : campsSchedTab()) + `<div style="height:90px"></div>`; }
-function campsSchedTab() { const ks = campKids(), st = campStats();
-  const sum = `<div class="box pbox" style="padding:14px 16px">` + ks.map(k => { const s2 = st[k], left = s2.gapWeeks.length;
-      return `<div class="campsum"><b>${esc(k)}</b><div class="mbar"><i style="width:${s2.weeks ? Math.round(s2.filled / s2.weeks * 100) : 0}%"></i></div><span class="small ${left ? 'red' : 'muted'}">${s2.weeks ? `${s2.filled} of ${s2.weeks} weeks set` : 'No breaks yet'}${left ? ` · <b>${left} to fill</b>` : ''}${s2.cost ? ' · ' + money(s2.cost) : ''}</span></div>`; }).join('') + `</div>`;
-  const all = campWeeks(), big = all.filter(bigWeek), small = all.filter(w => !bigWeek(w));
-  const groups = []; big.forEach(wk => { const name = weekLabel(wk), g = groups[groups.length - 1]; if (g && addDays(g.weeks[g.weeks.length - 1].w, 7) === wk.w && g.name.toLowerCase() === name.toLowerCase()) g.weeks.push(wk); else groups.push({ name, weeks: [wk] }); });
-  const tile = (k, wk) => { const w = weekStatus(k, wk), nm = w.camps && w.camps.map(campName).join(' + ');
-    const tap = w.s === 'camp' && w.camps.length === 1 ? `data-a="open" data-t="Camps" data-id="${esc(w.camps[0].id)}"` : w.s === 'gap' || w.s === 'partial' ? `data-a="campBook" data-v="${esc(k)}|${wk.w}"` : `data-a="campWeek" data-v="${wk.w}"`;
-    return `<button class="wkt ${w.s}" ${tap}>${w.s === 'camp' ? esc(nm) : w.s === 'away' ? 'Away' : w.s === 'partial' ? 'Partly' + (nm ? ': ' + esc(nm) : '') : w.s === 'gap' ? '+ Add' + (w.days < 5 ? ' · ' + w.offs.map(d => DAYS[dowIdx(d)]).join(', ') : '') : 'School'}</button>`; };
-  const sections = groups.map(g => { const offW = k => g.weeks.filter(wk => weekStatus(k, wk).s !== 'school').length, filled = k => g.weeks.filter(wk => ['camp', 'away'].includes(weekStatus(k, wk).s)).length;
-    const kk = ks;   // every kid gets a column, even one with school that whole break
-    return `<div class="sect">${esc(g.name)} <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">· ${fmtDate(g.weeks[0].w)} – ${fmtDate(addDays(g.weeks[g.weeks.length - 1].w, 4))}</span></div>
-      <div class="box wkgrid" style="--n:${kk.length}"><div class="wkrow head"><span></span>${kk.map(k => `<span>${esc(k)} ${offW(k) ? `<i class="${filled(k) === offW(k) ? 'muted' : 'red'}">${filled(k)}/${offW(k)}</i>` : '<i class="muted">school</i>'}</span>`).join('')}</div>` +
-      g.weeks.map((wk, n) => `<div class="wkrow"><span class="wkd" data-a="campWeek" data-v="${wk.w}"><b>Week ${n + 1}</b><br><span class="muted">${fmtDate(wk.w)}</span></span>${kk.map(k => tile(k, wk)).join('')}</div>`).join('') +
-      `</div>`; }).join('');
-  const smallHTML = small.length ? `<div class="sect">Single days off</div><div class="box">` + small.map(wk => { const ds = wk.days.filter((d, i) => ks.some(k => wk.per[k][i])), gapKids = ks.filter(k => ['gap', 'partial'].includes(weekStatus(k, wk).s));
-      return `<div class="li" data-a="campWeek" data-v="${wk.w}"><div class="grow"><div class="ti">${ds.map(fmtDay).join(', ')}</div><div class="small muted">${esc(wk.why.join(' · '))}</div></div><span class="small ${gapKids.length ? 'red' : 'muted'}">${gapKids.length ? 'Not covered' : 'All set'}</span></div>`; }).join('') + `</div>` : '';
-  const due = campSess().flatMap(r => CAMP_DUE.filter(([k]) => r[k] && r[k] >= TODAY).map(([k, l, amt]) => ({ d: r[k], r, l, a: amt && r[amt] }))).sort((a, b) => a.d.localeCompare(b.d)).slice(0, 8)
-    .map(x => `<div class="li" data-a="open" data-t="Camps" data-id="${esc(x.r.id)}"><div class="hicon" style="--hc:${CAT.Camp}">${ic(x.a ? 'receipt' : 'tent')}</div><div class="grow"><div class="ti">${esc(x.l)}: ${esc(campName(x.r))}</div><div class="small muted">${fmtDay(x.d)}${x.a ? ' · ' + money(x.a) : ''}</div></div><span class="chev">›</span></div>`).join('');
-  return sum + (due ? `<div class="sect">Sign-ups and payments</div><div class="box">${due}</div>` : '') +
-    (sections || `<div class="empty">No breaks ahead. Set them on each school's days off.</div>`) + smallHTML +
-    `<div class="pad small muted">Tap + Add on a week to pick a camp. Breaks and days off come from each school: <a data-a="campOffPick">school days off</a>.</div>`; }
-function campsDirTab() { const p = CPICK, dir = campDir();
-  const head = p ? `<div class="alert plain" style="margin:10px 12px">${ic('tent', 16)}<span class="grow">Pick a camp for <b>${esc(p.kid)}</b> · ${esc(weekLabel(campWeeks().find(x => x.w === p.w) || { days: [0, 1, 2, 3, 4].map(i => addDays(p.w, i)), why: [] }))}, week of ${fmtDate(p.w)}</span><button class="lnk" data-a="campPickCancel">Cancel</button></div>` : '';
-  const card = c => { const hs = campSess().filter(x => x.campId === c.id), kidsWent = [...new Set(hs.flatMap(x => list(x.kids)))];
-    return `<div class="box hcard campcard" ${p ? `data-a="campPick" data-v="${esc(c.id)}"` : `data-a="open" data-t="Camps" data-id="${esc(c.id)}"`}><div class="row" style="align-items:flex-start"><div class="hicon" style="--hc:${CAT.Camp}">${ic('tent')}</div><div class="grow"><div class="htitle">${esc(c.name)}</div>
-      <div class="small muted">${esc([c.location, c.cost ? money(c.cost) + (c.costPer === 'week' ? ' a week' : c.costPer === 'day' ? ' a day' : ' total') : '', list(c.days).length && list(c.days).length < 5 ? list(c.days).join(', ') : '', c.start ? fmtT(c.start) + (c.end ? '–' + fmtT(c.end) : '') : ''].filter(Boolean).join(' · '))}</div>
-      ${c.description ? `<div class="small" style="margin-top:4px">${esc(c.description.length > 140 ? c.description.slice(0, 137) + '…' : c.description)}</div>` : ''}
-      <div class="small muted" style="margin-top:4px">${hs.length ? `${hs.length} week${hs.length === 1 ? '' : 's'} · ${esc(joinNames(kidsWent))}` : 'Not booked yet'}</div></div>${p ? `<span class="chip on">Pick</span>` : ''}</div></div>`; };
-  return head + `<div class="actions pad" style="margin-top:4px"><button class="btn sm" data-a="campNewDir">${ic('plus', 16)} Add a camp</button></div>` +
-    (dir.map(card).join('') || '<div class="empty">No camps yet. Add the ones you know about: where, cost, what it is.</div>'); }
+  if(!campKidsAll().length)return back+'<div class="empty">Add the kids under Family first.</div>';
+  return back+`<div class="mc-camps"><div class="mc-tabs" aria-label="Camp views">${[['sched','Schedule'],['camps','Camp directory']].map(([k,l])=>`<button class="${CTAB===k?'on':''}" data-a="campTab" data-v="${k}" aria-pressed="${CTAB===k}">${l}</button>`).join('')}</div>${CTAB==='camps'?campsDirTab():campsSchedTab()}</div><div style="height:90px"></div>`;
+}
+function campsSchedTab() {
+  const ks=campKids(),all=campWeeks(),groups=campGroups(all),small=all.filter(w=>!bigWeek(w)),selected=groups.find(g=>g.id===CAMP_BREAK),weeks=selected?selected.weeks:groups.flatMap(g=>g.weeks),ov=campOverview(weeks,ks);
+  const sessionScope=campSess().filter(r=>(r.to||r.from)>=TODAY&&(!selected||selected.weeks.some(w=>w.days.some(d=>d>=r.from&&d<=(r.to||r.from)))));
+  const cost=sessionScope.filter(r=>r.status!=='idea').reduce((sum,r)=>sum+campCost(r),0),due=campDeadlineRows(selected?sessionScope:campSess()),percent=ov.total?Math.round(100*ov.full/ov.total):0;
+  const singleDays=small.flatMap(w=>w.days.map((d,i)=>({d,w,children:ks.filter(k=>w.per[k][i]).map(k=>({k,c:campDayState(k,d,true)}))})).filter(x=>x.children.length));
+  const metrics=[['all',ov.total,'Break weeks',''],['full',ov.full,'All set','good'],['attention',ov.needs,'Need attention','warn'],['deadlines',due.length,'Open deadlines','']];
+  const pct=n=>ov.total?100*n/ov.total:0;
+  const summary=`<section class="mc-panel"><div class="mc-title-row"><span class="mc-icon">${ic('tent',24)}</span><div class="grow"><div class="mc-kicker">Planning</div><h2>Camp schedule</h2><div class="mc-sub">School breaks and camp coverage</div></div></div>
+    <label class="mc-label" for="mcBreak">School break</label><select id="mcBreak" data-c="campBreakSelect"><option value="">All upcoming breaks</option>${groups.map(g=>`<option value="${esc(g.id)}" ${selected===g?'selected':''}>${esc(g.name)} · ${esc(campRange(g.weeks[0].w,g.weeks[g.weeks.length-1].days[4]))} ${g.weeks[0].w.slice(0,4)}</option>`).join('')}</select>
+    <div class="mc-metrics">${metrics.map(([k,n,l,cl])=>`<button class="mc-metric ${cl}" data-a="campFilter" data-v="${k}" aria-pressed="${CAMP_FILTER===k}"><strong>${n}</strong><span>${l}</span></button>`).join('')}</div>
+    <div class="mc-progress" role="progressbar" aria-label="Fully covered break weeks" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${percent}"><i class="camp" style="width:${pct(ov.full)}%"></i><i class="partial" style="width:${pct(ov.partial)}%"></i><i class="gap" style="width:${pct(ov.gap)}%"></i></div>
+    <div class="mc-between mc-sub"><span>${ov.full} of ${ov.total} weeks fully planned</span><b>${percent}%</b></div><div class="mc-cost"><span>Estimated booked camp cost</span><strong>${money(cost)}</strong></div><div class="mc-sub">Saved prices, counted once per booking; not a payment balance.</div>
+    ${ks.map(k=>{const s=weeks.map(w=>campUIStatus(k,w)).filter(x=>x.s!=='school'),n=s.filter(x=>!campNeed(x.s)).length;return `<div class="mc-child-progress"><div class="mc-between"><b>${esc(k)}</b><span>${n} of ${s.length} weeks covered</span></div><div class="mc-progress"><i class="camp" style="width:${s.length?100*n/s.length:0}%"></i></div></div>`;}).join('')}</section>`;
+  const filters=`<div class="mc-filters">${[['all','All weeks'],['attention','Needs attention'],['full','All set'],['days','Days off'],['deadlines','Deadlines']].map(([k,l])=>`<button class="chip ${CAMP_FILTER===k?'on':''}" data-a="campFilter" data-v="${k}" aria-pressed="${CAMP_FILTER===k}">${l}${k==='days'?' · '+singleDays.length:''}</button>`).join('')}</div>`;
+  const tile=(k,wk)=>{const s=campUIStatus(k,wk),nm=(s.camps||[]).map(campName).join(' + '),label=s.s==='camp'?nm||'Camp':s.s==='away'?'Vacation / away':s.s==='school'?'School':s.s==='gap'?'+ Add camp':s.s==='idea'?nm||'Tentative camp':'Partial coverage';return `<button class="mc-cell ${s.s}" data-a="campWeekChild" data-v="${esc(k)}|${wk.w}" aria-label="${esc(k+', '+campRange(wk.w,wk.days[4])+', '+campUIStateLabel(s.s))}"><b>${esc(label)}</b>${s.s==='partial'?`<small>${s.missing} day${s.missing===1?'':'s'} unplanned${nm?' · '+esc(nm):''}</small>`:s.s==='idea'?'<small>Not booked</small>':s.s==='gap'&&s.days<5?`<small>${s.offs.map(d=>DAYS[dowIdx(d)]).join(', ')}</small>`:''}</button>`;};
+  const schedule=(selected?[selected]:groups).map(g=>{const shown=g.weeks.map((wk,i)=>({wk,i,needs:ks.some(k=>campNeed(campUIStatus(k,wk).s))})).filter(x=>CAMP_FILTER==='attention'?x.needs:CAMP_FILTER==='full'?!x.needs:true);if(!shown.length)return '';return `<section class="mc-panel mc-grid-panel"><div class="mc-between mc-group-head"><div><h3>${esc(g.name)}</h3><div class="mc-sub">${esc(campRange(g.weeks[0].w,g.weeks[g.weeks.length-1].days[4]))}</div></div><span class="mc-sub">${shown.length} of ${g.weeks.length} weeks</span></div><div class="mc-grid-scroll"><div class="mc-grid" style="--kids:${ks.length}"><div class="mc-grid-row mc-grid-head"><span>Week</span>${ks.map(k=>`<span>${esc(k)}</span>`).join('')}</div>${shown.map(({wk,i})=>`<div class="mc-grid-row"><button class="mc-weekdate" data-a="campWeek" data-v="${wk.w}"><b>Week ${i+1}</b><small>${esc(campRange(wk.w,wk.days[4]))}</small></button>${ks.map(k=>tile(k,wk)).join('')}</div>`).join('')}</div></div></section>`;}).join('');
+  const dayList=singleDays.map(x=>`<button class="mc-listrow" data-a="campWeek" data-v="${x.w.w}"><span class="mc-date"><small>${esc(fmtDate(x.d).split(' ')[0])}</small><b>${Number(x.d.slice(-2))}</b></span><span class="grow"><b>${esc(fmtDay(x.d))}</b><small>${esc(x.children.map(y=>y.k+': '+(y.c.k==='gap'?'Needs a plan':y.c.k==='idea'?'Tentative':y.c.k==='camp'?campName(y.c.camp):'Away')).join(' · '))}</small></span>${ic('chev',16)}</button>`).join('');
+  const dueList=(CAMP_FILTER==='deadlines'?due:due.slice(0,3)).map(x=>`<button class="mc-listrow" data-a="open" data-t="Camps" data-id="${esc(x.r.id)}"><span class="mc-date"><small>${esc(fmtDate(x.d).split(' ')[0])}</small><b>${Number(x.d.slice(-2))}</b></span><span class="grow"><b>${esc(campName(x.r))}</b><small>${esc(x.l)} · ${esc(fmtDay(x.d))}${x.d<TODAY?' · Overdue':''}</small></span>${x.a?`<b>${esc(money(String(x.a).replace(/[$,]/g,'')))}</b>`:''}${ic('chev',16)}</button>`).join('');
+  let content='';
+  if(CAMP_FILTER==='days')content=`<section class="mc-panel"><h3>Individual days off</h3><div class="mc-sub">All upcoming individual days off, across school breaks.</div>${dayList||'<div class="empty">No individual days off on the school calendars.</div>'}</section>`;
+  else if(CAMP_FILTER==='deadlines')content=`<section class="mc-panel"><h3>Registration &amp; payments</h3><div class="mc-sub">Open dated reminders, not proof of payment or registration.</div>${dueList||'<div class="empty">No open dated reminders for this selection.</div>'}</section>`;
+  else content=(schedule||`<section class="mc-panel"><div class="empty">${CAMP_FILTER==='attention'?'No break weeks need attention.':CAMP_FILTER==='full'?'No fully covered break weeks yet.':'No upcoming breaks. Set dates in School days off.'}</div></section>`)+
+    `<div class="mc-legend"><span><i class="camp"></i>Covered</span><span><i class="partial"></i>Partial / tentative</span><span><i class="gap"></i>Unplanned</span><span><i class="away"></i>Away</span></div>
+    <section class="mc-panel"><div class="mc-between"><h3>Open deadlines</h3><button class="lnk" data-a="campFilter" data-v="deadlines">View all</button></div>${dueList||'<div class="mc-sub">No open dated reminders.</div>'}</section>
+    <section class="mc-panel"><div class="mc-between"><h3>Individual days off</h3><button class="lnk" data-a="campFilter" data-v="days">View all · ${singleDays.length}</button></div><div class="mc-sub">${singleDays.filter(x=>x.children.some(y=>['gap','idea'].includes(y.c.k))).length} dates need attention.</div></section>`;
+  return summary+filters+content+`<button class="btn gray mc-wide" data-a="campOffPick">${ic('school',17)} School days off</button>`;
+}
+A.campBreakSelect=v=>{CAMP_BREAK=v;CAMP_FILTER='all';render();};
+A.campFilter=v=>{if(['all','attention','full','days','deadlines'].includes(v)){CAMP_FILTER=v;render();}};
+function campsDirTab() {
+  const p=CPICK,dir=campDir(),history=c=>campSess().filter(x=>x.campId===c.id),past=c=>history(c).some(x=>(x.to||x.from)<TODAY&&x.status!=='idea');
+  const candidates=dir.filter(c=>CAMP_DIR_FILTER!=='past'||past(c)),term=c=>[c.name,c.location,c.description,c.notes,...history(c).flatMap(x=>list(x.kids))].join(' ').toLowerCase(),query=CAMP_SEARCH.toLowerCase().trim();
+  const head=p?`<div class="mc-panel mc-pick"><div class="mc-between"><div><div class="mc-kicker">Picking coverage</div><h3>Find a camp for ${esc(p.kid)}</h3><div class="mc-sub">Week of ${esc(fmtDate(p.w))}</div></div><button class="lnk" data-a="campPickCancel">Cancel</button></div></div>`:'';
+  const card=c=>{const hs=history(c),who=[...new Set(hs.flatMap(x=>list(x.kids)))],price=c.cost?money(String(c.cost).replace(/[$,]/g,''))+(c.costPer==='week'?' / week':c.costPer==='day'?' / day':' total'):'Not set';return `<button type="button" class="mc-panel mc-camp-card" data-search="${esc(term(c))}" ${term(c).includes(query)?'':'hidden'} ${p?`data-a="campPick" data-v="${esc(c.id)}"`:`data-a="open" data-t="Camps" data-id="${esc(c.id)}"`}><div class="mc-title-row"><span class="mc-icon">${ic('tent',22)}</span><span class="grow"><b class="mc-camp-name">${esc(c.name)}</b><small class="mc-sub">${esc(c.location||'Location not set')}</small></span>${ic('chev',17)}</div><div class="mc-metrics"><span class="mc-mini"><small>Cost</small><b>${esc(price)}</b></span><span class="mc-mini"><small>Hours</small><b>${c.start?esc(fmtT(c.start)+(c.end?' – '+fmtT(c.end):'')):'Not set'}</b></span></div>${c.days?`<small class="mc-sub">${esc(c.days)}</small>`:''}${c.description?`<span class="mc-description">${esc(c.description.slice(0,140))}${c.description.length>140?'…':''}</span>`:''}<div class="mc-between"><small class="mc-sub">${past(c)?'Previously booked':hs.length?'Saved sessions':'No bookings yet'}${who.length?' · '+esc(joinNames(who)):''}</small><b class="mc-link">${p?'Choose camp':'View camp'}</b></div></button>`;};
+  return head+`<div class="mc-between"><div><h2>Camp directory</h2><div class="mc-sub">${dir.length} saved camps</div></div><button class="btn sm" data-a="campNewDir">${ic('plus',16)} Add camp</button></div><input id="mcSearch" type="search" placeholder="Search camps" aria-label="Search camps" value="${esc(CAMP_SEARCH)}" oninput="A.campDirSearch(this.value)"><div class="mc-filters">${[['all','All camps'],['past','Previously booked']].map(([k,l])=>`<button class="chip ${CAMP_DIR_FILTER===k?'on':''}" data-a="campDirFilter" data-v="${k}" aria-pressed="${CAMP_DIR_FILTER===k}">${l}</button>`).join('')}</div><div id="mcDirectory" class="mc-directory">${candidates.map(card).join('')}<div class="empty" id="mcNoResults" ${candidates.some(c=>term(c).includes(query))?'hidden':''}>No matching camps. Add a new camp or change your search.</div></div>`;
+}
+A.campDirSearch=v=>{CAMP_SEARCH=v;let n=0;document.querySelectorAll('#mcDirectory [data-search]').forEach(e=>{e.hidden=!e.dataset.search.includes(v.trim().toLowerCase());if(!e.hidden)n++;});const empty=$('mcNoResults');if(empty)empty.hidden=!!n;};
+A.campDirFilter=v=>{CAMP_DIR_FILTER=v;render();};
+
 A.campTab = v => { CTAB = v; if (v === 'sched') CPICK = null; render(); scrollToY(0); };
 A.campPickCancel = () => { CPICK = null; CTAB = 'sched'; render(); };
 /** Kids who are free that week (no school, nothing booked), other than this one. */
@@ -3113,6 +3229,7 @@ A.campPick = id => { const p = CPICK, c = byId('Camps', id); if (!p || !c) retur
 A.campPickWho = (v, el) => { const [id, ks] = v.split('|'); A.close(null, el); campBookNow(id, ks.split(','), CPICK && CPICK.w); };
 /** Book a camp for these kids for the days they're off that week. Payments and sign-up can be added on the booking. */
 function campBookNow(id, ks, w) { const c = byId('Camps', id); if (!c || !w) return; const rs = ks.map(k => offRange(k, w)), from = rs.map(r => r[0]).sort()[0], to = rs.map(r => r[1]).sort().pop();
+  const wk=campWeeks().find(x=>x.w===w); if(wk&&ks.some(k=>weekStatus(k,wk).s==='partial')){editForm('Camps',null,{kind:'session',campId:id,kids:ks.join(', '),from,to,status:'booked'});return;}
   write({ t: 'Camps', row: { id: nid(), kind: 'session', campId: id, name: c.name, kids: ks.join(', '), from, to, status: 'booked' } });
   CPICK = null; CTAB = 'sched'; render(); toast(`Booked ${c.name} for ${joinNames(ks)} · ${fmtDate(from)}${to > from ? '–' + fmtDate(to) : ''}`); }
 const campSchools = () => S.Schools.filter(sc => kids().some(k => k.schoolId === sc.id));
@@ -3124,14 +3241,19 @@ A.campNewDir = () => { fabSet(false); CAMP_AFTER = CPICK ? { pick: 1 } : null; e
 const offRange = (kid, w) => { const ds = [0, 1, 2, 3, 4].map(i => addDays(w, i)).filter(d => !kid || noSchoolWhy(kid, d)); return ds.length ? [ds[0], ds[ds.length - 1]] : [w, addDays(w, 4)]; };
 function campBookForm(campId, kid, w) { const [a, b] = w ? offRange(kid, w) : ['', '']; editForm('Camps', null, { kind: 'session', campId, kids: kid || campKids().join(', '), from: a, to: b, status: 'booked' }); }
 /** Tap an empty week: pick a camp from the directory (or add a new one) and book it for that kid and week. */
-A.campBook = v => { const [kid, w] = v.split('|'); CPICK = { kid, w }; CTAB = 'camps'; render(); scrollToY(0); };
+A.campBook = v => { const [kid, w] = v.split('|'); CPICK = { kid, w }; CAMP_SEARCH=''; CAMP_DIR_FILTER='all'; CTAB = 'camps'; render(); scrollToY(0); };
 A.campBookGo = (v, el) => { const [id, kid, w] = v.split('|'); A.close(null, el); campBookForm(id, kid, w); };
 A.campBookNew = (v, el) => { const [kid, w] = v.split('|'); A.close(null, el); CAMP_AFTER = { kid, w }; editForm('Camps', null, { kind: 'camp' }); };
 A.campBookAny = (id, el) => { A.close(null, el); campBookForm(id, '', ''); };
-A.campWeek = w => { const ks = campKids();
-  sheet(() => `<h2>Week of ${fmtDate(w)}</h2>` + ks.map(k => `<h3>${esc(k)}</h3>` + [0, 1, 2, 3, 4].map(i => { const d = addDays(w, i), why = noSchoolWhy(k, d), c = why ? campCover(k, d) : null;
-      return `<div class="li" style="padding:8px 0" ${c && c.camp ? `data-a="open" data-t="Camps" data-id="${esc(c.camp.id)}"` : ''}><i class="cc ${why ? c.k : 'off'}" style="margin-right:10px"></i><span class="grow">${fmtDay(d)}${why ? ` <span class="small muted">· ${esc(why)}</span>` : ''}</span><span class="small ${c && c.k === 'gap' ? 'red' : 'muted'}">${!why ? 'School' : c.k === 'camp' ? esc(campName(c.camp)) : c.k === 'away' ? 'Away · all set' : 'Needs a camp'}</span></div>`; }).join('') +
-      (ks.length && weekStatus(k, { w, days: [0, 1, 2, 3, 4].map(i => addDays(w, i)), per: { [k]: [0, 1, 2, 3, 4].map(i => !!noSchoolWhy(k, addDays(w, i))) } }).s === 'gap' ? `<div class="actions" style="margin-top:4px"><button class="btn sm" data-a="campBookFromWeek" data-v="${esc(k)}|${w}">${ic('tent', 16)} Add a camp for ${esc(k)}</button></div>` : '')).join('')); };
+
+function campWeekDetails(w,focus) {
+  const ks=campKids(),days=[0,1,2,3,4].map(i=>addDays(w,i)),wk={w,days,per:Object.fromEntries(ks.map(k=>[k,days.map(d=>!!noSchoolWhy(k,d))]))};
+  const order=focus?[focus,...ks.filter(k=>k!==focus)]:ks;
+  return `<div class="mc-camps mc-detail"><div><div class="mc-kicker">Week details</div><h2>${esc(campRange(w,days[4]))}</h2><div class="mc-sub">${esc(w.slice(0,4))} · School and camp coverage</div></div>${order.map(k=>{const state=campUIStatus(k,wk),cs=days.map((d,i)=>campDayState(k,d,wk.per[k][i])),bookings=[...new Map(cs.filter(c=>c.camp).map(c=>[c.camp.id,c.camp])).values()];return `<section class="mc-panel"><div class="mc-between"><h3>${esc(k)}</h3><span class="mc-state ${state.s}">${esc(campUIStateLabel(state.s))}</span></div><div class="mc-days">${cs.map((c,i)=>`<div><small>${DAYS[i]}</small><div class="mc-day ${c.k}" title="${esc(c.k==='camp'||c.k==='idea'?campName(c.camp):campUIStateLabel(c.k))}">${ic(c.k==='gap'?'plus':c.k==='school'?'school':c.k==='away'?'sun':c.k==='idea'?'clock':'check',16)}</div></div>`).join('')}</div>${cs.map((c,i)=>`<div class="mc-day-line"><span>${esc(fmtDay(days[i]))}</span><b class="${c.k==='gap'?'red':''}">${esc(c.k==='camp'||c.k==='idea'?campName(c.camp)+(c.k==='idea'?' · Tentative':''):campUIStateLabel(c.k))}</b></div>`).join('')}${bookings.map(r=>`<button class="mc-listrow" data-a="open" data-t="Camps" data-id="${esc(r.id)}"><span class="grow"><b>${esc(campName(r))}</b><small>${esc(campRange(r.from,r.to||r.from))} · ${r.status==='idea'?'Thinking about it':'Booked'}</small></span>${ic('chev',16)}</button>`).join('')}${state.missing?`<button class="btn mc-wide" data-a="campBookFromWeek" data-v="${esc(k)}|${w}">${ic('plus',16)} Find a camp for ${esc(k)}</button>${state.s==='partial'?'<div class="mc-sub">Review dates before booking to avoid overlap with existing plans.</div>':''}`:''}</section>`;}).join('')}<button class="btn gray mc-wide" data-a="close">Done</button></div>`;
+}
+A.campWeek=w=>sheet(()=>campWeekDetails(w,''),'mc-week-sheet');
+A.campWeekChild=v=>{const [k,w]=v.split('|');if(campKids().includes(k))sheet(()=>campWeekDetails(w,k),'mc-week-sheet');};
+
 A.campBookFromWeek = (v, el) => { A.close(null, el); A.campBook(v); };
 A.homeOpenCamps = () => { CTAB = 'sched'; CPICK = null; };
 // ----- A school's days off: breaks (Thanksgiving, winter, February, spring, summer), Massachusetts holidays (one tap) and other days
