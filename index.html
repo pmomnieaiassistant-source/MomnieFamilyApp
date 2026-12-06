@@ -566,7 +566,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.29 · Dec 6, 2026';
+const APP_VERSION = '17.30 · Dec 6, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -2228,6 +2228,13 @@ A.cAddContact = () => { fabSet(false); aiCanUse() ? A.cAi() : A.cNew(); };
 // ----- Add or update contacts with the assistant: type or paste anything (a text, a note, a card) and/or add photos.
 // Only that is sent to Claude, never the contacts already here; the matching against existing households happens on the phone.
 let CAI = null;
+// Contact changes the assistant (Homa) found, kept until they are saved or dismissed, so closing the review never loses them (17.30).
+let CAI_WAIT = (() => { try { return JSON.parse(localStorage.getItem('homa.contactsWait') || 'null'); } catch (e) { return null; } })();
+const caiWaitKeep = () => { try { if (!CAI_WAIT) localStorage.removeItem('homa.contactsWait'); else { try { localStorage.setItem('homa.contactsWait', JSON.stringify(CAI_WAIT)); } catch (e) { localStorage.setItem('homa.contactsWait', JSON.stringify(Object.assign({}, CAI_WAIT, { photos: [] }))); } } } catch (e) {} };
+A.caiReview = () => { const w = CAI_WAIT; if (!w) return toast('Those contact changes were already handled.');
+  CAI = { text: w.text, photos: w.photos || [], busy: false, err: '', fromAsk: true, res: { note: w.note || '', plan: (w.contacts || []).map(p => caiMatch(p)) } };
+  const d = sheet(caiHTML); d.addEventListener('close', () => { CAI = null; refresh(); }); };
+A.caiDismiss = () => { CAI_WAIT = null; caiWaitKeep(); try { document.activeElement.blur(); } catch (e) {} refresh(); toast('Dismissed those contact changes'); };
 A.cAi = () => { CAI = { text: '', photos: [], busy: false, res: null, err: '' }; const d = sheet(caiHTML); d.addEventListener('close', () => { CAI = null; }); };
 function caiHTML() { const c = CAI; if (!c) return '';
   if (c.busy) return `<h2>Reading it…</h2><div class="small muted">This takes a few seconds.</div><div class="loadspin" style="margin:18px auto"></div>`;
@@ -2327,6 +2334,7 @@ A.caiSave = async (v, el) => { const d = el.closest('dialog'), ops = [], pics = 
     else { ops.push({ t: 'Households', row: Object.assign({ id: hid, style: 'gtogether', country: 'United States', tags: '', updatedOn: TODAY }, hh) }); nNew++; }
     first = first || hid; if (pic) pics.push({ hid, data: CAI.photos[x.pic] });
     ppl.forEach(q => ops.push({ t: 'Contacts', row: q.id ? Object.assign({ id: q.id }, q.ch) : Object.assign({ id: nid(), household: hid }, q.ch) })); });
+  if (CAI.fromAsk) { CAI_WAIT = null; caiWaitKeep(); }
   if (!ops.length && !pics.length) { d.close(); return toast('Nothing to save'); }
   if (ops.length) await write(ops);
   // Keep the photo it was read from on each household's card, for future reference (Photos, "Contact photo").
@@ -3692,8 +3700,7 @@ A.askSend = async src => { const text = ASK_DRAFT.trim(), pics = ASK_PICS.slice(
       const forContacts = new Set((plan.contacts || []).map(c => (c.photo || 0) - 1).filter(i => i >= 0)), rest = pics.filter((p, i) => !forContacts.has(i));
       (meta.made || []).forEach(([t, id]) => { if (t !== 'Overrides') rest.forEach(data => call('photo_add', { table: t, ref: id, data, mime: 'image/jpeg', name: 'assistant.jpg', caption: 'Sent to the assistant', comment: 'sent this to the assistant, which made this from it' }).catch(e => toast(e.message))); });
       // Contact changes are never saved straight away: they open the same check-and-tick preview as Contacts, Add / update.
-      if ((plan.contacts || []).length) { CAI = { text, photos: pics, busy: false, err: '', fromAsk: true, res: null };
-        CAI.res = { note: plan.summary || '', plan: plan.contacts.map(p => caiMatch(p)) }; const d = sheet(caiHTML); d.addEventListener('close', () => { CAI = null; }); } } }
+      if ((plan.contacts || []).length) { CAI_WAIT = { text, photos: pics, note: plan.summary || '', contacts: plan.contacts, time: stamp() }; caiWaitKeep(); A.caiReview(); } } }
   catch (e) { toast(e.message); }
   ASK_BUSY = ''; refresh(); };
 A.askAnswer = async id => { const q = byId('ai_requests', id), answer = (ANS_DRAFT[id] || '').trim(); if (!q || ASK_BUSY) return; if (!answer) return toast('Type your answer first.');
