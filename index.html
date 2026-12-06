@@ -640,6 +640,19 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 .gw-section{padding:13px 13px 10px;border-bottom:1px solid var(--line)}.gw-section h3{margin:0 0 3px;font-size:17px;letter-spacing:-.2px}.gw-item{display:flex;gap:10px;align-items:center;min-height:58px;padding:10px 13px;border-bottom:1px solid var(--line);touch-action:pan-y}.gw-item:last-child{border-bottom:0}.gw-item[data-grocery-hold]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.gw-item-main{flex:1;min-width:0;background:none;border:0;padding:0;text-align:left;color:var(--text);font:inherit;cursor:pointer}.gw-item-name{display:block;font-size:15px;font-weight:650;overflow-wrap:anywhere}.gw-item .small{display:block;line-height:1.35;margin-top:3px;overflow-wrap:anywhere}.gw-checked .gw-item-name{text-decoration:line-through;opacity:.6}.gw-empty{padding:15px;color:var(--muted);font-size:14px}.gw-section-actions{padding:0 12px 4px}.gw-hint{font-size:12px;color:var(--muted);margin:7px 3px 16px}.gw-foot{margin-bottom:12px}.gw-filter .check-row{margin:8px 0}
 .gw-dialog .gw-selection-top{display:flex;justify-content:space-between;align-items:center;margin:10px 0;font-size:14px;color:var(--muted)}.gw-dialog .gw-selection-list{border:1px solid var(--line);border-radius:13px;overflow:hidden;margin:12px 0}.gw-dialog .gw-item input[type=checkbox]{flex:none;width:22px;height:22px;accent-color:#146447}.gw-dialog .gw-selection-actions{position:sticky;bottom:0;background:var(--card);padding:6px 0 8px}.gw-dialog .gw-weekly-tools{flex-wrap:wrap}
 
+
+/* Compact grocery selector with pinned controls and categorized product thumbnails. */
+dialog.gw-selector[open]{display:flex;flex-direction:column;box-sizing:border-box;height:88vh;height:88dvh;max-height:92dvh;overflow:hidden;padding:18px 16px calc(12px + env(safe-area-inset-bottom))}
+.gw-selector .gw-selector-head{flex:none;padding:0 0 10px;min-width:0}.gw-selector .gw-selector-head h2{padding-right:48px;margin:5px 0 10px;font-size:23px;letter-spacing:-.5px}
+.gw-selector .gw-selection-top{margin:4px 0 10px;gap:8px}.gw-search-wrap{display:flex;align-items:center;gap:8px;border:1px solid var(--line);border-radius:11px;background:var(--card);padding:0 10px;min-height:43px}.gw-search-wrap>span{font-size:22px;color:var(--muted)}.gw-search-wrap input{flex:1;min-width:0;width:0;border:0!important;box-shadow:none!important;background:transparent!important;padding:10px 0;font-size:16px;outline:none}.gw-search-wrap input::-webkit-search-cancel-button{-webkit-appearance:none}.gw-clear-search{background:none;border:0;color:var(--muted);font-size:16px;padding:8px}.gw-clear-search[hidden]{display:none}
+.gw-selector .gw-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:0 0 8px}
+.gw-selector .gw-group{margin:0 0 15px}.gw-selector .gw-group-head{position:sticky;top:0;z-index:1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 2px 8px;background:var(--card)}
+.gw-group-head h3{font-size:15px;font-weight:800;margin:0 0 2px;letter-spacing:-.1px}.gw-group-head .small{font-size:11px;font-weight:500}.gw-group-toggle{font-size:11px;min-height:32px;white-space:nowrap;flex:none}.gw-group-items{border:1px solid var(--line);border-radius:12px;overflow:hidden}
+.gw-selector label.gw-select-row{margin:0;display:flex;align-items:center;gap:9px;min-height:62px;padding:7px 9px;cursor:pointer;font-weight:400;color:var(--text);background:var(--card)}.gw-selector .gw-select-row:has(input:checked){background:color-mix(in srgb,#146447 7%,var(--card))}.gw-selector .gw-select-row input[type=checkbox]{margin:0;flex:none;width:21px;height:21px;accent-color:#146447}
+.gw-thumb{width:43px;height:43px;border-radius:8px;flex:none;position:relative;overflow:hidden;background:#f0f3ef;display:grid;place-items:center}.gw-thumb>span{font-size:21px;line-height:1}.gw-thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:white}
+.gw-product-copy{flex:1;min-width:0}.gw-selector .gw-item-name{font-size:14px;font-weight:650;line-height:1.27;overflow-wrap:anywhere}.gw-product-meta{display:block;font-size:11.5px;color:var(--muted);font-weight:450;margin-top:3px;line-height:1.25;overflow-wrap:anywhere}
+.gw-selector .gw-selection-actions{position:relative;flex:none;bottom:auto;padding:6px 0 0;border-top:1px solid var(--line);background:var(--card)}.gw-selector .gw-wf{min-height:45px;margin:4px 0 7px}.gw-selector .gw-actions{margin:6px 0}.gw-selector .gw-actions .btn{font-size:12px;padding:8px 6px;min-height:38px;white-space:normal}.gw-selector .gw-selection-actions>.small{font-size:11px;margin:3px 0}
+
 </style>
 </head>
 <body>
@@ -658,7 +671,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.35 · Dec 6, 2026';
+const APP_VERSION = '17.36 · Dec 6, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -1407,7 +1420,7 @@ const xFor = d => d.classList.contains('notepad') || d.classList.contains('splas
 // Pull a bottom sheet down to close it (only when it's scrolled to the top, and not while typing or swiping a row).
 (function () { let d = null, y0 = 0, x0 = 0, dy = 0, on = false, t0 = 0;
   document.addEventListener('touchstart', e => { d = null; const dl = e.target.closest && e.target.closest('dialog[open]');
-    if (!dl || dl.classList.contains('splash') || dl.scrollTop > 0 || e.target.closest('input, textarea, select, .rmenu, .swipe, .rcard, .dcard')) return;
+    if (!dl || dl.classList.contains('splash') || dl.scrollTop > 0 || e.target.closest('input, textarea, select, .rmenu, .swipe, .rcard, .dcard, .gw-scroll')) return;
     d = dl; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; on = false; t0 = Date.now(); }, { passive: true });
   document.addEventListener('touchmove', e => { if (!d) return; const y = e.touches[0].clientY - y0, x = e.touches[0].clientX - x0;
     if (!on) { if (y > 10 && y > Math.abs(x) && d.scrollTop <= 0) { on = true; d.style.transition = 'none'; d.style.animation = 'none'; } else if (Math.abs(x) > 10 || y < -10) { d = null; return; } else return; }
@@ -4832,18 +4845,79 @@ $('hdrAsk').innerHTML = ic('spark', 21); $('hdrReload').innerHTML = ic('refresh'
   A.gwInclude=v=>{store.set("groceryIncludeWeekly",v==="1"?"1":"0");render()};
   A.gwShop=scope=>handoff(rowsFor(scope));
   A.gwCopy=scope=>copyList(rowsFor(scope));
+
+  const categories=["Produce","Dairy & eggs","Meat & seafood","Bakery & bread","Pantry","Frozen","Snacks & kids","Drinks","Prepared foods & dips","Household","Other"];
+  const icons=["🥦","🥛","🥩","🍞","🥫","❄️","🍪","🧃","🥗","🧽","🛒"];
+  const catOf=i=>{
+    const raw=String(i.card?.category||"").trim(),k=raw.toLowerCase();
+    return categories.find(c=>c.toLowerCase()===k)||({dairy:"Dairy & eggs",eggs:"Dairy & eggs",fruit:"Produce",vegetables:"Produce",meat:"Meat & seafood",seafood:"Meat & seafood",bakery:"Bakery & bread",bread:"Bakery & bread",beverages:"Drinks",snacks:"Snacks & kids"})[k]||raw||"Other";
+  };
+  const displayName=i=>{
+    let n=String(i.name||i.card?.name||"").trim(),b=String(i.card?.brand||"").trim(),z=String(i.card?.size||"").trim();
+    if(b&&n.toLowerCase().startsWith(b.toLowerCase()+" "))n=n.slice(b.length).trim();
+    if(z&&n.toLowerCase().endsWith(" "+z.toLowerCase())&&n.length>z.length+1)n=n.slice(0,-z.length).replace(/[,\s]+$/,"");
+    return n||String(i.name||"");
+  };
+  const thumbnail=i=>{
+    const raw=String(i.card?.imageUrl||"").trim(),url=/^https:\/\/[^\s<>"']+$/i.test(raw)?photoUrl(raw):"";
+    return `<span class="gw-thumb"><span aria-hidden="true">${icons[categories.indexOf(catOf(i))]||"🛒"}</span>${url?`<img src="${esc(url)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:""}</span>`;
+  };
+  const groupRows=(rows,q="")=>{
+    const terms=q.trim().toLowerCase().split(/\s+/).filter(Boolean),groups=new Map();
+    rows.forEach(i=>{
+      const c=catOf(i),hay=[i.name,i.card?.name,i.card?.brand,i.card?.size,i.card?.details,i.card?.altNames,c,i.qty].filter(Boolean).join(" ").toLowerCase();
+      if(!terms.every(t=>hay.includes(t)))return;
+      if(!groups.has(c))groups.set(c,[]);groups.get(c).push(i);
+    });
+    const rank=c=>c==="Other"?999:categories.includes(c)?categories.indexOf(c):100;
+    return [...groups.entries()].sort(([a],[b])=>rank(a)-rank(b)||a.localeCompare(b)).map(([c,items])=>[c,items.sort((a,b)=>displayName(a).localeCompare(displayName(b),undefined,{sensitivity:"base",numeric:true})||String(a.name).localeCompare(String(b.name)))]);
+  };
   function selection(getRows,first,title="Select groceries",initialAll=false){
     const selected=new Set(first?[first]:initialAll?getRows().filter(x=>x.source!=="pantry").map(x=>x.key):[]);
-    const d=sheet("","gw-dialog");
-    const draw=()=>{
-      const rows=getRows(),valid=new Set(rows.map(i=>i.key));[...selected].forEach(k=>{if(!valid.has(k))selected.delete(k)});
-      const n=selected.size;
-      d.innerHTML=XBTN+`<h2>${esc(title)}</h2><div class="gw-selection-top"><span>${countLabel(n)} selected</span><button class="chip" data-gw-local="all">${n===rows.length?"Deselect all":"Select all"}</button></div><div class="gw-selection-list">${rows.map(i=>`<label class="gw-item"><input type="checkbox" data-gw-select="${esc(i.key)}" ${selected.has(i.key)?"checked":""}><span class="grow"><span class="gw-item-name">${esc(i.name)}</span><span class="small muted">${esc([i.qty,i.source==="weekly"?"Weekly Standard":i.source==="meals"?"Planned meal":i.source==="pantry"?"Pantry":"Grocery list"].filter(Boolean).join(" · "))}</span></span></label>`).join("")||`<div class="gw-empty">No groceries to select.</div>`}</div><div class="gw-selection-actions"><button class="gw-wf" data-gw-local="shop"${disabled(n)}>${ic("cart",20)}<span>Shop selected at Whole Foods</span></button><div class="gw-actions"><button class="btn gray" data-gw-local="copy"${disabled(n)}>Create a List</button><button class="btn gray" data-gw-local="weekly"${disabled(n)}>Add to Weekly Standard</button></div><div class="small muted">Selection does not mark items purchased.</div></div>`;
-    };
-    d.addEventListener("change",e=>{const k=e.target.dataset.gwSelect;if(k===undefined)return;e.target.checked?selected.add(k):selected.delete(k);draw()});
-    d.addEventListener("click",e=>{const k=e.target.closest("[data-gw-local]")?.dataset.gwLocal;if(!k)return;const rows=getRows();if(k==="all"){if(selected.size===rows.length)selected.clear();else rows.forEach(i=>selected.add(i.key));draw();return}const chosen=rows.filter(i=>selected.has(i.key));if(!chosen.length)return;if(k==="shop")handoff(chosen);if(k==="copy")copyList(chosen);if(k==="weekly"){toWeekly(chosen);d.close()}});
-    draw();return d;
+    const d=sheet("","gw-dialog gw-selector");
+    let query="",groups=[];
+    d.innerHTML=XBTN+`<div class="gw-selector-head"><h2>${esc(title)}</h2><div class="gw-selection-top"><span data-gw-count role="status" aria-live="polite"></span><button type="button" class="chip" data-gw-local="all">Select all</button></div><div class="gw-search-wrap"><span aria-hidden="true">⌕</span><input type="search" placeholder="Search products or brands" aria-label="Search groceries" autocomplete="off" data-gw-search><button type="button" class="gw-clear-search" data-gw-local="clear" aria-label="Clear search" hidden>✕</button></div></div><div class="gw-scroll" data-gw-scroll><div data-gw-groups></div></div><div class="gw-selection-actions"><button type="button" class="gw-wf" data-gw-local="shop">${ic("cart",20)}<span>Shop selected at Whole Foods</span></button><div class="gw-actions"><button type="button" class="btn gray" data-gw-local="copy">Create a List</button><button type="button" class="btn gray" data-gw-local="weekly">Add to Weekly Standard</button></div><div class="small muted">Selection does not mark items purchased.</div></div>`;
+    const scroll=d.querySelector("[data-gw-scroll]"),body=d.querySelector("[data-gw-groups]"),search=d.querySelector("[data-gw-search]");
+    const state=items=>{const n=items.filter(i=>selected.has(i.key)).length;return {n,all:items.length>0&&n===items.length}};
+    function controls(){
+      const n=selected.size,visible=groups.flatMap(([,items])=>items),st=state(visible);
+      d.querySelector("[data-gw-count]").textContent=countLabel(n)+" selected"+(query.trim()?" · "+visible.length+" results":"");
+      const all=d.querySelector('[data-gw-local="all"]');all.textContent=st.all?(query.trim()?"Deselect results":"Deselect all"):(query.trim()?"Select results":"Select all");all.disabled=!visible.length;
+      d.querySelector('[data-gw-local="clear"]').hidden=!query;
+      d.querySelectorAll("[data-gw-section]").forEach(el=>{
+        const [c,items]=groups[Number(el.dataset.gwSection)],st=state(items);
+        el.querySelector("[data-gw-group-count]").textContent=countLabel(items.length)+(st.n?" · "+st.n+" selected":"");
+        const b=el.querySelector("[data-gw-group]");b.textContent=st.all?"Deselect all":"Select all";b.setAttribute("aria-label",(st.all?"Deselect all ":"Select all ")+c);
+      });
+      d.querySelectorAll("[data-gw-select]").forEach(el=>{el.checked=selected.has(el.dataset.gwSelect)});
+      ["shop","copy","weekly"].forEach(k=>{d.querySelector(`[data-gw-local="${k}"]`).disabled=!n});
+    }
+    function draw(reset=false){
+      const rows=getRows(),valid=new Set(rows.map(i=>i.key));[...selected].forEach(k=>{if(!valid.has(k))selected.delete(k)});groups=groupRows(rows,query);
+      body.innerHTML=groups.map(([c,items],idx)=>`<section class="gw-group" data-gw-section="${idx}"><div class="gw-group-head"><div><h3>${esc(c)}</h3><span class="small muted" data-gw-group-count></span></div><button type="button" class="chip gw-group-toggle" data-gw-group="${idx}">Select all</button></div><div class="gw-group-items">${items.map(i=>{
+        const rawBrand=String(i.card?.brand||"").trim(),brand=rawBrand==="365 by Whole Foods Market"?"365":rawBrand,size=String(i.card?.size||"").trim(),source=i.source==="weekly"?"Weekly Standard":i.source==="meals"?"Planned meal":i.source==="pantry"?"Pantry":"";
+        const detail=[...new Set([brand,size,i.qty,source].filter(Boolean))].join(" · ");
+        return `<label class="gw-item gw-select-row"><input type="checkbox" data-gw-select="${esc(i.key)}" ${selected.has(i.key)?"checked":""}>${thumbnail(i)}<span class="gw-product-copy"><span class="gw-item-name">${esc(displayName(i))}</span>${detail?`<span class="gw-product-meta">${esc(detail)}</span>`:""}</span></label>`;
+      }).join("")}</div></section>`).join("")||`<div class="gw-empty">${query.trim()?"No matching groceries.":"No groceries to select."}</div>`;
+      if(reset)scroll.scrollTop=0;controls();
+    }
+    const toggle=items=>{const st=state(items);items.forEach(i=>st.all?selected.delete(i.key):selected.add(i.key));controls()};
+    search.addEventListener("input",()=>{query=search.value;draw(true)});
+    d.addEventListener("error",e=>{if(e.target.matches?.(".gw-thumb img"))e.target.remove()},true);
+    d.addEventListener("change",e=>{const k=e.target.dataset.gwSelect;if(k===undefined)return;e.target.checked?selected.add(k):selected.delete(k);controls()});
+    d.addEventListener("click",e=>{
+      const gb=e.target.closest("[data-gw-group]");if(gb){toggle(groups[Number(gb.dataset.gwGroup)]?.[1]||[]);return}
+      const k=e.target.closest("[data-gw-local]")?.dataset.gwLocal;if(!k)return;
+      if(k==="all"){toggle(groups.flatMap(([,items])=>items));return}
+      if(k==="clear"){search.value="";query="";draw(true);search.focus();return}
+      const chosen=getRows().filter(i=>selected.has(i.key));if(!chosen.length)return;
+      if(k==="shop")handoff(chosen);if(k==="copy")copyList(chosen);if(k==="weekly"){toWeekly(chosen);d.close()}
+    });
+    draw();
+    if(first){const row=[...d.querySelectorAll("[data-gw-select]")].find(el=>el.dataset.gwSelect===first);if(row)requestAnimationFrame(()=>{const el=row.closest(".gw-select-row");if(el)scroll.scrollTop+=el.getBoundingClientRect().top-scroll.getBoundingClientRect().top-55})}
+    return d;
   }
+
   A.gwSelect=scope=>selection(()=>rowsFor(scope));
   A.gwWeekly=()=>sheet(()=>{const rows=stapleRows();return `<h2>Weekly Standard List</h2><div class="small muted">Your reusable grocery template. Shared with the family; shopping never clears it.</div><div class="gw-weekly-tools">${b("gwStapleEdit","＋ Add staple","", "")}${rows.length?b("gwSelect","Select","weekly"):""}</div><div class="gw-selection-list">${rows.map(i=>`<div class="gw-item"><button class="gw-item-main" data-a="gwStapleEdit" data-v="${esc(i.id)}"><span class="gw-item-name">${esc(i.name)}</span><span class="small muted">${i.packages} package${i.packages===1?"":"s"} · Tap to edit</span></button>${b("gwStapleDelete","Remove",i.id)}</div>`).join("")||`<div class="gw-empty">Add the groceries you buy every week.</div>`}</div>${rows.length?wf("Shop weekly staples","gwShop","weekly")+`<div class="gw-actions">${b("gwCopy","Create a List","weekly")}${b("gwAddCurrent","Add to groceries")}</div>`:""}`;},"gw-dialog");
   A.gwStapleEdit=id=>{
