@@ -4,7 +4,7 @@
 
 **Do not add What's new splashes** unless Paul asks for one (Paul's call, Dec 5 2026). The notes below explain how they work if he does.
 
-**Homa is Paul-only for now** (`app|ai.use` = `Paul`) until Paul and Shana sort out how it should work. Shana sees a "Homa is coming soon" card on the Homa tab instead of the chat. Don't turn it back on for her unless Paul asks.
+**Homa is on for Paul and Shana** (`app|ai.use` = `Paul, Shana`, turned back on Dec 6 2026). If it is ever set to Paul only, Shana sees a "Homa is coming soon" card on the Homa tab instead of the chat.
 
 **Live chat (Paul's call, Dec 6 2026):** chat messages go through Firebase Realtime Database (`chat/main`) as well as the Sheet, so they arrive instantly. This replaces the old rule that Firebase holds only the change number: chat text is allowed there, nothing else. See `docs/APPS-SCRIPT-DEPLOY.md`.
 
