@@ -465,7 +465,7 @@
       }
       const hint=[...f.querySelectorAll('.row.pad')].find(e=>e.textContent.includes('Swipe a night'));if(hint){hint.classList.add('b3-swipehint');hint.textContent='Swipe right to change a dinner, left to clear.';}
       const tonight=f.querySelector('.b2-tonight'),weekbar=f.querySelector('.weekbar');if(tonight&&weekbar){weekbar.before(tonight);weekbar.before(node('div','b2-heading b2-mealweek','<h2>Week menu</h2>'));}
-    }else if(DT==='groc'){
+    }else if(DT==='groc'&&!f.querySelector('.gw')){
       const items=grocItems(),checked=gchk(),n=items.filter(i=>checked.has(i.key)).length,rows=[...f.querySelectorAll('.li')].filter(e=>e.querySelector('[data-a="gcheck"]'));
       if(tabs){const summary=node('section','b2-shopsummary b2-surface',pageTitle('Shopping list',(items.length-n)+' remaining · '+n+' checked')+'<div class="b2-progress"><i style="width:'+(items.length?100*n/items.length:0)+'%"></i></div>');tabs.after(summary);}
       if(rows.length){const group=node('div','b2-shopgroups'),map=new Map();for(const row of rows){const k=row.querySelector('[data-a="gcheck"]').dataset.v,i=items.find(x=>x.key===k);const cat=checked.has(k)?'Checked off':(i?.card?.category||'Other');if(!map.has(cat))map.set(cat,[]);map.get(cat).push(row);}

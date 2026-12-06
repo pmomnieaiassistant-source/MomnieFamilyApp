@@ -4157,28 +4157,7 @@ function grocItems() {
   out.forEach(i => { if (i.parts) i.sub = 'For ' + i.parts.map(p => `${p.recipe.name} (${fmtDay(p.menu.date).split(',')[0]}${p.menu.date > addDays(mondayOf(TODAY), 6) ? ' ' + fmtDate(p.menu.date) : ''})`).join(', '); });
   return out;
 }
-function vGroc() {
-  const items = grocItems(), ch0 = gchk(), keys = new Set(items.map(i => i.key)), ch = new Set([...ch0].filter(k => keys.has(k))), nchk = items.filter(i => ch.has(i.key)).length;
-  if (ch.size !== ch0.size) store.set('gchk', JSON.stringify([...ch]));   // a meal was changed or cleared: forget checks on items that left the list
-  const meals = grocMeals(), sc = gScope(), all = upcomingMeals(), pick = gNights(), narrowed = sc !== 'all' || !!GH;
-  const up = S.GroceryList.filter(g => g.status === 'upcoming').sort((a, b) => a.addOn.localeCompare(b.addOn)), pantry = [...new Map(menuNeeds(meals, 'pantry').map(n => [norm(n.name), ingParse(n.name).name])).values()];
-  const nightLbl = m => `${fmtDay(m.date).split(',')[0]}${m.date > addDays(mondayOf(TODAY), 6) ? ' ' + fmtDate(m.date) : ''} · ${dish(m)}`;
-  const head = `<div class="rbar" style="padding:10px 8px 4px 16px"><div class="row"><div class="grow"><div class="b">${meals.length ? `For ${meals.length} meal${meals.length === 1 ? '' : 's'}` : 'No planned meals'}</div>
-      <div class="small muted">${esc((GSCOPES.find(x => x[0] === sc) || GSCOPES[0])[1])}${GH ? ' · ' + esc(GH) : ''}${meals.length ? ' · ' + esc(fmtDate(meals[0].date) + (meals[meals.length - 1].date !== meals[0].date ? ' – ' + fmtDate(meals[meals.length - 1].date) : '')) : ''}</div></div>
-      <button class="rmbtn ${narrowed ? 'on' : ''}" data-a="gMenu" aria-label="Choose which meals and house" aria-expanded="${GMENU}">${ic('menu', 22)}${narrowed ? '<i>1</i>' : ''}</button></div>
-    ${GMENU ? `<div class="rshade" data-a="gMenu"></div><div class="rmenu" role="dialog" aria-label="Grocery list filter" style="top:58px;right:8px"><div class="lbl" style="margin-top:0">Groceries for</div>
-      ${GSCOPES.map(([k, l]) => `<label class="check-row" style="margin-top:8px"><input type="radio" name="gscope" data-c="gScopeSet" data-k="${k}" ${sc === k ? 'checked' : ''}>${esc(l)}</label>`).join('')}
-      ${sc === 'nights' ? `<div class="chips" style="flex-wrap:wrap;padding:8px 0 0">${all.map(m => `<button class="chip ${pick.has(m.id) ? 'on' : ''}" data-a="gNight" data-v="${m.id}">${esc(nightLbl(m))}</button>`).join('') || '<span class="small muted">No upcoming meals planned.</span>'}</div>` : ''}
-      <div class="lbl">House</div><div class="chips" style="padding:4px 0 0">${[['', 'Both'], ['Boston', 'Boston'], ['Cape', 'Cape']].map(([k, l]) => `<button class="chip ${GH === k ? 'on' : ''}" data-a="ghouse" data-v="${k}">${l}</button>`).join('')}</div>
-      <div class="actions"><button class="btn gray sm" data-a="recurring">${ic('repeat', 14)}Recurring items</button><button class="btn sm" data-a="gMenu">Done</button></div></div>` : ''}</div>`;
-  return head + `
-    <div class="pad" style="margin-top:8px"><div class="row"><input id="gq" placeholder="Add an item, e.g. yogurt" autocomplete="off" oninput="gSuggest(this.value)" onkeydown="if(event.key==='Enter')A.gadd(this.value)"><button class="btn sm" onclick="A.gadd($('gq').value)">Add</button></div><div id="gsugg" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px"></div></div>
-    ${items.length ? items.map(i => `<div class="li ${ch.has(i.key) ? 'done' : ''}"><button class="check sq ${ch.has(i.key) ? 'on' : ''}" data-a="gcheck" data-v="${esc(i.key)}">${ch.has(i.key) ? '✓' : ''}</button><div class="grow" data-a="gitem" data-v="${esc(i.key)}"><div class="ti">${esc(i.name)}${i.qty ? ` <em class="qty">· ${esc(i.qty)}</em>` : i.parts && i.parts.length > 1 ? ' ×' + i.parts.length : ''}</div>
-      <div class="small muted">${esc([i.card && i.card.details, i.sub].filter(Boolean).join(' · '))}</div></div><span class="chev">›</span></div>`).join('') : '<div class="empty">The list is empty.</div>'}
-    <div class="actions pad">${nchk ? `<button class="btn" data-a="purchase">Purchase all (${nchk} checked)</button>` : ''}<button class="btn gray sm" data-a="store">${ic('cart', 16)}Heading to the store</button></div>
-    ${pantry.length ? `<div class="sect">Pantry check</div><div class="pad small muted">Recipes coming up need these. Tap one to add it to the list.</div><div class="chips" style="flex-wrap:wrap">${pantry.map(n => `<button class="chip" data-a="gadd" data-v="${esc(n)}">＋ ${esc(n)}</button>`).join('')}</div>` : ''}
-    ${up.length ? `<div class="sect">Upcoming</div>` + up.map(g => `<div class="li"><div class="grow"><div class="ti">${esc(g.name)}</div><div class="small muted">Back on the list ${fmtDay(g.addOn)}</div></div><button class="btn gray sm" data-a="gnow" data-v="${g.id}">Add now</button></div>`).join('') : ''}`;
-}
+let vGroc; // grocery page renderer initialized with shopping tools below
 window.gSuggest = q => { q = q.trim().toLowerCase(); $('gsugg').innerHTML = q ? S.Groceries.filter(g => (g.name + ' ' + g.category + ' ' + g.details + ' ' + g.altNames).toLowerCase().includes(q)).slice(0, 6).map(g => `<button class="chip ok" data-a="gadd" data-v="${esc(g.name)}">＋ ${esc(g.name)}${g.details ? ' · ' + esc(g.details.slice(0, 30)) : ''}</button>`).join('') : ''; };
 A.ghouse = v => { GH = v; store.set('ghouse', v); render(); };
 A.gMenu = () => { GMENU = !GMENU; render(); };
@@ -4768,7 +4747,7 @@ $('hdrAsk').innerHTML = ic('spark', 21); $('hdrReload').innerHTML = ic('refresh'
   const stapleRows=()=>S.Settings.filter(x=>String(x.id).startsWith(WEEK_KEY)).flatMap(x=>{try{const v=JSON.parse(x.value);return v.name?[{key:"W:"+x.id,id:x.id,name:v.name,qty:String(v.qty||1)+" count",card:byId("Groceries",v.groceryId)||groc(v.name),source:"weekly",packages:Number(v.qty)||1}]:[]}catch(e){return []}}).sort((a,b)=>a.name.localeCompare(b.name));
   const activeRows=()=>grocItems().map(i=>({...i,source:i.parts?"meals":"requests",name:ingParse(i.name).name,qty:i.qty||qtyTxt(ingParse(i.name)),card:i.card||groc(ingParse(i.name).name)}));
   const includeWeekly=()=>store.get("groceryIncludeWeekly")!=="0";
-  const currentRows=()=>activeRows().concat(includeWeekly()?stapleRows():[]);
+  const currentRows=()=>{const active=activeRows(),copied=new Set(active.filter(i=>i.row?.source==="weekly-standard").map(i=>norm(cardName(i))));return active.concat(includeWeekly()?stapleRows().filter(i=>!copied.has(norm(cardName(i)))):[]);};
   const rowText=i=>i.name+(i.qty?" ("+i.qty+")":"");
   const packageUnit=u=>/^(?:|count|ct|each|packages?|packs?|boxes|box|bags?|jars?|bottles?|cans?)$/i.test(u);
   function orderLines(rows){
@@ -4810,7 +4789,7 @@ $('hdrAsk').innerHTML = ic('spark', 21); $('hdrReload').innerHTML = ic('refresh'
   }
   function toWeekly(rows){
     if(!rows.length)return toast("Select at least one grocery");
-    const existing=new Map(stapleRows().map(i=>[norm(i.name),i])),seen=new Set(),ops=[];
+    const existing=new Map(stapleRows().map(i=>[norm(cardName(i)),i])),seen=new Set(),ops=[];
     rows.forEach(i=>{
       const name=cardName(i),key=norm(name);if(!name||seen.has(key)||existing.has(key))return;seen.add(key);
       const p=ingParse(i.name+(i.qty?" ("+i.qty+")":"")),n=num(p.amount),qty=packageUnit(p.unit)&&!p.range&&n>0?Math.ceil(n):1;
@@ -4836,9 +4815,9 @@ $('hdrAsk').innerHTML = ic('spark', 21); $('hdrReload').innerHTML = ic('refresh'
     const range=(GSCOPES.find(x=>x[0]===sc)||GSCOPES[0])[1]+(GH?" · "+GH:"");
     const menu=GMENU?`<div class="gw-filter"><div class="lbl">Groceries for</div>${GSCOPES.map(([k,l])=>`<label class="check-row"><input type="radio" name="gscope" data-c="gScopeSet" data-k="${k}" ${sc===k?"checked":""}>${esc(l)}</label>`).join("")}${sc==="nights"?`<div class="gw-wrap">${all.map(m=>`<button class="chip ${pick.has(m.id)?"on":""}" data-a="gNight" data-v="${esc(m.id)}">${esc(fmtDay(m.date)+" · "+dish(m))}</button>`).join("")||"No planned meals"}</div>`:""}<div class="lbl">House</div><div class="gw-wrap">${[["","Both"],["Boston","Boston"],["Cape","Cape"]].map(([k,l])=>`<button class="chip ${GH===k?"on":""}" data-a="ghouse" data-v="${k}">${l}</button>`).join("")}</div>${b("gMenu","Done","","")}</div>`:"";
     return `<div class="gw"><div class="gw-head"><div><div class="gw-eyebrow">SHOPPING</div><h2>Groceries</h2><div class="small muted">${esc(range)}</div></div><button class="gw-icon" data-a="gMenu" aria-label="Filter groceries" aria-expanded="${GMENU}">${ic("menu",22)}</button></div>${menu}
-      <section class="gw-order"><div class="gw-order-top"><div><div class="gw-eyebrow">YOUR NEXT ORDER</div><div class="gw-count">${countLabel(count)}</div><div class="small muted">${meals.length} planned meals · ${manual.length} requests${includeWeekly()&&weekly.length?" · "+weekly.length+" staples":""}</div></div><span class="gw-mark">${ic("cart",26)}</span></div>
+      <section class="gw-order"><div class="gw-order-top"><div><div class="gw-eyebrow">YOUR NEXT ORDER</div><div class="gw-count">${countLabel(count)}</div><div class="small muted">${meals.length} planned meals · ${manual.length} requests${includeWeekly()&&currentRows().some(i=>i.source==="weekly")?" · "+currentRows().filter(i=>i.source==="weekly").length+" staples":""}</div></div><span class="gw-mark">${ic("cart",26)}</span></div>
       ${count?wf("Shop at Whole Foods","gwShop","all"):`<button class="gw-wf" disabled>No items to order yet</button>`}
-      <div class="gw-actions">${b("gwSelect","Select items","all")}${b("gwCopy","Create a List","all")}</div><div class="small muted gw-note">Review matches and quantities on Amazon. Nothing is marked purchased automatically.</div></section>
+      <div class="gw-actions">${b("gwSelect","Select items","all")}${b("gwCopy","Create a List","all")}</div><div class="small muted gw-note">Review matches and quantities on Amazon, especially ingredients by weight. Nothing is marked purchased automatically.</div></section>
       <section class="gw-panel gw-weekly"><button class="gw-weekly-open" data-a="gwWeekly"><span class="gw-mark">${ic("repeat",22)}</span><span class="grow"><strong>Weekly Standard List</strong><span class="small muted">${weekly.length?countLabel(weekly.length)+" · your usual staples":"Set up your usual groceries"}</span></span><span class="chev">›</span></button>${weekly.length?`<label class="gw-switch"><input type="checkbox" data-c="gwInclude" ${includeWeekly()?"checked":""}>Include staples in this order</label>`:""}</section>
       <div class="gw-add"><div class="row"><input id="gq" placeholder="Add a grocery…" aria-label="Add a grocery" autocomplete="off" oninput="gSuggest(this.value)" onkeydown="if(event.key==='Enter')A.gadd(this.value)"><button class="btn" onclick="A.gadd($('gq').value)">Add</button></div><div id="gsugg" class="gw-wrap"></div></div>
       ${section("Planned meals",meals.length?meals.length+" meals · "+countLabel(planned.length):"No meals in this date range",planned.length?planned.map(i=>currentLine(i,ch)).join("")+`<div class="gw-section-actions">${b("gwShop","Shop meal groceries","meals")}${b("gwSelect","Select","meals")}</div>`:`<div class="gw-empty">Ingredients from your menu appear here.</div>`)}
@@ -4869,20 +4848,20 @@ $('hdrAsk').innerHTML = ic('spark', 21); $('hdrReload').innerHTML = ic('refresh'
   A.gwWeekly=()=>sheet(()=>{const rows=stapleRows();return `<h2>Weekly Standard List</h2><div class="small muted">Your reusable grocery template. Shared with the family; shopping never clears it.</div><div class="gw-weekly-tools">${b("gwStapleEdit","＋ Add staple","", "")}${rows.length?b("gwSelect","Select","weekly"):""}</div><div class="gw-selection-list">${rows.map(i=>`<div class="gw-item"><button class="gw-item-main" data-a="gwStapleEdit" data-v="${esc(i.id)}"><span class="gw-item-name">${esc(i.name)}</span><span class="small muted">${i.packages} package${i.packages===1?"":"s"} · Tap to edit</span></button>${b("gwStapleDelete","Remove",i.id)}</div>`).join("")||`<div class="gw-empty">Add the groceries you buy every week.</div>`}</div>${rows.length?wf("Shop weekly staples","gwShop","weekly")+`<div class="gw-actions">${b("gwCopy","Create a List","weekly")}${b("gwAddCurrent","Add to groceries")}</div>`:""}`;},"gw-dialog");
   A.gwStapleEdit=id=>{
     const old=stapleRows().find(x=>x.id===id);
-    form(old?"Edit staple":"Add weekly staple",[F("name","Product name"),F("qty","Packages per week","num")],{name:old?.name||"",qty:String(old?.packages||1)},v=>{
+    const editor=form(old?"Edit staple":"Add weekly staple",[F("name","Product name"),F("qty","Packages per week","num")],{name:old?.name||"",qty:String(old?.packages||1)},v=>{
       const name=String(v.name||"").trim(),qty=Number(v.qty);
       need(name,"Enter a product name.");need(Number.isInteger(qty)&&qty>=1&&qty<=99,"Enter 1–99 whole packages.");
       need(!stapleRows().some(x=>x.id!==id&&norm(x.name)===norm(name)),"That product is already in Weekly Standard.");
       return write({t:"Settings",row:{id:id||WEEK_KEY+nid(),value:JSON.stringify({name,groceryId:groc(name)?.id||"",qty})}});
     });
+    const input=editor.querySelector('input[data-k="name"]'), suggestions=document.createElement("datalist");suggestions.id="gw-staple-options";suggestions.innerHTML=S.Groceries.map(g=>`<option value="${esc(g.name)}">${esc(g.details||"")}</option>`).join("");input.setAttribute("list",suggestions.id);editor.appendChild(suggestions);
   };
   A.gwStapleDelete=id=>{const item=stapleRows().find(x=>x.id===id);if(item&&confirm("Remove "+item.name+" from Weekly Standard?"))write({t:"Settings",del:id})};
   A.gwAddCurrent=()=>{
-    const existing=new Set(activeRows().map(i=>norm(cardName(i)))),ops=[];
-    stapleRows().forEach(i=>{if(existing.has(norm(cardName(i))))return;existing.add(norm(cardName(i)));const card=i.card;ops.push({t:"GroceryList",row:{id:nid(),groceryId:card?.id||"",name:i.name+" ("+i.packages+" count)",status:"open",source:"manual",house:GH||card?.house||""}})});
+    const existing=new Set(activeRows().filter(i=>i.source==="requests").map(i=>norm(cardName(i)))),ops=[];
+    stapleRows().forEach(i=>{if(existing.has(norm(cardName(i))))return;existing.add(norm(cardName(i)));const card=i.card;ops.push({t:"GroceryList",row:{id:nid(),groceryId:card?.id||"",name:i.name+" ("+i.packages+" count)",status:"open",source:"weekly-standard",house:GH||card?.house||""}})});
     if(!ops.length)return toast("Weekly staples are already on your grocery list");
-    // Avoid re-adding the same template when shopping from the combined order.
-    store.set("groceryIncludeWeekly","0");write(ops);toast("Added "+countLabel(ops.length)+" to groceries");
+    write(ops);toast("Added "+countLabel(ops.length)+" to groceries");
   };
   A.gwRecipe=id=>{
     const getRows=()=>{const r=byId("Recipes",id);if(!r)return [];return ["unique","pantry"].flatMap((col)=>list(r[col]).map((raw,j)=>{const p=ingParse(raw);return {key:col+":"+j,name:p.name,qty:qtyTxt(p),card:groc(p.name),source:col==="pantry"?"pantry":"meals"}}))};
