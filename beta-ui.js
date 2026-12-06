@@ -196,7 +196,7 @@
   document.addEventListener('pointerdown',e=>{if(e.target.closest?.('.b3-send')&&document.activeElement?.id==='betaDraft')e.preventDefault();});
   const originalMessageSave=SAVE.Messages;
   const chatScroll=()=>$('view').querySelector('.beta-thread');
-  const chatBottom=()=>{const t=chatScroll();if(t)t.scrollTop=t.scrollHeight;};
+  const chatBottom=()=>{const t=chatScroll();if(!t)return;t.scrollTop=t.scrollHeight;requestAnimationFrame(()=>{const u=chatScroll();if(u&&chatPinned)u.scrollTop=u.scrollHeight;});};
   A.betaSend=async()=>{const t=B.draft.trim(),files=B.files.slice();if((!t&&!files.length)||B.busy)return;const command=homaCommand(t),tagged=!!command||/^\s*@?homa\s*[,:]?\s*$/i.test(t)||/(?:^|[^\w@])@homa\b/i.test(t);if(tagged&&!aiCanUse())return toast('Homa requests are not enabled for your account.');B.busy=true;
     const reply=B.reply&&timeline().find(x=>x.id===B.reply),when=stamp();
     if(B.reply&&!reply){B.busy=false;toast('That message is no longer available.');return;}
@@ -526,7 +526,14 @@
   window.addEventListener('resize',queueChatFit);
   document.addEventListener('focusin',e=>{if(e.target.matches?.('#betaDraft,[data-askdraft],[data-askans]')){chatPinned=true;queueChatFit();}});
   document.addEventListener('focusout',e=>{if(e.target.matches?.('#betaDraft,[data-askdraft],[data-askans]'))queueChatFit();});
-  document.addEventListener('scroll',e=>{if(e.target===chatScroll()){const t=e.target;chatPinned=t.scrollHeight-t.scrollTop-t.clientHeight<100;}},true);
+  // Stay at the newest message like iMessage (17.28): only the person's own scrolling (finger, wheel, keys) can unpin the chat.
+  // Scrolls caused by refreshes, new messages or photos finishing loading never do; while pinned, the chat snaps back to the bottom.
+  let chatTouchAt=0;const chatUser=e=>{if(chatScroll()?.contains(e.target))chatTouchAt=Date.now();};
+  ['touchstart','touchmove','wheel','keydown','pointerdown'].forEach(n=>document.addEventListener(n,chatUser,{capture:true,passive:true}));
+  document.addEventListener('scroll',e=>{if(e.target!==chatScroll())return;const t=e.target,near=t.scrollHeight-t.scrollTop-t.clientHeight<100;
+    if(Date.now()-chatTouchAt<1200)chatPinned=near;else if(chatPinned&&!near)requestAnimationFrame(chatBottom);},true);
+  document.addEventListener('load',e=>{if(chatPinned&&e.target?.tagName==='IMG'&&chatScroll()?.contains(e.target))chatBottom();},true);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&view==='messages'){chatPinned=true;requestAnimationFrame(chatBottom);}});
   // Keep the exact same textarea node across writes and live sync. Replacing a focused
   // input causes iOS Safari to dismiss/reopen the keyboard and jump the conversation.
   function paintConversation(v,chat){
@@ -578,7 +585,7 @@
   // Tab navigation is independent of the general click dispatcher and swipe suppression.
   const tabNames=new Set(['feed','planner','todo','meals','home']);
   function navigateTab(v){
-    if(v==='messages'){if(!ME){toast('Open your personal family login link first.');return;}return A.betaMessages();}
+    if(v==='messages'){if(!ME){toast('Open your personal family login link first.');return;}chatPinned=true;return A.betaMessages();}
     if(!tabNames.has(v))return original.nav(v);
     const input=document.activeElement;if(input?.matches('#betaDraft,[data-askdraft],[data-askans]'))input.blur();
     cancelAnimationFrame(chatViewportFrame);
