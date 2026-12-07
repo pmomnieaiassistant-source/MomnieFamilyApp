@@ -568,3 +568,16 @@ nav.bottom button[data-v="messages"].on>.ic{background:#294679;color:white}
 .hj-row{border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:8px;min-width:0}.hj-line{align-items:flex-start}.hj-line .grow{min-width:0;overflow-wrap:anywhere}.hj-symbol{flex:none;background:var(--accsoft);color:var(--accent);border-radius:10px;width:34px;height:34px;display:grid;place-items:center}
 .hj-status{font-size:11px;font-weight:650;color:var(--green);white-space:nowrap}.hj-status.pending{color:var(--accent)}.hj-status.bad{color:var(--red)}.hj-summary{font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}.hj-actions{display:flex;justify-content:flex-end;gap:8px}.hj-chat-status{display:flex;align-items:center;gap:8px;color:var(--accent);margin-bottom:5px}
 @media(max-width:360px){.hj-line{flex-wrap:wrap}.hj-status{margin-left:44px}}
+/* Private mode (17.50): grey lock when off; dashed bubbles and composer when private */
+.b3-privbtn{opacity:.4}
+.b3-privbtn.on{opacity:1;color:var(--b2-blue)}
+.beta-thread .b3-priv .beta-bubble{border:1.5px dashed var(--b2-muted)!important;background:var(--b2-card)!important;box-shadow:none!important}
+.beta-thread .b3-priv.mine .beta-bubble{border-color:var(--b2-blue)!important;background:var(--b2-soft)!important}
+.beta-thread .b3-priv .beta-bubble,.beta-thread .b3-priv .beta-bubble *{color:var(--b2-ink)!important}
+.beta-thread .b3-priv .b3-privlabel,.beta-thread .b3-priv .b3-privlabel *{color:var(--b2-muted)!important}
+.b3-privlabel{font-size:11px;font-weight:600;display:flex;align-items:center;gap:4px;margin-bottom:2px}
+.b3-privcomp #betaDraft,.b3-privcomp #betaDraft:focus{border:2px dashed var(--b2-blue)!important;box-shadow:none!important;outline:none!important}
+.b3-privhint{color:var(--b2-blue)!important}
+/* Homa sliders */
+input.homa-slider{width:100%!important;height:28px!important;margin:6px 0 0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;-webkit-appearance:auto;appearance:auto;accent-color:var(--b2-blue)}
+.homa-slider-ends{display:flex;justify-content:space-between;margin-bottom:10px}

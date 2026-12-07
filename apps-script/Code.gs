@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.94 (2026-12-07)
+ * Version 3.95 (2026-12-07)
+ *   3.95: Private mode (PrivateMessages: Paul and Shana only, never readable by Homa). Tagging a parent no longer keeps Homa out. Homa settings sliders: jump in (app|homa.jumpIn 0-3) and initiative (app|homa.initiative 0-2); Homa may comment (say) or act directly.
  *   3.94: Queue conversational questions, simplify read-only answers and recover interrupted submissions.
  *   3.93: Homa reads kid and caretaker tags (@Lina) as who a message is about, not as "stay out" (HOMA_TAGS_).
  *   3.92: Durable memory bank notes and scheduled Homa chat reminders.
@@ -174,6 +175,7 @@ var T = {
   Quotes: 'id,quote,author,lastShown',
   Memories: 'id,date,note,photo',
   Updates: 'id,date,title,message,hiddenFrom,label',   // label: optional heading over a splash screen, e.g. "A bit from Paul"
+  PrivateMessages: 'id,time,from,text',   // private mode (3.95): only Paul and Shana see these; never in Homa's readable tables, so Homa cannot see them
   Messages: 'id,time,from,text,tags,visibility,pinUntil,urgent,resolved,resolvedBy,kind,answerType,options,stack,stackIdx,ref',   // kind 'question': answerType yesno / time / choice / text; stack: posts that share a stack id show as one pile of cards (stackIdx = card order)
   Activity: 'id,time,who,type,text,amount,table,ref,cat,audience,state,subject,stack,stackIdx',   // audience: who sees an AI assistant note; state: 'cleared' = the assistant retired it; stack, stackIdx: as in Messages
   Comments: 'id,time,who,table,ref,text,system',
@@ -2029,7 +2031,7 @@ var AI_KINDS_ = { events: ['Events', evClean_], todos: ['Todos', todoClean_], ac
 // Paul's call (3.83): Homa should think one step ahead on its own, using everything it can see, rather than through special cases.
 var HOMA_AHEAD_ = 'Think one step ahead. Before you answer or offer a change, look through the data for anything already done, scheduled, sent or bought based on what is changing, and mention it briefly in plain words. For example: a card already addressed or mailed to a family\'s old address (MailItems: status sent means addressed; mailedOn records actual mailing; snap is the envelope address); a sitter or ride booked for an event that moved; groceries bought for a dinner that changed. Point it out, and change those other things only if asked.';
 // 3.93: the app now turns kids' and caretakers' names into tags as people type.
-var HOMA_TAGS_ = 'A tag on a kid or caretaker (e.g. @Lina, @Clara) only says who the message is about; it is not addressed to Homa and does not mean stay out. For example "@Lina is picking the kids up today" is a caretaker pickup for Lina.';
+var HOMA_TAGS_ = 'A tag on a person (e.g. @Shana, @Lina, @Clara) only says who the message is about; it is not addressed to Homa and does not mean stay out. For example "@Lina is picking the kids up today" is a caretaker pickup for Lina.';
 var HOMA_READ_FIELDS_ = {
   People:'id,name,kind,schoolId,workDays,workStart,workEnd,birthday,extDays',
   Schools:'id,name,short,start,end,hours,extEnd', SchoolCal:'id,schoolId,date,endDate,title,kind,start,end,notes',
@@ -2102,6 +2104,7 @@ function homaContext_(request, me, today) {
   var visibleActivity=function(a){return a.type==='ai' ? homaShared_(a.audience||setting_('app|ai.who','Paul')) : homaShared_(a.audience);};
   var allowedRef=function(t,id){if(!t)return true;if(t==='Settings')return false;if(t==='Messages')return !!messages[id];if(t==='daily_items')return !!daily[id];if(t==='Activity'||t==='ai_rules')return false;return Object.prototype.hasOwnProperty.call(HOMA_READ_FIELDS_,t);};
   var include=function(t,x){
+    if(t==='Activity'&&x.table==='PrivateMessages')return false;   // private mode: Homa never sees even that one was sent
     if(t==='Messages')return !!messages[x.id];
     if(t==='Activity')return visibleActivity(x)&&allowedRef(x.table,x.ref);
     if(t==='Comments'||t==='Photos'||t==='Reactions')return allowedRef(x.table,x.ref)&&(t!=='Comments'||consent(x.who,x.time));
@@ -2331,13 +2334,22 @@ function homaFollowUp_(t,hour){
 
 function aiConvoSafe_(t, manual) { try { return aiConvo_(t, manual); } catch (e) { console.error(e); return { error: String(e && e.message || e) }; } }
 /** When a conversation in the app settles a plan, the Assistant adds it. Calls Claude only when something new was said. */
+// Paul's call (3.95): two household sliders in Homa settings. jumpIn 0-3 = how readily Homa joins untagged chat; initiative 0-2 = how much it does on its own.
+var HOMA_JUMP_ = ['', 'Speak up only when a conversation clearly asks for something or settles a concrete plan. Most of the time return no actions.',
+  'Speak up when a conversation settles a plan or asks for something, or when you have something clearly useful to add from the family\'s records (a conflict, a forgotten commitment, a relevant fact). For a comment with no changes, use say. Return no actions when you have nothing useful.',
+  'Be an active member of the conversation: whenever you can help (a plan, an idea, a conflict, a useful fact, a next step), speak up, using say for comments and ideas. Still skip small talk where you have nothing to add.'];
+var HOMA_INIT_ = ['You never change anything on your own here: you offer, and nothing is saved unless a parent taps Yes.',
+  'For small, low-risk items (to-dos and reminders) go ahead and add them yourself; the summary says what you added. For anything else (events, school runs, dinners) offer first.',
+  'Take the lead: when a conversation settles a plan or points to an obvious next step, add the items yourself (events, school runs, dinners, and to-dos with sensible future due dates, e.g. buy Halloween costumes due September 15), and the summary says what you did and ends with one short question offering an adjustment ("Want me to move that earlier?"). Requests that need a fuller look (contacts, lists, research) are still offered.'];
+function homaLevel_(k, def, max) { var n = parseInt(setting_('app|homa.' + k, String(def)), 10); return isNaN(n) ? def : Math.max(0, Math.min(max, n)); }
 function aiConvo_(t, manual) {
+  var jump = homaLevel_('jumpIn', 1, 3), init = homaLevel_('initiative', 0, 2);
+  if (jump === 0) return { actions: [] };   // only when tagged
   var last = setting_('app|ai.convoLast', ''), since = addDays_(t, -3), people = rows_('People');
   var cmt = rows_('Comments').filter(function (c) { return c.system !== '1' && c.time >= since; });
-  var threads = rows_('Messages').filter(function (m) { return !/^(tradition|again|homa-followup\||homa-offer\|)/.test(m.ref || '') && (m.time >= since || cmt.some(function (c) { return c.table === 'Messages' && c.ref === m.id; })); }).map(function (m) {
+  var threads = rows_('Messages').filter(function (m) { return !/^(tradition|again|homa-followup\||homa-offer\||homa-say\|)/.test(m.ref || '') && m.from !== 'Assistant' && (m.time >= since || cmt.some(function (c) { return c.table === 'Messages' && c.ref === m.id; })); }).map(function (m) {
     var cs = cmt.filter(function (c) { return c.table === 'Messages' && c.ref === m.id; }), newest = [m.time].concat(cs.map(function (c) { return c.time; })).sort().pop();
-    // Paul's rule (3.79): a message addressed to a parent (@Shana) is for them, so Homa offers nothing on it (memory still learns);
-    // a message tagged @Homa already went to Homa as a request.
+    // A message tagged @Homa already went to Homa as a request. (3.95: tagging a parent no longer keeps Homa out; private mode does.)
     var addressed = homaAddressed_(m.text), pics = rows_('Photos').filter(function (x) { return x.table === 'Messages' && x.ref === m.id && (!x.mime || /^image\//.test(x.mime)); }).length;
     return { id: m.id, time: m.time, from: m.from, text: m.text, photos: pics, asked: m.kind === 'question' ? (m.tags || 'the other parent') : '', answerKind: m.kind === 'question' ? m.answerType : '', isNew: newest > last && !addressed,
       replies: cs.map(function (c) { return { who: c.who, time: c.time, text: c.system === 'answer' && m.answerType === 'time' ? t12_(c.text) : c.text, isAnswer: c.system === 'answer' }; }) };
@@ -2354,13 +2366,13 @@ function aiConvo_(t, manual) {
     .concat(rows_('ai_requests').filter(function (q) { return q.status === 'question'; }).map(function (q) { return { id: q.id, kind: 'question', askedOf: q.who, question: q.question }; }));
   var S = { type: 'string' }, o = function (props) { return { type: 'object', additionalProperties: false, required: Object.keys(props), properties: props }; },
       strs = function (keys) { var x = {}; keys.forEach(function (k) { x[k] = S; }); return x; };
-  var schema = o({ actions: { type: 'array', items: o({ thread_id: S, offer: S, summary: S, forPerson: S, request: S,
+  var schema = o({ actions: { type: 'array', items: o({ thread_id: S, offer: S, summary: S, forPerson: S, request: S, say: S,
     events: { type: 'array', items: o(strs(['title', 'category', 'date', 'allDay', 'endDate', 'start', 'end', 'people', 'location', 'house', 'dropoff', 'pickup', 'notes'])) },
     todos: { type: 'array', items: o(strs(['type', 'title', 'amount', 'due', 'assignee', 'repeat', 'house', 'kid', 'notes'])) },
     schoolRuns: { type: 'array', items: o({ key: S, who: S }) },
     dinners: { type: 'array', items: o({ date: S, cook: S, away: S }) }, resolves: { type: 'array', items: S } }) } });
   var system = 'You are the Assistant inside a family\'s home app. You read the family\'s recent conversations in the app (posts, replies, and answers to question posts). ' +
-    'You are not pushy: you never change anything on your own here. When a conversation settles a concrete plan that is not already in the app, you offer to add it, and nothing is saved unless a parent taps Yes. Examples: asked "What time are you coming home today?" and Paul answered 6:30 PM: offer an event "Paul home" today at 18:30 with people Paul, category Family. ' +
+    HOMA_INIT_[init] + ' ' + HOMA_JUMP_[jump] + (jump >= 2 ? ' say is a short chat message in your own voice (one to three sentences) when you are commenting rather than changing anything; otherwise "".' : ' say is always "".') + ' When a conversation settles a concrete plan that is not already in the app, you add or offer it as above. Examples: asked "What time are you coming home today?" and Paul answered 6:30 PM: offer an event "Paul home" today at 18:30 with people Paul, category Family. ' +
     'Asked "Are you picking the kids up?" and the answer was Yes: set that school run (from schoolRuns, by key) to the person who answered. Someone agreed to buy or do something: add a to-do for them.\n' +
     'Only act on things that were clearly answered or agreed, in threads marked isNew. Never act on open questions, maybes or jokes. Never duplicate anything in "plan", "alreadyAdded" or "alreadyOffered". Most of the time return no actions.\n' +
     'Requests: when a parent\'s new message (in a thread marked isNew) asks for something that is not one of the plans above, such as adding or updating a contact or address, putting someone on a mailing or card list, changing a list or recipe, or a question about the family\'s records, leave events, todos, schoolRuns and dinners empty and set request to a complete instruction for you to carry out later, written as the parent would ask it ("Add Doug and his wife Erin Higgins to contacts as new, tag Paul work, and add them to the Christmas card 2026 mailing"); if the message has photos, end it with "Use the attached photo(s)." Then offer is a short question ("Want me to add Doug and Erin to contacts and the Christmas card list?"). Do not answer or do it now. Otherwise request is "".\n' +
@@ -2394,7 +2406,20 @@ function aiConvo_(t, manual) {
       aiUseFor_().forEach(function (p) { if (ADULTS.indexOf(p) >= 0 && pref_(p, 'ai')) notify_(p, 'Homa', rask); });
       out.push(rask); return;
     }
-    if (!ops.length) return;
+    if (!ops.length) {
+      var say = jump >= 2 ? txt_(a.say, 600) : '';
+      if (say) { put_('Messages', { id: 'homa-say-' + id_(), ref: 'homa-say|' + th.id, from: 'Assistant', time: now_(), visibility: 'adults', kind: '', tags: '', text: say }); out.push(say); }
+      return;
+    }
+    var snip0 = th.from + ': ' + th.text + th.replies.slice(-2).map(function (c) { return ' / ' + c.who + ': ' + c.text; }).join('');
+    if (init >= 2 || init === 1 && ops.every(function (op) { return op.t === 'Todos'; })) {
+      // The initiative slider lets Homa act: save it now and say what was done (3.95).
+      write_({ ops: ops }, 'Assistant');
+      var did = txt_(a.summary, 300) || 'Added that to the app.';
+      put_('ai_requests', { id: id_(), time: now_(), who: one_(a.forPerson, people.map(function (p) { return p.name; })) || th.from, text: snip0.slice(0, 500), source: 'Conversation', status: 'done', summary: did, question: '', answer: '', refs: JSON.stringify(refs) });
+      aiUseFor_().forEach(function (p) { if (ADULTS.indexOf(p) >= 0 && pref_(p, 'ai')) notify_(p, 'Homa', did); });
+      out.push(did); return;
+    }
     // Offer instead of acting: the plan waits in Settings until a parent taps Yes (homaOffer_).
     var snippet = th.from + ': ' + th.text + th.replies.slice(-2).map(function (c) { return ' / ' + c.who + ': ' + c.text; }).join('');
     var oid = id_(), ask = txt_(a.offer, 300) || 'Want me to add this? ' + txt_(a.summary, 280);
@@ -2405,10 +2430,9 @@ function aiConvo_(t, manual) {
   });
   return { actions: out };
 }
-/** True when a message is addressed to a parent by tag (@Shana), or to Homa (@Homa). */
-function homaAddressed_(text) {
-  var s = String(text || ''), names = ADULTS.concat(['Homa']);
-  return names.some(function (n) { return new RegExp('(?:^|[^\\w@])@' + n + '\\b', 'i').test(s); });
+/** True when a message is tagged @Homa (it already went to Homa as a request). */
+function homaAddressed_(text) {   // 3.95 (Paul's call): only @Homa counts; tagging a parent no longer keeps Homa out
+  return /(?:^|[^\w@])@Homa\b/i.test(String(text || ''));
 }
 function homaOffers_() {
   return rows_('Settings').filter(function (x) { return String(x.id).indexOf('app|homa.offer|') === 0; }).map(function (x) {
