@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.91 (2026-12-07)
+ * Version 3.92 (2026-12-07)
+ *   3.92: Durable memory bank notes and scheduled Homa chat reminders.
  *   3.91: Temporary Paul-only Homa group chat testing mode, with owner toggle.
  *   3.90: Harden hosted test gates and automatic public test start.
  *   3.89: Hosted Homa research pilot, isolated synthetic tests, explicit activation and optional daily brief.
@@ -189,6 +190,7 @@ var T = {
   homa_memory: 'id,kind,area,subject,text,state,due,source,source_id,learned_by,created,updated',
   homa_memory_log: 'id,time,operation,memory_id,who,source,source_id',
   homa_actions: 'id,time,who,request_id,table,ref,fields,summary,status',
+  homa_reminders: 'id,who,text,due,audience,status,created,updated,sentAt',
   homa_jobs: 'id,who,text,status,created,createdMs,today,now,updated,rounds,calls,failures,nextAt,lease,leaseUntil,summary,question,cp0,cp1,cp2,cp3,cp4,cp5,cp6,cp7',
   ideas: 'id,time,who,text,status'   // feedback sent from the Home screen; status is filled in by hand (Done, Not started…)
 };
@@ -586,6 +588,8 @@ function boot_(b, me) {
 
 function route_(b, me) {
   switch (b.action) {
+    case 'homa_bank_list': return homaBankList_(b,me);
+    case 'homa_bank_change': return homaBankChange_(b,me);
     case 'homa_chat_testing': return homaChatTestToggle_(b,me);
     case 'homa_managed_status': return homaManagedStatus_(me);
     case 'homa_managed_start': return homaManagedStartTests_(me,true);
@@ -1339,6 +1343,7 @@ function jobs_(fromTrigger) {
   if (dow === 'Sun' && hour >= 10 && once_('weekcard', t)) weekCard_(t);
   if (t.slice(8) === '01' && once_('monthcard', t)) monthCard_(t);
   if (!fromTrigger) return;
+  try{if(homaReminderTick_(t,hour)){cachePut_('tb|ai_requests',out_('ai_requests'),TB_TTL);}}catch(e){console.error('Homa reminder delivery deferred.');}
   // The hourly owner trigger can initialize the public test even when the app is closed.
   try{if(!get_('homa_jobs',HOMA_PUBLIC_TEST_)||homaManagedTestDone_(HOMA_PUBLIC_TEST_)&&!get_('homa_jobs',HOMA_PRIVATE_TEST_)){homaManagedStartTests_('Paul',false);if(_dirty.ai_requests)homaJobFlush_();}}catch(e){console.error('Hosted Homa initialization deferred.');}
   flushQueues_();

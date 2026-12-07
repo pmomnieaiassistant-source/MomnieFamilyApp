@@ -38,6 +38,7 @@ function homaJobFinish_(j,status,summary,question){
 }
 function homaJobEnqueue_(b,me,internalMode){
   if(!homaJobAuthorized_(me))return {ok:false,error:'Homa is not enabled for your account.'};
+  if(!internalMode){var capture=homaCapture_(b,me);if(capture)return capture;}
   var text=txt_(b.text,2000),id=String(b.requestId||'');
   var explicit=homaManagedMode_(text),mode=internalMode||explicit&&explicit.mode||'';
   if(mode){if(!homaManagedModeAllowed_(mode,me))return {ok:false,error:'This hosted research mode has not been activated.'};if(!internalMode&&(!explicit||!homaJobEligible_(explicit.text)))return {ok:false,error:'Use a clearly read-only research request after the mode label.'};}
