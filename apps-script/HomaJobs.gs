@@ -41,12 +41,13 @@ function homaJobEnqueue_(b,me,internalMode){
   if(!internalMode){var capture=homaCapture_(b,me);if(capture)return capture;}
   var text=txt_(b.text,2000),id=String(b.requestId||'');
   var explicit=homaManagedMode_(text),mode=internalMode||explicit&&explicit.mode||'';
-  // Natural public lookup requests use the isolated web agent, never household tools.
-  var autoWeb=!mode&&/^(?:(?:please|can you|could you|would you)\s+)*(?:look at|look up|look on|search|browse|check|visit|find|research|get)\b/i.test(text)&&/\b(?:website|web|internet|online|site)\b/i.test(text)&&!/\b(?:save|add|delete|update|send|mail|purchase|buy)\b/i.test(text);
-  if(autoWeb)mode='public';
-  if(mode){if(!homaManagedModeAllowed_(mode,me))return {ok:false,error:'Web or hosted research is not currently enabled. Ask Paul to check Homa settings.'};if(!internalMode&&!autoWeb&&(!explicit||!homaJobEligible_(explicit.text)))return {ok:false,error:'Use a clearly read-only research request after the mode label.'};}
+  // Ordinary web research stays in the household reasoning loop, which delegates
+  // only a minimized public query to the isolated public_web_search tool.
+  var autoWeb=!mode&&/\b(?:web|internet|online|website|look up|search for|public research)\b/i.test(text);
+  if(mode==='public'&&!internalMode){mode='';autoWeb=true;}
+  if(mode){if(!homaManagedModeAllowed_(mode,me))return {ok:false,error:'Hosted research is not currently enabled.'};if(!internalMode&&(!explicit||!homaJobEligible_(explicit.text)))return {ok:false,error:'Use a clearly read-only research request after the mode label.'};}
   else if(!homaJobEligible_(text))return {queued:false};
-  else if(homaManagedModeAllowed_('private',me)&&/\b(?:school|calendar|schedule|planner|class|camp|dinner|grocer(?:y|ies)|household|family plan)\b/i.test(text)&&! /\b(?:internet|web|online|website|public research|mailing|address book|contact)\b/i.test(text))mode='private';
+  else if(!autoWeb&&homaManagedModeAllowed_('private',me)&&/\b(?:school|calendar|schedule|planner|class|camp|dinner|grocer(?:y|ies)|household|family plan)\b/i.test(text)&&! /\b(?:internet|web|online|website|public research|mailing|address book|contact)\b/i.test(text))mode='private';
   if(!internalMode&&/^homa_managed_/i.test(id))return {ok:false,error:'Reserved research request ID.'};
   if(!/^[a-zA-Z0-9_-]{8,80}$/.test(id))return {ok:false,error:'Invalid research request ID.'};
   var old=get_('homa_jobs',id);
