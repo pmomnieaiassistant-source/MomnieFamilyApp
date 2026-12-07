@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.87 (2026-12-07)
+ * Version 3.88 (2026-12-07)
+ *   3.88: Owner-only Homa Managed Agents connection diagnostic; no activation.
  *   3.87: One-time save of HOMA_MANAGED_AGENT_ID and HOMA_MANAGED_ENV_ID into Script properties (unused until the integration is turned on).
  *   3.86: Persistent Homa research queue, checkpointed worker and activity history.
  *   3.85: Save completed Homa research on the server before responding.
@@ -452,6 +453,23 @@ function homaManagedIdsOnce_() {
     var o = {}; if (!p.getProperty('HOMA_MANAGED_AGENT_ID')) o.HOMA_MANAGED_AGENT_ID = 'agent_01D2JqKB6PF28HFpsMB6XPu6'; if (!p.getProperty('HOMA_MANAGED_ENV_ID')) o.HOMA_MANAGED_ENV_ID = 'env_01BucYFYQr6R6cx8RDhNHwqP';
     p.setProperties(o); } catch (e) {}
 }
+// Owner-only connection diagnostic. Read-only metadata requests, never a session or household query.
+function homaManagedConnectionTest_(me) {
+  if (me !== 'Paul') return {ok:false,error:'Only the household administrator can test this connection.'};
+  var p=PropertiesService.getScriptProperties(),key=p.getProperty('ANTHROPIC_API_KEY'),agent=p.getProperty('HOMA_MANAGED_AGENT_ID'),env=p.getProperty('HOMA_MANAGED_ENV_ID');
+  function check(kind,id,expected) {
+    var out={saved:!!id,matches:id===expected,http:null,accessible:false};
+    if(!out.matches||!key)return out;
+    try {
+      var r=UrlFetchApp.fetch('https://api.anthropic.com/v1/'+kind+'/'+encodeURIComponent(id),{method:'get',muteHttpExceptions:true,followRedirects:false,headers:{Authorization:'Bearer '+key,'anthropic-version':'2026-10-21','anthropic-beta':'managed-agents-2026-04-01'}});
+      out.http=r.getResponseCode();
+      if(out.http===200){var body=JSON.parse(r.getContentText());out.accessible=body.id===id&&!body.archived_at;}
+    }catch(e){out.transportError=true;}
+    return out;
+  }
+  var a=check('agents',agent,'agent_01D2JqKB6PF28HFpsMB6XPu6'),e=check('environments',env,'env_01BucYFYQr6R6cx8RDhNHwqP');
+  return {ok:true,me:me,diagnostic:{keyPresent:!!key,agent:a,environment:e,enabled:p.getProperty('HOMA_MANAGED_ENABLED')==='1',connected:a.accessible&&e.accessible}};
+}
 function doPost(e) {
   var b;
   try { b = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'Bad request' }); }
@@ -459,6 +477,7 @@ function doPost(e) {
   var me = auth_(b.passcode);
   if (!me) return json_({ ok: false, error: 'Wrong passcode' });
   homaManagedIdsOnce_();
+  if (b.action === 'homa_managed_test') return json_(homaManagedConnectionTest_(me));
   delete b._homaJob; // Only the worker can supply a checkpoint or lease.
   seenMark_(me);
   if (b.action === 'ping') return json_({ ok: true, me: me, tables: {}, seen: seenAll_() });
