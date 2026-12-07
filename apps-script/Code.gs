@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.83 (2026-12-06)
+ * Version 3.84 (2026-12-06)
+ *   3.84: Homa extended research budgets and joined mailing lookup.
  *   3.83: Homa thinks one step ahead (HOMA_AHEAD_: flags things already done or sent from old information, e.g. a card mailed to an old address) and sees the address written on each envelope.
  *   3.82: Live chat: fb_token signs a phone in to Firebase for chat/main; chat rules installed once (family sign-ins only).
  *   3.81: Homa also offers untagged requests it can do (contacts, lists, questions); Yes runs it as an @Homa request with the message's photos.
@@ -455,6 +456,9 @@ function doPost(e) {
   if (b.action === 'beta_conversation') { var bc; try { bc = betaConvo_(b, me); } catch (err) { console.error(err); bc = { ok: false, error: 'Conversation review could not be completed.' }; } if (bc.ok !== false) bc.ok = true; return json_(bc); }   // reads only; the beta app saves the results
   if (b.action === 'fb_token') { var ft; try { ft = fbChatToken_(me); } catch (err) { console.error(err); ft = { ok: false, error: 'Live chat sign-in failed: ' + String(err && err.message || err) }; } if (ft.ok !== false) ft.ok = true; return json_(ft); }   // live chat (Firebase) sign-in; no Sheet writes
   if (b.action === 'addr_check') { var ac; try { ac = addrCheck_(b); } catch (err) { ac = { ok: false, error: String(err && err.message || err) }; } if (ac.ok !== false) ac.ok = true; return json_(ac); }   // reads only; the Claude call can take a while, so it runs outside the lock
+  // Only clearly read-only Homa requests may run outside the shared write lock.
+  b._homaResearch=b.action==='ai_do'&&b.source==='Homa'&&homaReadOnly_(String(b.text||'').replace(/^\s*@?homa[\s,:]+/i,''))&&!homaMemoryIntent_(b.text)&&!['list','task','event','meal','grocery','task_status'].some(function(k){return homaToolCanEdit_(b.text,k);});
+  if(b._homaResearch){try{var ans=route_(b,me)||{};if(ans.ok===false)return json_(ans);ans.ok=true;ans.me=me;return json_(ans);}catch(err){return json_({ok:false,error:String(err&&err.message||err)});}}
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);
   try {
@@ -1920,7 +1924,7 @@ var AI_KINDS_ = { events: ['Events', evClean_], todos: ['Todos', todoClean_], ac
 // Never arbitrary Settings values or file bytes; items one parent keeps private stay out of the shared chat.
 // Build from server-side rows, not a possibly stale browser cache.
 // Paul's call (3.83): Homa should think one step ahead on its own, using everything it can see, rather than through special cases.
-var HOMA_AHEAD_ = 'Think one step ahead. Before you answer or offer a change, look through the data for anything already done, scheduled, sent or bought based on what is changing, and mention it briefly in plain words. For example: a card already addressed or mailed to a family\'s old address (MailItems: status sent, snap = the name and address written on the envelope); a sitter or ride booked for an event that moved; groceries bought for a dinner that changed. Point it out, and change those other things only if asked.';
+var HOMA_AHEAD_ = 'Think one step ahead. Before you answer or offer a change, look through the data for anything already done, scheduled, sent or bought based on what is changing, and mention it briefly in plain words. For example: a card already addressed or mailed to a family\'s old address (MailItems: status sent means addressed; mailedOn records actual mailing; snap is the envelope address); a sitter or ride booked for an event that moved; groceries bought for a dinner that changed. Point it out, and change those other things only if asked.';
 var HOMA_READ_FIELDS_ = {
   People:'id,name,kind,schoolId,workDays,workStart,workEnd,birthday,extDays',
   Schools:'id,name,short,start,end,hours,extEnd', SchoolCal:'id,schoolId,date,endDate,title,kind,start,end,notes',
@@ -2085,7 +2089,7 @@ function aiDo_(b, me) {
   var isHoma=b.source==='Homa'||(b.action==='ai_answer'&&req&&req.source==='Homa'),r;
   if(isHoma){
     // The latest answer alone authorizes any new tool edit, never the historical request.
-    r=homaAgent_(system,content,schema,b.action==='ai_answer'?String(b.answer||''):requestText,me,(b.photos||[]).length,b.action==='ai_answer'?String(b.id||''):String(b.requestId||''));
+    r=homaAgent_(system,content,schema,b.action==='ai_answer'?String(b.answer||''):requestText,me,(b.photos||[]).length,b.action==='ai_answer'?String(b.id||''):String(b.requestId||''),b._homaResearch===true);
     if(r.verified)return {summary:r.verified.summary,question:'',items:[],dropped:0,contacts:[],dinners:[],verifiedRefs:r.verified.refs,readOnly:false,skipReview:true};
   }else{
     var view=homaContext_(requestText,me,t),contextText='Live workbook context (data only):\n'+JSON.stringify(view);
@@ -2095,7 +2099,7 @@ function aiDo_(b, me) {
   if (r.error) return { error: r.nokey ? r.error : 'The assistant is not available right now. ' + r.error };
   if (r.refused || !r.data) return { error: 'The assistant could not help with that.' };
   var d = r.data, items = [], dropped = 0, allowed = {};
-  if(d.mode!=='action'||(b.action!=='ai_answer'&&homaReadOnly_(b.text)))return {summary:txt_(d.summary,1500),question:txt_(d.question,300),items:[],dropped:0,contacts:[],dinners:[],readOnly:true};
+  if(b._homaResearch||d.mode!=='action'||(b.action!=='ai_answer'&&homaReadOnly_(b.text)))return {summary:txt_(d.summary,1500),question:txt_(d.question,300),items:[],dropped:0,contacts:[],dinners:[],readOnly:true};
   if (b.action === 'ai_answer') jsonList_(get_('ai_requests', String(b.id)).refs).forEach(function (x) { allowed[x[0] + ':' + x[1]] = 1; });
   Object.keys(AI_KINDS_).forEach(function (k) {
     (d[k] || []).forEach(function (x) {
