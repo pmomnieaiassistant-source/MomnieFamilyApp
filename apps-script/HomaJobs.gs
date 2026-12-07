@@ -47,7 +47,7 @@ function homaJobEnqueue_(b,me,internalMode){
   if(mode==='public'&&!internalMode){mode='';autoWeb=true;}
   if(mode){if(!homaManagedModeAllowed_(mode,me))return {ok:false,error:'Hosted research is not currently enabled.'};if(!internalMode&&(!explicit||!homaJobEligible_(explicit.text)))return {ok:false,error:'Use a clearly read-only research request after the mode label.'};}
   else if(!homaJobEligible_(text))return {queued:false};
-  else if(!autoWeb&&homaManagedModeAllowed_('private',me)&&/\b(?:school|calendar|schedule|planner|class|camp|dinner|grocer(?:y|ies)|household|family plan)\b/i.test(text)&&! /\b(?:internet|web|online|website|public research|mailing|address book|contact)\b/i.test(text))mode='private';
+  else if(!autoWeb&&!homaSoloThread_(id)&&homaManagedModeAllowed_('private',me)&&/\b(?:school|calendar|schedule|planner|class|camp|dinner|grocer(?:y|ies)|household|family plan)\b/i.test(text)&&! /\b(?:internet|web|online|website|public research|mailing|address book|contact)\b/i.test(text))mode='private';
   if(!internalMode&&/^homa_managed_/i.test(id))return {ok:false,error:'Reserved research request ID.'};
   if(!/^[a-zA-Z0-9_-]{8,80}$/.test(id))return {ok:false,error:'Invalid research request ID.'};
   var old=get_('homa_jobs',id);
