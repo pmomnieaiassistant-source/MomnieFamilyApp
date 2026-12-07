@@ -81,14 +81,27 @@
 
   const quoteFor=x=>{if(!x.c)return null;const target=replyTarget(x.c);return (target&&timeline().find(y=>y.id===target))||{who:x.m.from,text:x.m.text,id:'m:'+x.ref};};
   const messageTabs=()=>'<div class="homa-chat-header"><div class="homa-avatars">'+avatar(ME)+avatar(other())+(aiCanUse()?'<span class="av homa-avatar">'+ic('spark',20)+'</span>':'')+'</div><div><b>Family chat'+(aiCanUse()?' <button type="button" class="b3-help'+(B.help?' on':'')+'" data-a="betaHelp" aria-label="How Homa works in this chat" aria-expanded="'+(B.help?'true':'false')+'">?</button>':'')+'</b><small>Paul, Shana'+(aiCanUse()?' &amp; Homa':'')+'</small></div><button class="b3-chat-icon b3-privbtn'+(B.priv?' on':'')+'" data-a="betaPrivate" aria-pressed="'+(B.priv?'true':'false')+'" aria-label="Private mode: only '+esc(other())+' sees, not Homa">'+ic('lock',19)+'</button><button class="b3-chat-icon" data-a="betaChatMenu" aria-label="Conversation options">'+ic('menu',20)+'</button></div>';
+  // A pending question is a normal chat turn, not a nested form.
+  const homaOpenQuestion=()=>{const q=S.ai_requests.filter(x=>x.who===ME&&x.source==='Homa').sort((a,b)=>String(b.time).localeCompare(String(a.time)))[0];return q&&q.question&&!q.answer&&(q.status==='question'||q.status==='cleared')?q:null;};
+  const homaBinary=q=>/^(?:should|shall|would|do|does|did|is|are|can|could|will|have|has)\b[^?]*\?$/i.test(String(q.question||'').trim())&&!/\bor\b/i.test(q.question);
   function homaRequestHTML(q){
-    const f=parseHTML(askChat(q,q.source==='Conversation'));const author=f.querySelector('.bub.ai > .small.muted');if(author)author.innerHTML=ic('spark',13)+' Homa'+(q.source==='Homa reminder'?' · Reminder':'')+(q.status==='cleared'?' · settled':'');
-    const answered=[...f.querySelectorAll('.small.muted')].find(e=>e.textContent.startsWith('You answered:'));if(answered)answered.textContent=answered.textContent.replace(/^You answered:/,'Reply:');
-    const said=f.querySelector('.bub.me');if(said&&q.who!==ME)said.classList.add('homa-other-request');const ai=f.querySelector('.bub.ai');
-    if(ai&&!aiCanUse())ai.querySelectorAll('textarea,button[data-a="askAnswer"]').forEach(e=>e.remove());
-    if(ai&&q.status==='question'&&q.question&&aiCanUse()&&q.who!==ME){for(const e of [...ai.querySelectorAll(':scope > .small.muted')])if(e.textContent.startsWith('Waiting on '))e.remove();ai.append(node('div','b36-assist-answer','<textarea data-askans="'+esc(q.id)+'" rows="2" placeholder="Reply to Homa">'+esc(ANS_DRAFT[q.id]||'')+'</textarea><button class="btn sm" data-a="askAnswer" data-v="'+esc(q.id)+'" '+(ASK_BUSY?'disabled':'')+'>Answer</button>'));}
+    const f=parseHTML(askChat(q,q.source==='Conversation'));const ai=f.querySelector('.bub.ai'),said=f.querySelector('.bub.me');
+    if(said&&q.who!==ME)said.classList.add('homa-other-request');
+    if(ai){
+      ai.querySelectorAll('textarea,button[data-a="askAnswer"]').forEach(e=>e.remove());
+      for(const e of [...ai.querySelectorAll(':scope > .small.muted')])if(e.textContent.startsWith('Waiting on '))e.remove();
+      if(q.question&&(q.status==='question'||q.status==='cleared')&&!q.answer){
+        const author=ai.querySelector(':scope > .small.muted');
+        if(author)author.innerHTML=ic('spark',13)+' Homa';
+        for(const n of [...ai.childNodes])if(n.nodeType===3||n.nodeName==='B')n.remove();
+        const body=node('div','beta-message',esc(q.summary||q.question)+(q.summary&&!q.summary.includes(q.question)&&!q.summary.trim().endsWith('?')?'<div>'+esc(q.question)+'</div>':''));
+        if(author)author.after(body);else ai.prepend(body);
+        if(aiCanUse()&&!B.priv&&homaOpenQuestion()?.id===q.id&&homaBinary(q))ai.append(node('div','b3-offer','<button class="btn gray sm" data-a="homaQuickReply" data-v="Yes">Yes</button><button class="btn gray sm" data-a="homaQuickReply" data-v="No">No</button>'));
+      }
+    }
     return '<article class="b36-assist-turn homa-request" id="homa-request-'+esc(q.id)+'">'+outer(f)+'</article>';
   }
+  A.homaQuickReply=v=>{if(B.priv||B.busy||B.pending.length||!homaOpenQuestion())return;if(B.draft.trim()||B.files.length||B.reply)return toast('Finish your current draft first.');B.draft=v;A.betaSend();};
   const typingNames=()=>Object.entries(LC.typing||{}).filter(([n,t])=>n!==ME&&ADULTS.includes(n)&&Date.now()-(+t||0)<7000).map(([n])=>n);
   const typingHTML=()=>{const n=typingNames();return n.length?'<div class="b3-typing" role="status"><span class="b3-dots"><i></i><i></i><i></i></span> '+esc(n.join(' and '))+' is typing…</div>':'';};
   let lcPaintT=0;const lcPaint=()=>{clearTimeout(lcPaintT);lcPaintT=setTimeout(()=>{try{if(view==='messages')render();else badge();}catch(_){}},60);};
@@ -237,7 +250,7 @@
   const originalMessageSave=SAVE.Messages;
   const chatScroll=()=>$('view').querySelector('.beta-thread');
   const chatBottom=()=>{const t=chatScroll();if(!t)return;t.scrollTop=t.scrollHeight;requestAnimationFrame(()=>{const u=chatScroll();if(u&&chatPinned)u.scrollTop=u.scrollHeight;});};
-  A.betaSend=async()=>{const t=B.draft.trim(),files=B.files.slice();if((!t&&!files.length)||B.busy)return;const command=homaCommand(t),tagged=!!command||/^\s*@?homa\s*[,:]?\s*$/i.test(t)||/(?:^|[^\w@])@homa\b/i.test(t);if(tagged&&!aiCanUse())return toast('Homa requests are not enabled for your account.');
+  A.betaSend=async()=>{const t=B.draft.trim(),files=B.files.slice();if((!t&&!files.length)||B.busy)return;const follow=!B.priv&&!B.reply&&aiCanUse()&&homaOpenQuestion()&&(!t||!/^(?:@(?!homa\\b)|(?:new topic|unrelated)\\b)/i.test(t)),command=homaCommand(t)||(follow?t:''),tagged=!!follow||!!command||/^\s*@?homa\s*[,:]?\s*$/i.test(t)||/(?:^|[^\w@])@homa\b/i.test(t);if(tagged&&!aiCanUse())return toast('Homa requests are not enabled for your account.');
     if(B.priv){if(files.length)return toast('Photos can’t be sent privately yet. Remove the photo or turn off private mode.');if(tagged)return toast('Private messages don’t go to Homa. Turn off private mode (the lock) to ask Homa.');
       const id=nid(),when=stamp();B.draft='';B.reply='';chatPinned=true;noteSend(when);chatLiveSend({id,kind:'p',from:ME,text:t,time:when});
       try{await write([{t:'PrivateMessages',row:{id,time:when,from:ME,text:t},log:L('message','sent you a private message','convo',{table:'PrivateMessages',ref:id})}],{notify:'on'});}catch(e){B.draft=t;toast(e.message||'Could not send');}
