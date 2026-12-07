@@ -33,7 +33,8 @@ function homaJobFlush_(){
   ['ai_requests','Settings'].forEach(function(t){if(_dirty[t])cachePut_('tb|'+t,out_(t),TB_TTL);});bumpVer_();
 }
 function homaJobFinish_(j,status,summary,question){
-  return put_('homa_jobs',Object.assign(homaJobBlank_(),{id:j.id,status:status,summary:txt_(summary,12000),question:txt_(question,300),lease:'',leaseUntil:'',nextAt:'',updated:String(Date.now())+'-'+id_()}));
+  var blank=homaJobBlank_();try{var cp=homaJobUnpack_(j);if(cp&&cp.engine==='managed'&&cp.sid)blank=homaJobPack_({engine:'managed',sid:cp.sid});}catch(e){}
+  return put_('homa_jobs',Object.assign(blank,{id:j.id,status:status,summary:txt_(summary,12000),question:txt_(question,300),lease:'',leaseUntil:'',nextAt:'',updated:String(Date.now())+'-'+id_()}));
 }
 function homaJobEnqueue_(b,me){
   if(!homaJobAuthorized_(me))return {ok:false,error:'Homa is not enabled for your account.'};
@@ -104,11 +105,13 @@ function homaJobSettle_(job,plan){
   }finally{lock.releaseLock();}
 }
 function homaJobWorker(){
+  _cache={};_dirty={};homaManagedCleanup_();
   var job=homaJobClaim_();if(!job)return;
   var plan;try{
     _cache={};_dirty={};
     var cp=homaJobUnpack_(job);
-    plan=aiDo_({action:'ai_do',source:'Homa',text:job.text,today:job.today,now:job.now,requestId:job.id,_homaResearch:true,_homaJob:{id:job.id,lease:job.lease,checkpoint:cp}},job.who);
+    if((cp&&cp.engine==='managed')||(!cp&&homaManagedEnabled_()))plan=homaManagedRun_(job,cp);
+    else plan=aiDo_({action:'ai_do',source:'Homa',text:job.text,today:job.today,now:job.now,requestId:job.id,_homaResearch:true,_homaJob:{id:job.id,lease:job.lease,checkpoint:cp}},job.who);
   }catch(e){plan={error:'Research interrupted. '+homaCell_(String(e.message||e),300)};}
   homaJobSettle_(job,plan);
 }
