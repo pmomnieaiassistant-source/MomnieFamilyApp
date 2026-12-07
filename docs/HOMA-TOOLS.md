@@ -4,3 +4,6 @@ Homa requests now use Claude client tool calling through the authenticated Apps 
 
 ## 17.39
 Read-only Homa research: up to 30 tool rounds, 100 calls and a soft 240-second budget; reserved final answer turn, no edits. Explicit changes retain the write lock, one staged edit, 16 rounds/50 calls and 100-second soft limit. Joined mailing_history lookup. Read-only questions bypass the normal write lock; no automatic replay. Closing/reloading the app is not durable job execution.
+
+## 17.40
+For authenticated read-only Homa research, the server saves the completed answer using the existing client request ID, under a short write lock after research. The mobile client consumes the saved record instead of writing a duplicate. In-app navigation does not cancel the promise; completed answers sync through the existing version mechanism. No durable queue or automatic replay if iOS terminates a request.

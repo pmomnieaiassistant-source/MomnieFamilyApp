@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.84 (2026-12-06)
+ * Version 3.85 (2026-12-06)
+ *   3.85: Save completed Homa research on the server before responding.
  *   3.84: Homa extended research budgets and joined mailing lookup.
  *   3.83: Homa thinks one step ahead (HOMA_AHEAD_: flags things already done or sent from old information, e.g. a card mailed to an old address) and sees the address written on each envelope.
  *   3.82: Live chat: fb_token signs a phone in to Firebase for chat/main; chat rules installed once (family sign-ins only).
@@ -458,7 +459,7 @@ function doPost(e) {
   if (b.action === 'addr_check') { var ac; try { ac = addrCheck_(b); } catch (err) { ac = { ok: false, error: String(err && err.message || err) }; } if (ac.ok !== false) ac.ok = true; return json_(ac); }   // reads only; the Claude call can take a while, so it runs outside the lock
   // Only clearly read-only Homa requests may run outside the shared write lock.
   b._homaResearch=b.action==='ai_do'&&b.source==='Homa'&&homaReadOnly_(String(b.text||'').replace(/^\s*@?homa[\s,:]+/i,''))&&!homaMemoryIntent_(b.text)&&!['list','task','event','meal','grocery','task_status'].some(function(k){return homaToolCanEdit_(b.text,k);});
-  if(b._homaResearch){try{var ans=route_(b,me)||{};if(ans.ok===false)return json_(ans);ans.ok=true;ans.me=me;return json_(ans);}catch(err){return json_({ok:false,error:String(err&&err.message||err)});}}
+  if(b._homaResearch){try{var ans=route_(b,me)||{};if(ans.ok===false)return json_(ans);ans=homaSaveResearch_(b,me,ans);ans.ok=true;ans.me=me;return json_(ans);}catch(err){return json_({ok:false,error:String(err&&err.message||err)});}}
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);
   try {
@@ -474,6 +475,25 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+
+function homaSaveResearch_(b,me,ans){
+  var plan=ans.plan;
+  if(!plan||plan.error||plan.readOnly!==true)return ans;
+  var requestId=String(b.requestId||'');
+  if(!/^[a-zA-Z0-9_-]{1,80}$/.test(requestId))return ans; // Older clients retain their original save path.
+  var lock=LockService.getScriptLock();lock.waitLock(25000);
+  try{
+    // Never write using an ai_requests snapshot taken before a long AI call.
+    delete _cache.ai_requests;
+    var existing=get_('ai_requests',requestId),text=txt_(b.text,2000);
+    if(existing&&(existing.who!==me||existing.source!=='Homa'||existing.text!==text))throw Error('Request ID conflict.');
+    if(!existing)put_('ai_requests',{id:requestId,time:now_(),who:me,text:text||'(sent a photo)',source:'Homa',status:plan.question?'question':'done',summary:plan.summary||'',question:plan.question||'',answer:'',refs:'[]'});
+    ans.tables=ans.tables||{};ans.tables.ai_requests=out_('ai_requests');
+    if(!existing){cachePut_('tb|ai_requests',ans.tables.ai_requests,TB_TTL);bumpVer_();}
+    plan.savedRequestId=requestId;return ans;
+  }finally{lock.releaseLock();}
 }
 
 /** Opening the app: daily jobs, weather and the tab copy under the lock (quick when cached); the calendar outside it. */
