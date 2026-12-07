@@ -116,7 +116,7 @@
   const hintHTML=()=>B.homaError?'<div class="homa-compose-hint homa-failed" role="alert">'+esc(B.homaError)+'</div>':toHoma(B.draft)?'<div class="homa-compose-hint to-homa">'+ic('spark',12)+' Homa will answer this one.</div>':'<div class="homa-compose-hint">Tag @Homa to ask for Homa’s help.</div>';
   // Typing "@" offers Homa and family names; tapping one fills in the tag.
   const chatSuggest=el=>{const box0=el.closest('.b3-composer')?.querySelector('.b3-msugg'),m=el.value.slice(0,el.selectionStart||0).match(/(^|\s)@([A-Za-z'-]*)$/),q=m?m[2].toLowerCase():null;
-    const names=q===null?[]:(aiCanUse()?['Homa']:[]).concat(S.People.map(p=>p.name)).filter(n=>n.toLowerCase().startsWith(q)).slice(0,8);
+    const names=q===null?[]:(aiCanUse()?['Homa']:[]).concat(mentionNames()).filter(n=>n.toLowerCase().startsWith(q)).slice(0,8);
     if(!names.length){box0?.remove();return;}const box=box0||Object.assign(document.createElement('div'),{className:'b3-msugg'});if(!box0)el.closest('.b3-inputrow')?.before(box);
     box.innerHTML=names.map(n=>'<button type="button" class="chip'+(n==='Homa'?' homa-chip':'')+'" data-a="betaMention" data-v="'+esc(n)+'">@'+esc(n)+'</button>').join('');};
   A.betaMention=n=>{const el=$('betaDraft');if(!el)return;const pos=el.selectionStart??el.value.length,pre=el.value.slice(0,pos).replace(/@[A-Za-z'-]*$/,'@'+n+' ');el.value=pre+el.value.slice(pos);el.focus();el.setSelectionRange(pre.length,pre.length);el.dispatchEvent(new Event('input',{bubbles:true}));};
@@ -212,6 +212,20 @@
   }
 
 
+  // Auto-tag (17.43, Paul's call): typing a kid's or caretaker's name, then a space or punctuation, turns it into @Name.
+  // One backspace right after puts the plain name back. Paul and Shana are left alone: @Paul / @Shana tell Homa to stay out.
+  let autoTag=null;
+  const autoTagNames=()=>mentionNames().filter(n=>!ADULTS.includes(n)&&n!==ME);
+  const autoTagRun=(el,e)=>{if(!/^insert/.test(e.inputType||'')||!/^[\s.,!?;:)]$/.test(e.data||''))return false;const pos=el.selectionStart;if(pos!==el.selectionEnd)return false;
+    const before=el.value.slice(0,pos),m=before.match(/(^|[\s(])([A-Za-z][A-Za-z'-]*)([\s.,!?;:)])$/);if(!m)return false;
+    const name=autoTagNames().find(n=>n.toLowerCase()===m[2].toLowerCase());if(!name)return false;
+    const start=pos-m[2].length-1,tag='@'+name+m[3];el.value=before.slice(0,start)+tag+el.value.slice(pos);const end=start+tag.length;el.setSelectionRange(end,end);
+    autoTag={start,end,plain:m[2]+m[3],value:el.value};return true;};
+  document.addEventListener('beforeinput',e=>{if(e.target.id!=='betaDraft')return;const el=e.target;
+    if(e.inputType==='deleteContentBackward'&&autoTag&&el.value===autoTag.value&&el.selectionStart===autoTag.end&&el.selectionEnd===autoTag.end){e.preventDefault();
+      el.value=el.value.slice(0,autoTag.start)+autoTag.plain+el.value.slice(autoTag.end);const p=autoTag.start+autoTag.plain.length;el.setSelectionRange(p,p);autoTag=null;el.dispatchEvent(new Event('input',{bubbles:true}));return;}
+    autoTag=null;});
+  document.addEventListener('input',e=>{if(e.target.id==='betaDraft'&&e.inputType)autoTagRun(e.target,e);},true);
   document.addEventListener('input',e=>{if(e.target.id==='betaDraft'){B.draft=e.target.value;try{chatSuggest(e.target);const h=e.target.closest('.b3-composer')?.querySelector('.homa-compose-hint');if(h&&aiCanUse()){const n=parseHTML(hintHTML()).firstElementChild;if(h.outerHTML!==n.outerHTML)h.replaceWith(n);}}catch(_){}if(B.draft.trim()&&!/^\s*@?homa\b/i.test(B.draft))chatLiveTyping();const send=$('view').querySelector('.b3-send');if(send)send.disabled=!canSend();e.target.style.height='auto';e.target.style.height=Math.min(120,e.target.scrollHeight)+'px';}});
   document.addEventListener('pointerdown',e=>{if(e.target.closest?.('.b3-send,.b3-msugg button')&&document.activeElement?.id==='betaDraft')e.preventDefault();});
   const originalMessageSave=SAVE.Messages;

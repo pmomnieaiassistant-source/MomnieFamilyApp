@@ -715,7 +715,7 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.47 · Dec 7, 2026';
+const APP_VERSION = '17.48 · Dec 7, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -877,10 +877,11 @@ function coordsFrom(text) { const t = String(text || '');
   if (!m) return null; const lat = +m[1], lon = +m[2]; return Math.abs(lat) <= 90 && Math.abs(lon) <= 180 ? { lat, lon } : null; }
 const personOf = name => S.People.find(p => p.name.toLowerCase() === String(name || '').toLowerCase());
 // "@Shana" or "@clara's" tags that person. Longer names are tried first; "@Clarabelle" does not match "Clara".
-const mentionRe = () => S.People.length ? new RegExp('@(' + S.People.map(p => p.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).sort((a, b) => b.length - a.length).join('|') + ')(?![A-Za-z0-9_])', 'gi') : null;
+const mentionNames = () => [...new Set(S.People.map(p => p.name).concat((S.Caretakers || []).map(c => c.name)).filter(Boolean))];
+const mentionRe = () => mentionNames().length ? new RegExp('@(' + mentionNames().map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).sort((a, b) => b.length - a.length).join('|') + ')(?![A-Za-z0-9_])', 'gi') : null;
 const mentionsIn = text => { const re = mentionRe(), out = new Set(); if (re) String(text || '').replace(re, (m, n) => { const p = personOf(n); if (p) out.add(p.name); return m; }); return [...out]; };
 /** Escapes text and turns @Name into a link to that person's page. */
-const withMentions = text => { const h = esc(text), re = mentionRe(); return re ? h.replace(re, (m, n) => { const p = personOf(n); return p ? `<a class="mention" data-a="person" data-v="${esc(p.name)}">@${esc(p.name)}</a>` : m; }) : h; };
+const withMentions = text => { const h = esc(text), re = mentionRe(); return re ? h.replace(re, (m, n) => { const p = personOf(n), c = !p && (S.Caretakers || []).find(x => String(x.name || '').toLowerCase() === n.toLowerCase()); return p ? `<a class="mention" data-a="person" data-v="${esc(p.name)}">@${esc(p.name)}</a>` : c ? `<span class="mention">@${esc(c.name)}</span>` : m; }) : h; };
 const nameLink = who => personOf(who) ? `<b class="plink" data-a="person" data-v="${esc(who)}">${esc(who)}</b>` : `<b>${esc(who)}</b>`;
 const taggedMe = (text, who) => who !== ME && mentionsIn(text).includes(ME);
 /** Messages and comments that tag someone, newest first. */

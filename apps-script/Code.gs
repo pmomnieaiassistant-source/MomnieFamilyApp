@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.92 (2026-12-07)
+ * Version 3.93 (2026-12-07)
+ *   3.93: Homa reads kid and caretaker tags (@Lina) as who a message is about, not as "stay out" (HOMA_TAGS_).
  *   3.92: Durable memory bank notes and scheduled Homa chat reminders.
  *   3.91: Temporary Paul-only Homa group chat testing mode, with owner toggle.
  *   3.90: Harden hosted test gates and automatic public test start.
@@ -2026,6 +2027,8 @@ var AI_KINDS_ = { events: ['Events', evClean_], todos: ['Todos', todoClean_], ac
 // Build from server-side rows, not a possibly stale browser cache.
 // Paul's call (3.83): Homa should think one step ahead on its own, using everything it can see, rather than through special cases.
 var HOMA_AHEAD_ = 'Think one step ahead. Before you answer or offer a change, look through the data for anything already done, scheduled, sent or bought based on what is changing, and mention it briefly in plain words. For example: a card already addressed or mailed to a family\'s old address (MailItems: status sent means addressed; mailedOn records actual mailing; snap is the envelope address); a sitter or ride booked for an event that moved; groceries bought for a dinner that changed. Point it out, and change those other things only if asked.';
+// 3.93: the app now turns kids' and caretakers' names into tags as people type.
+var HOMA_TAGS_ = 'A tag on a kid or caretaker (e.g. @Lina, @Clara) only says who the message is about; it is not addressed to Homa and does not mean stay out. For example "@Lina is picking the kids up today" is a caretaker pickup for Lina.';
 var HOMA_READ_FIELDS_ = {
   People:'id,name,kind,schoolId,workDays,workStart,workEnd,birthday,extDays',
   Schools:'id,name,short,start,end,hours,extEnd', SchoolCal:'id,schoolId,date,endDate,title,kind,start,end,notes',
@@ -2164,7 +2167,7 @@ function aiDo_(b, me) {
   var rules = 'What each list is for: events = one-time plans (category School, Work, Kids, Family, or Medical for doctor, dentist, therapy and other medical appointments, a kid\'s included); activities = things that repeat weekly (lessons, sports, clubs), with a slot per day; todos = tasks and bills (type "bill" needs an amount; repeat is like "1 month" or "6 months"); ' +
     'caretaker = asking a babysitter or caretaker to babysit, pick up or bring kids somewhere (task: babysit, pick up or bring to; roster: Boston or Cape); schooldays = school calendar entries (kind: off = no school, half = half day with end = dismissal time, event = school is on); housecards = house info or upkeep that repeats every N months; ' +
     'dinners = what the family is eating for dinner on a night ("tacos Monday, salmon Tuesday", a week of dinners): one entry per night with its date. recipeId: the recipe from the list above when it is clearly the same dish ("tacos" matches "Chicken Tacos"); otherwise recipeId "" and newRecipe = a short, nicely capitalised name for the dish (e.g. "Shrimp Scampi"). For nights that are not a dish to cook (eating out, takeout, leftovers, at Grandma\'s, fend for yourself) use note (e.g. "Eating out") with recipeId and newRecipe "". A day named without a date means the next one from today (today counts); "next week" means the week after this one. Dinners go only in dinners, never in events or todos. ' +
-    'contacts = the family\'s address book: someone moved, a new or changed cell or email, a birthday, a new family to add, a holiday card or envelope with a return address. The address book is in the data for answering questions; for a change, report who and what was said, and the app will match it and let them check. ' + CONTACT_RULES_ + '\n' + HOMA_AHEAD_ + '\n' +
+    'contacts = the family\'s address book: someone moved, a new or changed cell or email, a birthday, a new family to add, a holiday card or envelope with a return address. The address book is in the data for answering questions; for a change, report who and what was said, and the app will match it and let them check. ' + CONTACT_RULES_ + '\n' + HOMA_AHEAD_ + '\n' + HOMA_TAGS_ + '\n' +
     'Photos may be attached (a flier, an invitation, a schedule, a card or envelope): read them like typed text and make the items they describe.\n' +
     'Dates are YYYY-MM-DD, times 24-hour HH:MM. Work out relative dates from today. Use only names from the lists above. Fill only what is said or clearly implied; use "" for anything else. Never invent details.\n' +
     'For kids\' events and activities, "I\'ll take them" means dropoff is the person asking. ' +
@@ -2360,7 +2363,7 @@ function aiConvo_(t, manual) {
     'Dinners: when someone says they are making dinner (or taking tonight, or answers who is cooking), add a dinners entry with that date and cook set to them ("away" is a name only if someone says they will not be home for dinner; otherwise ""). Use dates from "dinners".\n' +
     '"myPosts" are notes and questions you posted earlier. When a thread answers or settles one of them, put its id in resolves so it can be cleared from the Feed, even if nothing needs adding to the plan.\n' +
     'Family: ' + people.map(function (p) { return p.name + (p.kind === 'kid' ? ' (kid)' : ''); }).join(', ') + '. Ride options: ' + rides_().join(', ') + '. Today is ' + nice_(t) + ' (' + t + '), time ' + now_().slice(11, 16) + '. ' +
-    HOMA_AHEAD_ + '\n' +
+    HOMA_AHEAD_ + '\n' + HOMA_TAGS_ + '\n' +
     'Dates are YYYY-MM-DD, times 24-hour HH:MM; "today" in a thread means the day it was written. One action per thread: offer is one short, friendly question in your own voice ("Want me to add Paul home at 6:30 PM today?"), summary is one short past-tense sentence for after a Yes ("Added Paul home at 6:30 PM today."), forPerson is the person the plan is about (a name from the family, or ""). Use "" for anything not said.';
   var r = claude_(system, JSON.stringify({ threads: threads, schoolRuns: runs, plan: plan, dinners: dinners, myPosts: myPosts, alreadyAdded: done, alreadyOffered: offered }), schema, 'low');
   if (r.error || r.refused || !r.data) return { error: r.error || 'declined' };
