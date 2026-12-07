@@ -41,7 +41,10 @@ function homaJobEnqueue_(b,me,internalMode){
   if(!internalMode){var capture=homaCapture_(b,me);if(capture)return capture;}
   var text=txt_(b.text,2000),id=String(b.requestId||'');
   var explicit=homaManagedMode_(text),mode=internalMode||explicit&&explicit.mode||'';
-  if(mode){if(!homaManagedModeAllowed_(mode,me))return {ok:false,error:'This hosted research mode has not been activated.'};if(!internalMode&&(!explicit||!homaJobEligible_(explicit.text)))return {ok:false,error:'Use a clearly read-only research request after the mode label.'};}
+  // Natural public lookup requests use the isolated web agent, never household tools.
+  var autoWeb=!mode&&/^(?:(?:please|can you|could you|would you)\s+)*(?:look at|look up|look on|search|browse|check|visit|find|research|get)\b/i.test(text)&&/\b(?:website|web|internet|online|site)\b/i.test(text)&&!/\b(?:save|add|delete|update|send|mail|purchase|buy)\b/i.test(text);
+  if(autoWeb)mode='public';
+  if(mode){if(!homaManagedModeAllowed_(mode,me))return {ok:false,error:'Web or hosted research is not currently enabled. Ask Paul to check Homa settings.'};if(!internalMode&&!autoWeb&&(!explicit||!homaJobEligible_(explicit.text)))return {ok:false,error:'Use a clearly read-only research request after the mode label.'};}
   else if(!homaJobEligible_(text))return {queued:false};
   else if(homaManagedModeAllowed_('private',me)&&/\b(?:school|calendar|schedule|planner|class|camp|dinner|grocer(?:y|ies)|household|family plan)\b/i.test(text)&&! /\b(?:internet|web|online|website|public research|mailing|address book|contact)\b/i.test(text))mode='private';
   if(!internalMode&&/^homa_managed_/i.test(id))return {ok:false,error:'Reserved research request ID.'};
