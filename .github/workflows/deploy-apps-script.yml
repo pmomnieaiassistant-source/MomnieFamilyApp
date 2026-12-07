@@ -42,6 +42,7 @@ jobs:
         run: |
           node tests/homa-managed.test.cjs
           node tests/homa-reminders.test.cjs
+          node tests/homa-question-routing.test.cjs
 
       - name: Check setup
         id: check

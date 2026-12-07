@@ -1,0 +1,15 @@
+const fs=require('node:fs'),assert=require('node:assert/strict');
+const code=fs.readFileSync('apps-script/Code.gs','utf8'),jobs=fs.readFileSync('apps-script/HomaJobs.gs','utf8'),tools=fs.readFileSync('apps-script/HomaTools.gs','utf8');
+const read=code.slice(code.indexOf('function homaReadOnly_(q)'),code.indexOf('/** What the Assistant should create',code.indexOf('function homaReadOnly_(q)')));
+const eligible=jobs.slice(jobs.indexOf('function homaJobEligible_'),jobs.indexOf('function homaJobActive_'));
+const f=new Function('homaMemoryIntent_','homaToolCanEdit_',read+eligible+'return {read:homaReadOnly_,eligible:homaJobEligible_};')(()=>false,()=>false);
+for(const q of ['can you tell when the last day of school at CHS is?','Homa can you tell when the last day of school at CHS is?','Could you tell me when school ends?','Can you tell us where the boots are?','Please let me know when camp starts','When is the last day of school?','Would you review the schedule?'])assert.equal(f.eligible(q),true,q);
+for(const q of ['Add a school event','Can you add a school event?','Where are the boots? Then add a task','Can you tell me when school ends and add a calendar event'])assert.equal(f.eligible(q),false,q);
+const loop=tools.slice(tools.indexOf('function homaAgentLoop_'),tools.indexOf('function homaAgent_'));
+let seen=[],checkpoints=[];
+const run=new Function('homaToolDefinitions_','homaJobCheckpoint_',loop+'return homaAgentLoop_;')(()=>[],(_,cp)=>checkpoints.push(JSON.parse(JSON.stringify(cp))));
+const ans=run('system','question',{}, {readOnly:true,job:{},pending:null},p=>{seen.push(p);assert.deepEqual(p.schema.required,['mode','summary','question']);return {response:{stop_reason:'end_turn',content:[{type:'text',text:seen.length===1?'not JSON':'{"mode":"answer","summary":"School ends in June.","question":""}'}]}};});
+assert.equal(ans.data.summary,'School ends in June.');assert.equal(seen.length,2);assert.equal(checkpoints.length,1);
+const fail=run('system','write',{}, {readOnly:false,pending:{table:'Events'}},()=>({response:{stop_reason:'end_turn',content:[{type:'text',text:'bad JSON'}]}}));
+assert.match(fail.error,/No staged changes were saved/);
+console.log('13 question routing and response-repair assertions passed');

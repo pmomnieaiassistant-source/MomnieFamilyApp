@@ -9,7 +9,7 @@ function homaJobActive_(j){return j&&['queued','running'].indexOf(j.status)>=0;}
 function homaJobEnsureTrigger_(){
   if(!ScriptApp.getProjectTriggers().some(function(t){return t.getHandlerFunction()==='homaJobWorker';}))ScriptApp.newTrigger('homaJobWorker').timeBased().everyMinutes(1).create();
 }
-function homaJobAuthorized_(me){return setting_('app|ai.on','')==='1'&&aiUseFor_().indexOf(me)>=0;}
+function homaJobAuthorized_(me){return !homaChatHidden_(me)&&setting_('app|ai.on','')==='1'&&aiUseFor_().indexOf(me)>=0;}
 function homaJobBlank_(){var p={};for(var i=0;i<HOMA_JOB_CHUNKS_;i++)p['cp'+i]='';return p;}
 function homaJobPack_(cp){
   var encoded=Utilities.base64Encode(Utilities.gzip(Utilities.newBlob(JSON.stringify(cp),'application/json')).getBytes());
@@ -21,7 +21,7 @@ function homaJobUnpack_(j){
   return s?JSON.parse(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(s),'application/gzip')).getDataAsString('UTF-8')):null;
 }
 function homaJobSummary_(j){
-  return j.status==='queued'?(+j.rounds?'Research saved. Waiting to resume.':'Request received. Waiting to start.'):j.status==='running'?'Researching your household records…':j.status==='cancelled'?'Research cancelled. No family records were changed.':j.summary||'';
+  return j.status==='queued'?(+j.rounds?'Research saved. Waiting to resume.':'Request saved. You can close the app. Waiting to start.'):j.status==='running'?'Researching your household records…':j.status==='cancelled'?'Research cancelled. No family records were changed.':j.summary||'';
 }
 function homaJobPublish_(j){
   var q=get_('ai_requests',j.id);
@@ -43,6 +43,7 @@ function homaJobEnqueue_(b,me,internalMode){
   var explicit=homaManagedMode_(text),mode=internalMode||explicit&&explicit.mode||'';
   if(mode){if(!homaManagedModeAllowed_(mode,me))return {ok:false,error:'This hosted research mode has not been activated.'};if(!internalMode&&(!explicit||!homaJobEligible_(explicit.text)))return {ok:false,error:'Use a clearly read-only research request after the mode label.'};}
   else if(!homaJobEligible_(text))return {queued:false};
+  else if(homaManagedModeAllowed_('private',me)&&/\b(?:school|calendar|schedule|planner|class|camp|dinner|grocer(?:y|ies)|household|family plan)\b/i.test(text)&&! /\b(?:internet|web|online|website|public research|mailing|address book|contact)\b/i.test(text))mode='private';
   if(!internalMode&&/^homa_managed_/i.test(id))return {ok:false,error:'Reserved research request ID.'};
   if(!/^[a-zA-Z0-9_-]{8,80}$/.test(id))return {ok:false,error:'Invalid research request ID.'};
   var old=get_('homa_jobs',id);
@@ -99,7 +100,7 @@ function homaJobSettle_(job,plan){
     else if(plan&&plan.readOnly===true&&!plan.error)j=homaJobFinish_(j,plan.question?'question':'done',plan.summary||'Research complete.',plan.question||'');
     else {
       var error=String(plan&&plan.error||'Research could not finish.');
-      if(/HTTP (?:429|5\d\d)|could not reach|timed? out|temporar/i.test(error)&&+j.failures<2)j=put_('homa_jobs',{id:j.id,status:'queued',failures:String((+j.failures||0)+1),lease:'',leaseUntil:'',nextAt:String(Date.now()+60000*Math.pow(2,+j.failures||0)),updated:String(Date.now())+'-'+id_()});
+      if(/HTTP (?:429|5\d\d)|could not reach|could not read the final response|timed? out|temporar/i.test(error)&&+j.failures<2)j=put_('homa_jobs',{id:j.id,status:'queued',failures:String((+j.failures||0)+1),lease:'',leaseUntil:'',nextAt:String(Date.now()+60000*Math.pow(2,+j.failures||0)),updated:String(Date.now())+'-'+id_()});
       else j=homaJobFinish_(j,'error',homaCell_(error,500),'');
     }
     homaJobPublish_(j);homaJobFlush_();

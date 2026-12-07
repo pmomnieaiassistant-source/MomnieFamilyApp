@@ -715,7 +715,7 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.48 · Dec 7, 2026';
+const APP_VERSION = '17.49 · Dec 7, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -1036,7 +1036,7 @@ async function api(action, data = {}) {
   const sent = Date.now(), res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, passcode, homaTesting:HOMA_CHAT_TESTING, ...data }) });
   const j = await res.json();
   if (PIN !== passcode) throw new Error('The signed-in account changed.');
-  if (!j.ok) { if (/passcode/i.test(j.error || '')) { store.set('tok', ''); store.set('cache', ''); PIN = ''; noKey(true); } throw new Error(j.error || 'Request failed'); }
+  if (!j.ok) { if (/passcode/i.test(j.error || '')) { store.set('tok', ''); store.set('cache', ''); PIN = ''; noKey(true); } const error=new Error(j.error || 'Request failed');error.serverRejected=true;throw error; }
   const responseMe = j.me && j.me.name ? j.me.name : j.me;
   if (typeof responseMe === 'string' && responseMe.trim()) ME = responseMe;
   if(typeof j.homaTesting==='boolean')HOMA_CHAT_TESTING=j.homaTesting;document.documentElement.classList.toggle('homa-chat-hidden',homaChatHidden());
@@ -3940,14 +3940,29 @@ A.homaJobs=()=>{if(aiCanUse())sheet(homaJobsHTML,'homa-jobs-sheet');};
 A.homaCancelJob=async id=>{if(!confirm('Cancel this research request?'))return;try{await api('homa_cancel',{id});refresh();}catch(e){toast(e.message);}};
 A.homaViewJob=id=>{const q=byId('ai_requests',id);if(q&&aiCanUse())sheet(()=>{const r=byId('ai_requests',id);return r?`<h2>Research answer</h2>${askChat(r)}`:null;},'homa-jobs-sheet');};
 
-let ASK_QUEUE_RETRY=null;
-A.askSend = async (src, quiet) => { const text = ASK_DRAFT.trim(), pics = ASK_PICS.slice(); const fail=error=>{if(quiet!==true)toast(error);return {ok:false,error};}; if (text.length < 4 && !pics.length) return fail('Tell the assistant what you need.'); if (ASK_BUSY) return fail('Homa is already working on a request.');
+let ASK_QUEUE_RETRY=null, HOMA_RECOVERING=false;
+function homaPendingKey(){return 'homa.pending.v1.'+ME;}
+function homaPendingRead(){try{const x=JSON.parse(store.get(homaPendingKey())||'null');return x&&x.who===ME&&typeof x.id==='string'&&typeof x.text==='string'?x:null;}catch(e){return null;}}
+function homaPendingSave(x){ASK_QUEUE_RETRY=x;store.set(homaPendingKey(),x?JSON.stringify(x):'');}
+async function homaRecoverPending(){
+ if(!ME||!aiCanUse()||ASK_BUSY||HOMA_RECOVERING)return;
+ const p=homaPendingRead();if(!p)return;
+ if(byId('ai_requests',p.id)){homaPendingSave(null);return;}
+ HOMA_RECOVERING=true;
+ try{const r=await api('homa_enqueue',{text:p.text,requestId:p.id});if(homaPendingRead()?.id===p.id)homaPendingSave(null);if(r.queued){refresh();toast('Homa request recovered.');}else{if(!ASK_DRAFT)ASK_DRAFT=p.text;toast('An unfinished message was recovered. Send it again if needed.');refresh();}}
+ catch(e){if(e.serverRejected&&homaPendingRead()?.id===p.id){homaPendingSave(null);if(!ASK_DRAFT)ASK_DRAFT=p.text;refresh();toast(e.message);}}
+ finally{HOMA_RECOVERING=false;}
+}
+
+A.askSend = async (src, quiet) => { const text = ASK_DRAFT.trim(), pics = ASK_PICS.slice(); const fail=error=>{if(quiet!==true)toast(error);return {ok:false,error};}; if (text.length < 4 && !pics.length) return fail('Tell the assistant what you need.'); if (ASK_BUSY||HOMA_RECOVERING) return fail('Homa is already accepting a request.');
   ASK_BUSY = 'new'; let completed=false; try { refresh();
   const requestId=nid()+nid()+nid();
     if((src==='Homa'||src==='Shared Assistant')&&!pics.length){
-      const id=ASK_QUEUE_RETRY&&ASK_QUEUE_RETRY.who===ME&&ASK_QUEUE_RETRY.text===text?ASK_QUEUE_RETRY.id:requestId;
-      ASK_QUEUE_RETRY={who:ME,text,id};const job=await api('homa_enqueue',{text,requestId:id});
-      ASK_QUEUE_RETRY=null;
+      const pending=homaPendingRead();if(pending&&pending.text!==text){await homaRecoverPending();return fail('A previous message is awaiting confirmation. Refresh Homa before sending another.');}
+      const id=pending?.id||requestId;
+      homaPendingSave({who:ME,text,id});let job;
+      try{job=await api('homa_enqueue',{text,requestId:id});}catch(e){if(e.serverRejected)homaPendingSave(null);throw e;}
+      homaPendingSave(null);
       if(job.queued){ASK_DRAFT='';ASK_PICS=[];ASK_LAST=id;completed=true;return {ok:true,queued:!job.captured,captured:!!job.captured};}
     }
     const r = await api('ai_do', { text, photos: pics, source: src, today: TODAY, now: nowHM(), requestId }), plan = r.plan || {};
@@ -4730,7 +4745,7 @@ function geo(force) {
 }
 let lastLoad = 0, loading = null, betaBootError = '';
 async function load() { betaBootError = ''; TODAY = ymd(new Date()); let loc = {}; try { loc = JSON.parse(store.get('loc') || '{}'); } catch (e) {}
-  if (!loading) loading = api('boot', { lat: loc.lat, lon: loc.lon }).finally(() => { loading = null; }); await loading; lastLoad = Date.now(); refresh(); }
+  if (!loading) loading = api('boot', { lat: loc.lat, lon: loc.lon }).finally(() => { loading = null; }); await loading; lastLoad = Date.now(); refresh(); void homaRecoverPending(); }
 function noKey(bad) { clearTimeout(cacheT); ME = ''; TABLES.forEach(t => S[t] = []); CAL = []; WX = null; render();
   $('view').innerHTML = `<div class="empty"><div style="margin-bottom:10px">${ic('key', 34)}</div><b>${bad ? 'This link no longer works' : 'Open your personal link'}</b><br><br>Each of us has our own Momnie Family link. Open it in Safari on this phone, then tap Share, then Add to Home Screen.${bad ? '<br><br>Ask Paul for a new link.' : ''}</div>`; }
 async function boot() {

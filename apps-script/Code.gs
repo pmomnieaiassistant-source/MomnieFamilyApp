@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.93 (2026-12-07)
+ * Version 3.94 (2026-12-07)
+ *   3.94: Queue conversational questions, simplify read-only answers and recover interrupted submissions.
  *   3.93: Homa reads kid and caretaker tags (@Lina) as who a message is about, not as "stay out" (HOMA_TAGS_).
  *   3.92: Durable memory bank notes and scheduled Homa chat reminders.
  *   3.91: Temporary Paul-only Homa group chat testing mode, with owner toggle.
@@ -2140,9 +2141,12 @@ function homaContext_(request, me, today) {
   return snap;
 }
 function homaReadOnly_(q) {
-  var s=String(q||'').trim();
+  var s=String(q||'').trim().replace(/^\s*@?homa[\s,:]+/i,'');
+  // Do not mistake a mixed question + explicit write for a read-only assignment.
+  if(/(?:[;.\n]|\b(?:and|then|also)\b)\s*(?:(?:please|can you|could you|would you)\s+)*(?:add|create|delete|remove|change|update|save|set|move|assign|cancel|schedule|mark|send|book|buy|remember|remind|put|edit)\b/i.test(s))return false;
+  s=s.replace(/^(?:(?:please|can you|could you|would you|will you)\s+)+/i,'');
   return /^(?:what|when|where|who|which|why|how(?:\s+(?:many|much|long|often|old|far|is|are|do|did|does|can))?|is|are|do we have|did we|have we|has|was|were)\b/i.test(s)
-    || /^(?:(?:can|could|would|will) you\s+|please\s+)?(?:tell me|tell us|show me|show us|check|review|summari[sz]e|audit|list|look up|find out|give me an overview)\b/i.test(s);
+    || /^(?:tell(?:\s+(?:me|us)|\s+(?:what|when|where|who|which|why|how|whether|if)\b)|show me|show us|check|review|summari[sz]e|audit|list|look up|find out|give me an overview|let (?:me|us) know|do you know|can you tell)\b/i.test(s);
 }
 
 /** What the Assistant should create or change. The app saves it through the same steps a person's save takes. */
