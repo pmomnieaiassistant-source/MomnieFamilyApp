@@ -35,7 +35,7 @@ function homaMemoryHistory_(state){
   // only successful/awaiting-answer turns, with provenance and any verified refs.
   rows_('ai_requests').forEach(function(q){
     if(homaSoloThread_(q.id)&&q.who!==state.me)return;
-    if(q.source!=='Homa'||ADULTS.indexOf(q.who)<0||['done','cleared','question'].indexOf(q.status)<0)return;
+    if(['Homa','Homa capture'].indexOf(q.source)<0||ADULTS.indexOf(q.who)<0||['done','cleared','question'].indexOf(q.status)<0)return;
     var refs=jsonList_(q.refs).filter(function(a){return Array.isArray(a)&&homaToolFields_(a[0]).length&&a[0]!=='Settings'&&get_(a[0],a[1])&&state.visible(a[0],get_(a[0],a[1]));});
     var parts=[q.text,q.summary,q.question,q.answer].filter(Boolean).map(function(s){return String(s).replace(/\s+/g,' ').trim();});if(parts.some(function(s){return !homaMemorySafe_(s,3000);}))return;
     add({id:q.id,source:'assistant_request',thread:homaSoloThread_(q.id),who:q.who,time:q.time,status:q.status,text:parts.join(' | ').slice(0,1100),refs:refs});
