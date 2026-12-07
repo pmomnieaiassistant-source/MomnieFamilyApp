@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.90 (2026-12-07)
+ * Version 3.91 (2026-12-07)
+ *   3.91: Temporary Paul-only Homa group chat testing mode, with owner toggle.
  *   3.90: Harden hosted test gates and automatic public test start.
  *   3.89: Hosted Homa research pilot, isolated synthetic tests, explicit activation and optional daily brief.
  *   3.88: Owner-only Homa Managed Agents connection diagnostic; no activation.
@@ -472,12 +473,43 @@ function homaManagedConnectionTest_(me) {
   var a=check('agents',agent,'agent_01D2JqKB6PF28HFpsMB6XPu6'),e=check('environments',env,'env_01BucYFYQr6R6cx8RDhNHwqP');
   return {ok:true,me:me,diagnostic:{keyPresent:!!key,agent:a,environment:e,enabled:p.getProperty('HOMA_MANAGED_ENABLED')==='1',connected:a.accessible&&e.accessible}};
 }
+// Temporary owner-controlled Homa group-chat testing mode. Never delete history.
+function homaChatTesting_(){return PropertiesService.getScriptProperties().getProperty('HOMA_CHAT_TESTING')!=='0';}
+function homaChatHidden_(me){return me==='Shana'&&homaChatTesting_();}
+function homaChatTestToggle_(b,me){
+  if(me!=='Paul'||typeof b.enabled!=='boolean')return {ok:false,error:'Only Paul can change Homa testing mode.'};
+  PropertiesService.getScriptProperties().setProperty('HOMA_CHAT_TESTING',b.enabled?'1':'0');
+  return {homaTesting:b.enabled};
+}
+function homaChatMessage_(m){return m&&['Assistant','Homa','AI assistant'].indexOf(m.from)>=0;}
+function homaChatResponse_(res,me,b){
+  if(!res||res.ok===false)return res;
+  var testing=homaChatTesting_();res.homaTesting=testing;
+  if(!res.tables)return res;
+  var t=res.tables,related=['ai_requests','Messages','Comments','Photos','Reactions','Links','Activity'];
+  // On privacy change replace the affected cached tables, even if their data did not change.
+  if(me==='Shana'&&(b.action==='boot'||b.action==='sync')&&b.homaTesting!==testing){
+    var cached=cacheGetAll_(related.map(function(k){return 'tb|'+k;}));
+    related.forEach(function(k){if(!t[k])t[k]=cached['tb|'+k]||out_(k);});
+  }
+  if(me!=='Shana'||!testing)return res;
+  // Filter per response, not the shared cache.
+  var messages=t.Messages||cacheGetAll_(['tb|Messages'])['tb|Messages']||out_('Messages'),hidden=Object.create(null);
+  messages.forEach(function(m){if(homaChatMessage_(m))hidden[m.id]=true;});
+  var hideRef=function(table,id){return table==='ai_requests'||table==='Messages'&&!!hidden[id];};
+  t.ai_requests=[];
+  if(t.Messages)t.Messages=t.Messages.filter(function(m){return !homaChatMessage_(m);});
+  ['Comments','Photos','Reactions','Activity'].forEach(function(k){if(t[k])t[k]=t[k].filter(function(x){return !hideRef(x.table,x.ref);});});
+  if(t.Links)t.Links=t.Links.filter(function(x){return !hideRef(x.aTable,x.aRef)&&!hideRef(x.bTable,x.bRef);});
+  return res;
+}
 function doPost(e) {
   var b;
   try { b = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'Bad request' }); }
   if (b.action === 'source_post') return json_(sourceRoute_(b));   // outside sources (the school scraper) use their own key
   var me = auth_(b.passcode);
   if (!me) return json_({ ok: false, error: 'Wrong passcode' });
+  if(homaChatHidden_(me)&&['ai_do','ai_answer','ai_event','homa_enqueue','homa_cancel','homa_offer'].indexOf(b.action)>=0)return json_({ok:false,error:'Homa chat is temporarily unavailable.'});
   homaManagedIdsOnce_();
   if (b.action === 'homa_managed_test') return json_(homaManagedConnectionTest_(me));
   if ((b.action==='boot'||b.action==='sync')&&me==='Paul'&&!PropertiesService.getScriptProperties().getProperty('HOMA_MANAGED_AUTOTEST_STARTED')){homaManagedKick_(me);if(get_('homa_jobs',HOMA_PUBLIC_TEST_))PropertiesService.getScriptProperties().setProperty('HOMA_MANAGED_AUTOTEST_STARTED','1');}
@@ -485,15 +517,15 @@ function doPost(e) {
   seenMark_(me);
   if (b.action === 'ping') return json_({ ok: true, me: me, tables: {}, seen: seenAll_() });
   if (b.action === 'cal') return json_({ ok: true, me: me, tables: {}, seen: seenAll_(), cal: calCached_(b.start, b.days), calStart: b.start });
-  if (b.action === 'boot') return json_(boot_(b, me));
-  if (b.action === 'sync') { try { return json_(syncRoute_(b, me)); } catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); } }   // read only, no lock: runs every few seconds
+  if (b.action === 'boot') return json_(homaChatResponse_(boot_(b, me),me,b));
+  if (b.action === 'sync') { try { return json_(homaChatResponse_(syncRoute_(b, me),me,b)); } catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); } }   // read only, no lock: runs every few seconds
   if (b.action === 'contact_parse') { var cp; try { cp = contactParse_(b); } catch (err) { cp = { ok: false, error: String(err && err.message || err) }; } if (cp.ok !== false) cp.ok = true; return json_(cp); }   // reads only (the app matches and saves)
   if (b.action === 'beta_conversation') { var bc; try { bc = betaConvo_(b, me); } catch (err) { console.error(err); bc = { ok: false, error: 'Conversation review could not be completed.' }; } if (bc.ok !== false) bc.ok = true; return json_(bc); }   // reads only; the beta app saves the results
   if (b.action === 'fb_token') { var ft; try { ft = fbChatToken_(me); } catch (err) { console.error(err); ft = { ok: false, error: 'Live chat sign-in failed: ' + String(err && err.message || err) }; } if (ft.ok !== false) ft.ok = true; return json_(ft); }   // live chat (Firebase) sign-in; no Sheet writes
   if (b.action === 'addr_check') { var ac; try { ac = addrCheck_(b); } catch (err) { ac = { ok: false, error: String(err && err.message || err) }; } if (ac.ok !== false) ac.ok = true; return json_(ac); }   // reads only; the Claude call can take a while, so it runs outside the lock
   // Only clearly read-only Homa requests may run outside the shared write lock.
   b._homaResearch=b.action==='ai_do'&&b.source==='Homa'&&homaReadOnly_(String(b.text||'').replace(/^\s*@?homa[\s,:]+/i,''))&&!homaMemoryIntent_(b.text)&&!['list','task','event','meal','grocery','task_status'].some(function(k){return homaToolCanEdit_(b.text,k);});
-  if(b._homaResearch){try{var ans=route_(b,me)||{};if(ans.ok===false)return json_(ans);ans=homaSaveResearch_(b,me,ans);ans.ok=true;ans.me=me;return json_(ans);}catch(err){return json_({ok:false,error:String(err&&err.message||err)});}}
+  if(b._homaResearch){try{var ans=route_(b,me)||{};if(ans.ok===false)return json_(ans);ans=homaSaveResearch_(b,me,ans);ans.ok=true;ans.me=me;return json_(homaChatResponse_(ans,me,b));}catch(err){return json_({ok:false,error:String(err&&err.message||err)});}}
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);
   try {
@@ -503,7 +535,7 @@ function doPost(e) {
     res.ok = true; res.me = me; res.tables = res.tables || {}; res.seen = seenAll_();
     Object.keys(_dirty).forEach(function (t) { if (t !== 'NeedsReview' && t !== 'ideas' && !homaInternalTable_(t)) { res.tables[t] = out_(t); cachePut_('tb|' + t, res.tables[t], TB_TTL); } });
     bumpVer_();   // after the cache is fresh: other phones pick this up within seconds
-    return json_(res);
+    return json_(homaChatResponse_(res,me,b));
   } catch (err) {
     return json_({ ok: false, error: String(err && err.message || err) });
   } finally {
@@ -554,6 +586,7 @@ function boot_(b, me) {
 
 function route_(b, me) {
   switch (b.action) {
+    case 'homa_chat_testing': return homaChatTestToggle_(b,me);
     case 'homa_managed_status': return homaManagedStatus_(me);
     case 'homa_managed_start': return homaManagedStartTests_(me,true);
     case 'homa_managed_toggle': return homaManagedToggle_(b,me);
@@ -682,6 +715,7 @@ function write_(b, me) {
   mailDateRows_(b.ops);
   (b.ops || []).forEach(function (op) {
     if (!T[op.t] || homaInternalTable_(op.t)) throw new Error('Unknown or restricted table ' + op.t);
+    if(homaChatHidden_(me)&&(op.t==='ai_requests'||op.t==='Messages'&&(homaChatMessage_(op.row)||homaChatMessage_(get_('Messages',op.del||(op.row||{}).id)))))throw Error('Homa chat is temporarily unavailable.');
     if(op.t==='ai_requests'){var prior=get_('ai_requests',op.del||(op.row||{}).id);if(prior&&prior.job==='1'&&['queued','running'].indexOf(prior.status)>=0)throw Error('Use Homa Activity to manage an active research request.');if(op.row&&['job','jobUpdated','jobRounds','jobCalls'].some(function(k){return Object.prototype.hasOwnProperty.call(op.row,k);}))throw Error('Research metadata is managed by the server.');}
     var r;
     if (op.del) {

@@ -668,6 +668,7 @@ dialog.mt-task-sheet .err:empty{min-height:0;margin:0}
 dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 @media(max-width:360px){dialog.mt-task-sheet .mt-inline .mt-field-body{flex-wrap:wrap}dialog.mt-task-sheet .mt-inline label:not(.check-row){flex-basis:100%}dialog.mt-task-sheet .mt-inline input,dialog.mt-task-sheet .mt-inline select{width:100%;flex-basis:100%}dialog.mt-task-sheet .mt-quickdates{padding-left:12px}}
 </style>
+<style>.homa-chat-hidden [data-dc="assistant"],.homa-chat-hidden .b36-message-tabs [data-v="assistant"]{display:none!important}</style>
 </head>
 <body>
 <header><h1 id="title">Feed</h1><div style="display:flex"><button class="icon-btn" id="hdrAsk" data-a="askOpen" aria-label="Assistant" style="display:none"></button><button class="icon-btn" id="hdrReload" data-a="reload" aria-label="Refresh"></button></div></header>
@@ -685,7 +686,7 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.45 desktop preview · Dec 7, 2026';
+const APP_VERSION = '17.46 desktop preview · Dec 7, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -1002,24 +1003,26 @@ async function api(action, data = {}) {
   const url = apiUrl(), passcode = PIN;
   if (!url) throw new Error('Not connected yet. Open Home, then Settings.');
   if (!passcode) { noKey(); throw new Error('Open the app from your personal link.'); }
-  const sent = Date.now(), res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, passcode, ...data }) });
+  const sent = Date.now(), res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, passcode, homaTesting:HOMA_CHAT_TESTING, ...data }) });
   const j = await res.json();
   if (PIN !== passcode) throw new Error('The signed-in account changed.');
   if (!j.ok) { if (/passcode/i.test(j.error || '')) { store.set('tok', ''); store.set('cache', ''); PIN = ''; noKey(true); } throw new Error(j.error || 'Request failed'); }
   const responseMe = j.me && j.me.name ? j.me.name : j.me;
   if (typeof responseMe === 'string' && responseMe.trim()) ME = responseMe;
+  if(typeof j.homaTesting==='boolean')HOMA_CHAT_TESTING=j.homaTesting;document.documentElement.classList.toggle('homa-chat-hidden',homaChatHidden());
   if (action === 'boot' && !ME) throw new Error('Could not identify your account. Please retry.');
   if (action === 'sync' && j.tables) { Object.keys(j.tables).forEach(t => { if (JSON.stringify(S[t]) === JSON.stringify(j.tables[t])) delete j.tables[t]; }); }   // our own writes come back too: only what is really new counts
   if (j.ver !== undefined && (action === 'boot' || action === 'sync')) VER = j.ver;
-  if (j.tables) { Object.assign(S, j.tables); reapply(sent); } if (j.weather !== undefined) WX = j.weather; if (j.seen) SEEN = j.seen;
+  if (j.tables) { Object.assign(S, j.tables); reapply(sent); } if(homaChatHidden())homaChatPurgeCache(); if (j.weather !== undefined) WX = j.weather; if (j.seen) SEEN = j.seen;
   if (j.cal) { const seen = new Set(j.cal.map(c => c.id + '@' + c.start)); CAL = (action === 'cal' ? CAL.filter(c => !seen.has(c.id + '@' + c.start)) : []).concat(j.cal); }
   saveCache();
   return j;
 }
 // Last copy of the data, kept on the phone so the app opens instantly and refreshes in the background.
+function homaChatPurgeCache(){if(!homaChatHidden())return;const hidden=new Set((S.Messages||[]).filter(m=>['Assistant','Homa','AI assistant'].includes(m.from)).map(m=>m.id));const hide=(t,id)=>t==='ai_requests'||t==='Messages'&&hidden.has(id);S.ai_requests=[];S.Messages=(S.Messages||[]).filter(m=>!hidden.has(m.id));for(const k of ['Comments','Photos','Reactions','Activity'])if(S[k])S[k]=S[k].filter(x=>!hide(x.table,x.ref));if(S.Links)S.Links=S.Links.filter(x=>!hide(x.aTable,x.aRef)&&!hide(x.bTable,x.bRef));}
 let cacheT = 0;
-function saveCache() { clearTimeout(cacheT); cacheT = setTimeout(() => { try { localStorage.setItem('cache', JSON.stringify({ me: ME, tables: S, cal: CAL, wx: WX, seen: SEEN, at: Date.now() })); } catch (e) {} }, 300); }
-function readCache() { try { const c = JSON.parse(store.get('cache') || 'null'); if (!c || !c.me) return false; ME = c.me; Object.assign(S, c.tables || {}); CAL = c.cal || []; WX = c.wx || null; SEEN = c.seen || {}; return true; } catch (e) { return false; } }
+function saveCache() { clearTimeout(cacheT); cacheT = setTimeout(() => { try { localStorage.setItem('cache', JSON.stringify({ me: ME, homaTesting:HOMA_CHAT_TESTING, tables: S, cal: CAL, wx: WX, seen: SEEN, at: Date.now() })); } catch (e) {} }, 300); }
+function readCache() { try { const c = JSON.parse(store.get('cache') || 'null'); if (!c || !c.me) return false; ME = c.me; HOMA_CHAT_TESTING=c.homaTesting!==false;document.documentElement.classList.toggle('homa-chat-hidden',homaChatHidden()); Object.assign(S, c.tables || {}); homaChatPurgeCache(); CAL = c.cal || []; WX = c.wx || null; SEEN = c.seen || {}; return true; } catch (e) { return false; } }
 // ----- Saving -----
 // Changes show on screen right away and are sent to the Sheet in the background, one at a time and in order.
 // If a save fails, the app says so and re-reads everything from the Sheet.
@@ -4148,7 +4151,9 @@ const aiWho = () => list((byId('Settings', 'app|ai.who') || {}).value || 'Paul')
 const aiOn = () => (byId('Settings', 'app|ai.on') || {}).value === '1';
 // Who can use the Assistant button and "Fill it in" (Settings app|ai.use): Paul only until he adds others.
 const aiUseFor = () => { const v = (byId('Settings', 'app|ai.use') || {}).value || 'Paul'; return v === 'none' ? [] : list(v); };
-const aiCanUse = () => aiOn() && aiUseFor().includes(ME);
+let HOMA_CHAT_TESTING = true;
+const homaChatHidden = () => ME==='Shana'&&HOMA_CHAT_TESTING;
+const aiCanUse = () => !homaChatHidden() && aiOn() && aiUseFor().includes(ME);
 const aiCardFor = () => { const v = (byId('Settings', 'app|ai.card') || {}).value || 'Paul'; return v === 'none' ? [] : list(v); };
 const aiSees = name => aiWho().includes(name);
 const aiNoteFor = a => a.audience ? list(a.audience) : aiWho();
@@ -4183,6 +4188,7 @@ A.aiEdit = (v, el) => { if (ME !== 'Paul') return; const g = k => (byId('Setting
       const keys = AI_TOPICS.filter(t => list(x.topics).includes(t[1])).map(t => t[0]); need(keys.length, 'Pick at least one topic.');
       return write(['on', 'who', 'topics', 'card', 'use', 'convo'].map(k => ({ t: 'Settings', row: { id: 'app|ai.' + k, value: k === 'on' ? (x.on === '1' ? '1' : '') : k === 'convo' ? (x.convo === '1' ? '1' : '0') : k === 'who' ? ADULTS.filter(a => list(x.who).includes(a)).join(', ') : k === 'topics' ? keys.join(', ') : k === 'card' || k === 'use' ? ADULTS.filter(a => list(x[k]).includes(a)).join(', ') || 'none' : x.hour } }))); }); };
 // One button runs the whole assistant now: Feed notes, the AI Today cards, and the conversation check.
+A.homaChatTesting=async(v,el)=>{if(ME!=='Paul')return;const enabled=!HOMA_CHAT_TESTING;if(!enabled&&!confirm('Restore shared Homa chat? Shana will be able to see the existing conversation and testing history.'))return;el.disabled=true;try{await api('homa_chat_testing',{enabled});toast(enabled?'Homa chat is Paul-only':'Shared Homa chat restored');refresh();}catch(e){toast(e.message);}finally{el.disabled=false;}};
 A.homaManagedPanel=async()=>{try{const r=await api('homa_managed_status'),d=r.managed;if(!d)throw Error('Managed backend not deployed yet.');const test=(name,x)=>'<div class="kv"><span>'+name+'</span>'+esc(x.status)+'</div>'+(x.summary?'<p class="small muted">'+esc(x.summary.slice(0,600))+'</p>':'');sheet('<h2>Homa intelligence</h2><p class="small muted">Hosted research is separated by scope. Public research activates after its test passes unless explicitly turned off. Public research has no household tools; household research uses a separate network-isolated environment. All edits still use the existing verified path.</p>'+test('Public web test',d.publicTest)+test('Private synthetic test',d.privateTest)+'<div class="actions"><button class="btn gray" data-a="homaManagedStart">Start / retry tests</button></div><h3>Activation</h3>'+[['public','Public research',d.enabled],['private','Household research',d.privateEnabled],['brief','Daily hosted brief',d.briefEnabled]].map(([k,t,on])=>'<div class="kv"><span>'+t+'</span><button class="btn gray sm" data-a="homaManagedToggle" data-v="'+k+':'+(on?'0':'1')+'">'+(on?'Turn off':'Enable')+'</button></div>').join('')+'<p class="small muted">Use “Homa, public research: research …” with public details only, or “Homa, household research: review …” for private records. Daily brief is optional and does not replace existing reviews.</p><button class="btn gray" data-a="homaManagedRefresh">Refresh status</button>');}catch(e){toast(e.message);}};
 A.homaManagedRefresh=(v,el)=>{A.close(null,el);A.homaManagedPanel();};
 A.homaManagedStart=async(v,el)=>{el.disabled=true;try{await api('homa_managed_start');A.close(null,el);A.homaManagedPanel();}catch(e){toast(e.message);}finally{el.disabled=false;}};
@@ -4590,7 +4596,7 @@ const PAGES = {
       <div class="kv"><span>Conversations</span>${((byId('Settings', 'app|ai.convo') || {}).value || '1') === '1' ? 'Turns settled plans into app items' : 'Off'}</div>
       <div class="kv"><span>Homa access</span>${esc(joinNames(aiUseFor()) || 'No one')}</div>
       <div class="kv"><span>AI Today card</span>${esc(joinNames(aiCardFor()) || 'No one')}</div>
-      <div class="actions"><button class="btn" data-a="aiEdit">${ic('pen', 16)}Change</button><button class="btn gray" data-a="aiRun">${ic('refresh', 16)}Run Homa now</button></div><h3>Managed Homa</h3><div class="actions"><button class="btn gray" data-a="homaManagedPanel">Hosted research &amp; tests</button></div>` + rules; },
+      <div class="actions"><button class="btn" data-a="aiEdit">${ic('pen', 16)}Change</button><button class="btn gray" data-a="aiRun">${ic('refresh', 16)}Run Homa now</button></div><h3>Homa chat testing</h3><div class="kv"><span>Chat visibility</span>${HOMA_CHAT_TESTING?'Paul only':'Paul and Shana'}</div><div class="small muted">Temporarily hide Homa conversations from Shana. Regular family messages and actual household changes remain shared. Restoring sharing also restores the chat history.</div><div class="actions"><button class="btn gray" data-a="homaChatTesting">${HOMA_CHAT_TESTING?'Restore shared Homa chat':'Make Homa chat Paul-only'}</button></div><h3>Managed Homa</h3><div class="actions"><button class="btn gray" data-a="homaManagedPanel">Hosted research &amp; tests</button></div>` + rules; },
   settings: () => { const q = k => st(k, ''), chk = (c, k, def, l) => `<label class="check-row"><input type="checkbox" data-c="${c}" data-k="${k}" ${st(k, def) === '1' ? 'checked' : ''}> ${l}</label>`;
     return `<h2>Notifications and Feed</h2><h3>Push on this phone</h3>${pushHTML()}<h3>Notifications for ${esc(ME)}</h3>` + Object.keys(NCATS).map(c => chk('setFlag', 'n.' + c, c === 'dinner' ? '0' : '1', NCATS[c])).join('') +
       `<h3>Bundling</h3><div class="small muted">When several things happen close together, you get one notification that sums them up instead of a string of buzzes. Urgent alerts always come right away.</div><label>Bundle alerts that arrive within</label><select data-c="setVal" data-k="bundleMin">${[['0', 'Off (send each one)'], ['5', '5 minutes'], ['15', '15 minutes'], ['30', '30 minutes'], ['60', '1 hour']].map(([v, l]) => `<option value="${v}" ${st('bundleMin', '5') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>` +
