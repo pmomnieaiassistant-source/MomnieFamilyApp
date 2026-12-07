@@ -34,6 +34,7 @@ function homaMemoryHistory_(state){
   // Homa requests are deliberately shared in the family conversation. Include
   // only successful/awaiting-answer turns, with provenance and any verified refs.
   rows_('ai_requests').forEach(function(q){
+    if(homaSoloThread_(q.id)!==homaSoloThread_(state.turnId)||homaSoloThread_(q.id)&&q.who!==state.me)return;
     if(q.source!=='Homa'||ADULTS.indexOf(q.who)<0||['done','cleared','question'].indexOf(q.status)<0)return;
     var refs=jsonList_(q.refs).filter(function(a){return Array.isArray(a)&&homaToolFields_(a[0]).length&&a[0]!=='Settings'&&get_(a[0],a[1])&&state.visible(a[0],get_(a[0],a[1]));});
     var parts=[q.text,q.summary,q.question,q.answer].filter(Boolean).map(function(s){return String(s).replace(/\s+/g,' ').trim();});if(parts.some(function(s){return !homaMemorySafe_(s,3000);}))return;
@@ -41,7 +42,7 @@ function homaMemoryHistory_(state){
   });
   // Consent for conversation review is separate from permission to learn
   // durable memories; only review-eligible shared messages become context.
-  if(setting_('app|ai.convo','1')==='1'){
+  if(!homaSoloThread_(state.turnId)&&setting_('app|ai.convo','1')==='1'){
     rows_('Messages').forEach(function(m){
       if(ADULTS.indexOf(m.from)<0||!state.visible('Messages',m))return;
       add({id:m.id,source:'family_message',who:m.from,time:m.time,text:String(m.text||'').replace(/\s+/g,' ').trim()});
