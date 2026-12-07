@@ -34,11 +34,11 @@ function homaMemoryHistory_(state){
   // Homa requests are deliberately shared in the family conversation. Include
   // only successful/awaiting-answer turns, with provenance and any verified refs.
   rows_('ai_requests').forEach(function(q){
-    if(homaSoloThread_(q.id)!==homaSoloThread_(state.turnId)||homaSoloThread_(q.id)&&q.who!==state.me)return;
+    if(homaSoloThread_(q.id)&&q.who!==state.me)return;
     if(q.source!=='Homa'||ADULTS.indexOf(q.who)<0||['done','cleared','question'].indexOf(q.status)<0)return;
     var refs=jsonList_(q.refs).filter(function(a){return Array.isArray(a)&&homaToolFields_(a[0]).length&&a[0]!=='Settings'&&get_(a[0],a[1])&&state.visible(a[0],get_(a[0],a[1]));});
     var parts=[q.text,q.summary,q.question,q.answer].filter(Boolean).map(function(s){return String(s).replace(/\s+/g,' ').trim();});if(parts.some(function(s){return !homaMemorySafe_(s,3000);}))return;
-    add({id:q.id,source:'assistant_request',who:q.who,time:q.time,status:q.status,text:parts.join(' | ').slice(0,1100),refs:refs});
+    add({id:q.id,source:'assistant_request',thread:homaSoloThread_(q.id),who:q.who,time:q.time,status:q.status,text:parts.join(' | ').slice(0,1100),refs:refs});
   });
   // Consent for conversation review is separate from permission to learn
   // durable memories; only review-eligible shared messages become context.
@@ -60,8 +60,8 @@ function homaMemoryContext_(state){
   var facts=all.filter(function(x){return x.kind!=='assignment';}).sort(rank);
   var work=all.filter(function(x){return x.kind==='assignment';}).sort(rank);
   var rules=aiRules_().filter(function(x){return homaShared_(x.audience)||x.audience===state.me;}).filter(function(x){return homaMemorySafe_(x.text);}).sort(rank);
-  var recent=history.slice(0,12),older=history.slice(12).filter(function(x){return homaMemoryRank_(query,x.text)>0;}).sort(rank).slice(0,5);
-  var open=history.filter(function(x){return x.status==='question';}).slice(0,5);
+  var thread=homaSoloThread_(state.turnId),local=history.filter(function(x){return (x.thread||'')===thread;}),recent=local.slice(0,12),older=history.filter(function(x){return recent.indexOf(x)<0&&homaMemoryRank_(query,x.text)>0;}).sort(rank).slice(0,8);
+  var open=local.filter(function(x){return x.status==='question';}).slice(0,5);
   var actions=rows_('homa_actions').filter(function(x){return x.status==='verified'&&homaMemorySafe_(x.summary);}).sort(function(a,b){return String(b.time).localeCompare(String(a.time));}).slice(0,10).map(function(x){return {time:x.time,who:x.who,summary:x.summary,table:x.table,ref:x.ref};});
   // IDs in automatically supplied context may be used for corrections, but
   // never for operational writes without querying the corresponding live row.
