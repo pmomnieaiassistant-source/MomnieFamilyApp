@@ -1,4 +1,4 @@
-# Homa Managed Agents staged migration (17.44 / backend 3.90)
+# Homa Managed Agents staged migration (17.45 / backend 3.90)
 
 This replaces the original unmerged pilot with an opt-in, split-scope bridge. Credentials were confirmed accessible by the in-app diagnostic. No live execution tests have been observed from the development environment.
 
@@ -7,10 +7,12 @@ This replaces the original unmerged pilot with an opt-in, split-scope bridge. Cr
 - Explicit request prefixes: Homa, public research: research ... and Homa, household research: review ... . Ordinary requests, attachments and verified edits stay on the existing path. Private sessions exclude contacts, mailing records, conversation history and arbitrary settings; access to memory is read-only. Existing permissions are rechecked before tool results.
 - The persistent Apps Script queue stores session IDs, polls events, services custom tools, projects results into Homa activity and uses existing notifications. Session budgets default to $5 list cost ($1 for synthetic tests). Hosted sessions are deleted best effort after terminal status. Cancellation prevents future results; interrupt/delete follows on worker ticks. No automatic replays of ambiguous session creation or message submission.
 - Optional daily hosted brief is an additional read-only assignment, once per local date during 6–9 AM; legacy proactive rules and Today cards remain unchanged. It is disabled until separately enabled by the owner. No write tools or automatic application of proposals.
-- Mobile Assistant entry points now open Homa chat; Homa activity includes ordinary requests and hosted jobs, and menu shortcuts reach memory review and settings. Desktop retains its existing composer with Homa labels and hosted controls. Private conversation UI and migration of legacy structured proactive outputs and actions remain future work.
+- Mobile Assistant entry points now open Homa chat; Homa activity includes ordinary requests and hosted jobs, and menu shortcuts reach memory review and settings. Desktop retains separate human messages and a shared Homa conversation, now using the Homa native tool path, research shortcuts, activity and settings. Private conversation UI and migration of legacy structured proactive outputs and actions remain future work.
 - Deployment verification: run public test, private test, then activate public; submit a public request, close/reopen, verify result, cancellation and cleanup. Review household consent, then activate private and test read-only schedule/grocery/memory queries. Check verified edits still work. Test daily brief only after manual household testing. Inspect Claude Console for orphan sessions or a private environment creation interrupted before ID persistence. No new key is needed. Roll back by turning public off (also disables private and daily brief).
 - API references: https://platform.claude.com/docs/en/managed-agents/sessions ; https://platform.claude.com/docs/en/managed-agents/events-and-streaming ; https://platform.claude.com/docs/en/managed-agents/environments ; https://platform.claude.com/docs/en/managed-agents/secure-deployment .
 
 Syntax and synthetic scope/dispatch/event tests passed; actual Anthropic execution, deployment, mobile/desktop and notification tests remain pending.
 
 Backend 3.90 adds a repeatable, offline `node tests/homa-managed.test.cjs` suite (10 checks) to deployment CI; it is not an authenticated Anthropic test. Public mode remains an explicit request prefix, not a silent fallback for household questions.
+
+17.45 adds explicit public and household research shortcuts, clickable escaped public source URLs, and a refreshable setup panel on mobile and desktop. It does not add private chat or hosted mutations.
