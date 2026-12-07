@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.88 (2026-12-07)
+ * Version 3.89 (2026-12-07)
+ *   3.89: Hosted Homa research pilot, isolated synthetic tests, explicit activation and optional daily brief.
  *   3.88: Owner-only Homa Managed Agents connection diagnostic; no activation.
  *   3.87: One-time save of HOMA_MANAGED_AGENT_ID and HOMA_MANAGED_ENV_ID into Script properties (unused until the integration is turned on).
  *   3.86: Persistent Homa research queue, checkpointed worker and activity history.
@@ -478,6 +479,7 @@ function doPost(e) {
   if (!me) return json_({ ok: false, error: 'Wrong passcode' });
   homaManagedIdsOnce_();
   if (b.action === 'homa_managed_test') return json_(homaManagedConnectionTest_(me));
+  if ((b.action==='boot'||b.action==='sync')&&me==='Paul'&&!PropertiesService.getScriptProperties().getProperty('HOMA_MANAGED_AUTOTEST_STARTED')){homaManagedKick_(me);if(get_('homa_jobs',HOMA_PUBLIC_TEST_))PropertiesService.getScriptProperties().setProperty('HOMA_MANAGED_AUTOTEST_STARTED','1');}
   delete b._homaJob; // Only the worker can supply a checkpoint or lease.
   seenMark_(me);
   if (b.action === 'ping') return json_({ ok: true, me: me, tables: {}, seen: seenAll_() });
@@ -551,6 +553,9 @@ function boot_(b, me) {
 
 function route_(b, me) {
   switch (b.action) {
+    case 'homa_managed_status': return homaManagedStatus_(me);
+    case 'homa_managed_start': return homaManagedStartTests_(me,true);
+    case 'homa_managed_toggle': return homaManagedToggle_(b,me);
     case 'homa_enqueue': return homaJobEnqueue_(b,me);
     case 'homa_cancel': return homaJobCancel_(b,me);
     case 'weather': return { weather: weather_(b.lat, b.lon, me) };
