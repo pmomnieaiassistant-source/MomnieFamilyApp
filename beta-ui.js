@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const original = { render, feed: vFeed, home: vHome, planner: vPlanner, todo: vTodo, dinner: vDinner, nav: A.nav, push: pushInit };
-  const B = { files:[], pending:[], localPics:{}, tab:'chat', draft:'', reply:'', require:false, expanded:false, visible:80, previous:'feed', y:0, known:null, lastMe:'', busy:false, week:false, lastScan:'', timer:0, scanning:false, search:'' };
+  const B = { homaError:'', files:[], pending:[], localPics:{}, tab:'chat', draft:'', reply:'', require:false, expanded:false, visible:80, previous:'feed', y:0, known:null, lastMe:'', busy:false, week:false, lastScan:'', timer:0, scanning:false, search:'' };
   const key = k => 'beta.v1.' + ME + '.' + k;
   const get = (k, fallback) => { try { return JSON.parse(store.get(key(k))) ?? fallback; } catch (_) { return fallback; } };
   const put = (k,v) => store.set(key(k),JSON.stringify(v));
@@ -113,7 +113,7 @@
   // Chat feel (17.29): @Homa shows as a tag; a message to Homa appears the moment it is sent, with Homa "typing" while it works;
   // photos just sent show from the phone until the upload lands.
   const toHoma=t=>!!homaCommand(t)||/(?:^|[^\w@])@homa\b/i.test(t||'');
-  const hintHTML=()=>toHoma(B.draft)?'<div class="homa-compose-hint to-homa">'+ic('spark',12)+' Homa will answer this one.</div>':'<div class="homa-compose-hint">Tag @Homa to ask for Homa’s help.</div>';
+  const hintHTML=()=>B.homaError?'<div class="homa-compose-hint homa-failed" role="alert">'+esc(B.homaError)+'</div>':toHoma(B.draft)?'<div class="homa-compose-hint to-homa">'+ic('spark',12)+' Homa will answer this one.</div>':'<div class="homa-compose-hint">Tag @Homa to ask for Homa’s help.</div>';
   // Typing "@" offers Homa and family names; tapping one fills in the tag.
   const chatSuggest=el=>{const box0=el.closest('.b3-composer')?.querySelector('.b3-msugg'),m=el.value.slice(0,el.selectionStart||0).match(/(^|\s)@([A-Za-z'-]*)$/),q=m?m[2].toLowerCase():null;
     const names=q===null?[]:(aiCanUse()?['Homa']:[]).concat(S.People.map(p=>p.name)).filter(n=>n.toLowerCase().startsWith(q)).slice(0,8);
@@ -208,7 +208,7 @@
     if(rule&&rule[2].trim().length>=8){const audience=rule[1].toLowerCase()==='me'?ME:ADULTS.join(', '),text='Remind '+(rule[1].toLowerCase()==='me'?ME:'both parents')+' '+rule[2].trim();const existing=S.ai_rules.find(x=>x.text===text&&x.audience===audience&&x.active!=='0');const ops=existing?[]:[{t:'ai_rules',row:{id:nid(),text,audience,area:'general',active:'1'}}];ops.push({t:'ai_requests',row:{id:nid(),time:stamp(),who:ME,text:full,source:'Homa',status:'done',summary:existing?'That standing reminder rule is already active.':'Saved a standing reminder rule for Homa’s periodic review. You can inspect or change it in Assistant settings.',refs:'[]'}});await write(ops);return true;}
     if(ASK_BUSY)throw Error('Homa is already working on a request.');
     const previous=ASK_DRAFT,previousPics=ASK_PICS;ASK_DRAFT=command;ASK_PICS=pics.slice();
-    try{await A.askSend('Homa');return ASK_DRAFT===''&&!ASK_PICS.length;}finally{ASK_DRAFT=previous;ASK_PICS=previousPics;}
+    try{const result=await A.askSend('Homa',true);if(!result||!result.ok)throw Error(result?.error||'Homa did not complete the request.');return true;}finally{ASK_DRAFT=previous;ASK_PICS=previousPics;}
   }
 
 
@@ -220,14 +220,14 @@
   A.betaSend=async()=>{const t=B.draft.trim(),files=B.files.slice();if((!t&&!files.length)||B.busy)return;const command=homaCommand(t),tagged=!!command||/^\s*@?homa\s*[,:]?\s*$/i.test(t)||/(?:^|[^\w@])@homa\b/i.test(t);if(tagged&&!aiCanUse())return toast('Homa requests are not enabled for your account.');B.busy=true;
     const reply=B.reply&&timeline().find(x=>x.id===B.reply),when=stamp();
     if(B.reply&&!reply){B.busy=false;toast('That message is no longer available.');return;}
-    const oldDraft=B.draft,oldReply=B.reply;B.draft='';B.reply='';chatPinned=true;render();
+    const oldDraft=B.draft,oldReply=B.reply;B.homaError='';B.draft='';B.reply='';chatPinned=true;render();
     try {
       if(tagged&&!reply){if(!command&&!files.length){if(!B.draft)B.draft=oldDraft;toast('Tell Homa what you need.');return;}
         if(B.pending.length){if(!B.draft)B.draft=oldDraft;toast('Homa is still working on your last message.');return;}
         // Show the message right away; Homa works on it in the background while the chat stays usable.
         const p={id:nid(),text:t||'(sent a photo)',time:when,urls:files.map(f=>f.url)};B.pending.push(p);chatLiveSend({id:p.id,kind:'h',from:ME,text:p.text,time:when});B.files=[];chatPinned=true;render();requestAnimationFrame(chatBottom);
-        (async()=>{let ok=false;try{const pics=[];for(const f of files){try{pics.push(await shrinkPhoto(f.file));}catch(e){toast(e.message);}}ok=await homaDirect(command,t||'(sent a photo)',pics);}catch(e){toast(e.message||'Homa could not do that');}
-          finally{B.pending=B.pending.filter(x=>x!==p);if(ok)files.forEach(x=>URL.revokeObjectURL(x.url));else{if(!B.draft)B.draft=oldDraft;if(!B.files.length)B.files=files;toast('Not sent to Homa. Your message is back in the box.');}chatPinned=true;render();requestAnimationFrame(chatBottom);}})();
+        (async()=>{let ok=false,error='';try{const pics=[];for(const f of files){try{pics.push(await shrinkPhoto(f.file));}catch(e){toast(e.message);}}ok=await homaDirect(command,t||'(sent a photo)',pics);}catch(e){error=String(e.message||'Homa could not complete this request.').slice(0,500);}
+          finally{B.pending=B.pending.filter(x=>x!==p);if(ok)files.forEach(x=>URL.revokeObjectURL(x.url));else{const restored=!B.draft;if(restored)B.draft=oldDraft;if(!B.files.length)B.files=files;B.homaError=(error||'Homa could not complete this request.')+(restored?' Your message is back in the box.':'');toast(B.homaError);}chatPinned=true;render();requestAnimationFrame(chatBottom);}})();
         return;}
       noteSend(when);
       if(reply){const id=nid();chatLiveSend({id,kind:'c',ref:reply.ref,replyTo:reply.id,from:ME,text:t||(files.length>1?'Photos':'Photo'),time:when,photos:files.length||undefined});const ops=[{t:'Comments',row:{id,table:'Messages',ref:reply.ref,text:t||(files.length>1?'Photos':'Photo'),who:ME,time:when},log:L('comment','replied to a message','convo',{table:'Messages',ref:reply.ref})},{t:'Settings',row:{id:'app|beta.reply|'+id,value:JSON.stringify(reply.id)}}];await write(ops,{notify:'on'});if(files.length)attachAll('Messages',reply.ref,files.map(f=>f.file));}

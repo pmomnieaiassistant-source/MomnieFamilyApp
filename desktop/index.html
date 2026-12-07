@@ -685,7 +685,7 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.37 desktop preview · Dec 6, 2026';
+const APP_VERSION = '17.38 desktop preview · Dec 6, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -3884,11 +3884,11 @@ function assistantPage(back) { const qs = S.ai_requests.slice().sort((a, b) => (
 A.askPhoto = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
   inp.onchange = async () => { for (const f of [...inp.files].slice(0, 3 - ASK_PICS.length)) { try { ASK_PICS.push(await shrinkPhoto(f)); } catch (e) { toast(e.message); } } refresh(); }; inp.click(); };
 A.askPicDrop = v => { ASK_PICS.splice(+v, 1); refresh(); };
-A.askSend = async src => { const text = ASK_DRAFT.trim(), pics = ASK_PICS.slice(); if (text.length < 4 && !pics.length) return toast('Tell the assistant what you need.'); if (ASK_BUSY) return;
-  ASK_BUSY = 'new'; refresh();
-  try { const r = await api('ai_do', { text, photos: pics, source: src, today: TODAY, now: nowHM() }), plan = r.plan || {};
-    if (plan.error) toast(plan.error); else { const said = text || (pics.length === 1 ? '(sent a photo)' : '(sent ' + pics.length + ' photos)');
-      const meta = { text: said, source: src }; await assistApply(plan, meta); ASK_DRAFT = ''; ASK_PICS = []; aiConvoSoon();
+A.askSend = async (src, quiet) => { const text = ASK_DRAFT.trim(), pics = ASK_PICS.slice(); const fail=error=>{if(quiet!==true)toast(error);return {ok:false,error};}; if (text.length < 4 && !pics.length) return fail('Tell the assistant what you need.'); if (ASK_BUSY) return fail('Homa is already working on a request.');
+  ASK_BUSY = 'new'; let completed=false; try { refresh();
+    const r = await api('ai_do', { text, photos: pics, source: src, today: TODAY, now: nowHM() }), plan = r.plan || {};
+    if (plan.error) return fail(plan.error); else { const said = text || (pics.length === 1 ? '(sent a photo)' : '(sent ' + pics.length + ' photos)');
+      const meta = { text: said, source: src }; await assistApply(plan, meta); ASK_DRAFT = ''; ASK_PICS = []; completed=true; aiConvoSoon();
       ASK_LAST = (S.ai_requests.filter(q => q.who === ME).sort((a, b) => (b.time || '').localeCompare(a.time || ''))[0] || {}).id || '';
       // The photos it worked from go on everything it made, as a comment (a photo a contact came from goes on that household instead).
       const forContacts = new Set((plan.contacts || []).map(c => (c.photo || 0) - 1).filter(i => i >= 0)), rest = pics.filter((p, i) => !forContacts.has(i));
@@ -3896,8 +3896,8 @@ A.askSend = async src => { const text = ASK_DRAFT.trim(), pics = ASK_PICS.slice(
       // Contact changes are never saved straight away: they open the same check-and-tick preview as Contacts, Add / update.
       if ((plan.contacts || []).length) { CAI = { text, photos: pics, busy: false, err: '', fromAsk: true, res: null };
         CAI.res = { note: plan.summary || '', plan: plan.contacts.map(p => caiMatch(p)) }; const d = sheet(caiHTML); d.addEventListener('close', () => { CAI = null; }); } } }
-  catch (e) { toast(e.message); }
-  ASK_BUSY = ''; refresh(); };
+  catch (e) { if(!completed)return fail(String(e.message||'Homa could not finish the request.')); if(quiet!==true)toast('The request completed, but a follow-up display step failed.'); }
+  finally { ASK_BUSY = ''; try{refresh();}catch(_){} } return {ok:true}; };
 A.askAnswer = async id => { const q = byId('ai_requests', id), answer = (ANS_DRAFT[id] || '').trim(); if (!q || ASK_BUSY) return; if (!answer) return toast('Type your answer first.');
   ASK_BUSY = id; refresh();
   try { const r = await api('ai_answer', { id, answer, today: TODAY, now: nowHM() }), plan = r.plan || {};
