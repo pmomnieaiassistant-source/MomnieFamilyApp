@@ -491,6 +491,7 @@ function homaChatTestToggle_(b,me){
   return {homaTesting:b.enabled};
 }
 function homaChatMessage_(m){return m&&['Assistant','Homa','AI assistant'].indexOf(m.from)>=0;}
+function homaSoloThread_(id){var m=String(id||'').match(/^solo_([a-zA-Z0-9]{12})_/);return m?m[1]:'';}
 function homaChatResponse_(res,me,b){
   if(!res||res.ok===false)return res;
   var testing=homaChatTesting_();res.homaTesting=testing;
@@ -501,6 +502,7 @@ function homaChatResponse_(res,me,b){
     var cached=cacheGetAll_(related.map(function(k){return 'tb|'+k;}));
     related.forEach(function(k){if(!t[k])t[k]=cached['tb|'+k]||out_(k);});
   }
+  if(t.ai_requests)t.ai_requests=t.ai_requests.filter(function(q){return !homaSoloThread_(q.id)||q.who===me;});
   if(me!=='Shana'||!testing)return res;
   // Filter per response, not the shared cache.
   var messages=t.Messages||cacheGetAll_(['tb|Messages'])['tb|Messages']||out_('Messages'),hidden=Object.create(null);
@@ -727,7 +729,7 @@ function write_(b, me) {
   (b.ops || []).forEach(function (op) {
     if (!T[op.t] || homaInternalTable_(op.t)) throw new Error('Unknown or restricted table ' + op.t);
     if(homaChatHidden_(me)&&(op.t==='ai_requests'||op.t==='Messages'&&(homaChatMessage_(op.row)||homaChatMessage_(get_('Messages',op.del||(op.row||{}).id)))))throw Error('Homa chat is temporarily unavailable.');
-    if(op.t==='ai_requests'){var prior=get_('ai_requests',op.del||(op.row||{}).id);if(prior&&prior.job==='1'&&['queued','running'].indexOf(prior.status)>=0)throw Error('Use Homa Activity to manage an active research request.');if(op.row&&['job','jobUpdated','jobRounds','jobCalls'].some(function(k){return Object.prototype.hasOwnProperty.call(op.row,k);}))throw Error('Research metadata is managed by the server.');}
+    if(op.t==='ai_requests'){var prior=get_('ai_requests',op.del||(op.row||{}).id);if(homaSoloThread_(op.del||(op.row||{}).id)&&((prior&&prior.who!==me)||(op.row&&op.row.who&&op.row.who!==me)))throw Error('Private conversation.');if(prior&&prior.job==='1'&&['queued','running'].indexOf(prior.status)>=0)throw Error('Use Homa Activity to manage an active research request.');if(op.row&&['job','jobUpdated','jobRounds','jobCalls'].some(function(k){return Object.prototype.hasOwnProperty.call(op.row,k);}))throw Error('Research metadata is managed by the server.');}
     var r;
     if (op.del) {
       r = del_(op.t, op.del);
@@ -1591,7 +1593,7 @@ function aiContext_(t) {
       rows_('SchoolCal').forEach(function (s) { if (s.date && dd >= s.date && dd <= (s.endDate || s.date)) bits.push('School calendar: ' + s.title); });
       c.days.push(nice_(dd) + ': ' + (bits.join('; ') || 'nothing scheduled')); } }
   if (on('house')) c.house = rows_('HouseCards').filter(function (h) { return h.kind === 'upkeep' && h.nextDue && h.nextDue <= addDays_(t, 30); }).map(function (h) { return h.title + ' (' + (h.house || '') + ') due ' + h.nextDue; });
-  c.openRequests = rows_('ai_requests').filter(function (q) { return (q.status === 'question' || q.status === 'error') && q.time >= addDays_(t, -7); })
+  c.openRequests = rows_('ai_requests').filter(function (q) { return !homaSoloThread_(q.id)&&(q.status === 'question' || q.status === 'error') && q.time >= addDays_(t, -7); })
     .map(function (q) { return q.who + ' asked on ' + String(q.time).slice(0, 10) + ': "' + q.text + '" | ' + (q.status === 'question' ? 'still waiting for their answer to: ' + q.question : 'could not be done: ' + q.summary); });
   c.note = 'Everything listed is today or later, except overdue to-dos. Past events and meals are history: do not write about them.';
   c.generalNotesLeftToday = Math.max(0, 3 - freeToday_(t));
@@ -2200,7 +2202,7 @@ function aiDo_(b, me) {
   var content, system, requestText=String(b.text||'');
   if (b.action === 'ai_answer') {
     var req = get_('ai_requests', String(b.id || ''));
-    if (!req) return { error: 'That request is gone.' };
+    if (!req||homaSoloThread_(req.id)&&req.who!==me) return { error: 'That request is gone.' };
     requestText=String(req.text||'')+' '+String(b.answer||'');
     var refs = jsonList_(req.refs), current = refs.map(function (r) { var row = get_(r[0], r[1]); if (!row) return null; var o = { ref: r[0] + ':' + r[1], kind: r[0] };
       cols_(r[0]).forEach(function (k) { if (row[k] && ['id', 'gcal', 'gcalId', 'createdBy', 'created', 'addedBy', 'status', 'source', 'asks', 'confirmedId'].indexOf(k) < 0) o[k] = row[k]; }); return o; }).filter(Boolean);
