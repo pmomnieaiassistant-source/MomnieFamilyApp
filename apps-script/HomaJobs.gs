@@ -42,6 +42,7 @@ function homaJobEnqueue_(b,me,internalMode){
   var explicit=homaManagedMode_(text),mode=internalMode||explicit&&explicit.mode||'';
   if(mode){if(!homaManagedModeAllowed_(mode,me))return {ok:false,error:'This hosted research mode has not been activated.'};if(!internalMode&&(!explicit||!homaJobEligible_(explicit.text)))return {ok:false,error:'Use a clearly read-only research request after the mode label.'};}
   else if(!homaJobEligible_(text))return {queued:false};
+  if(!internalMode&&/^homa_managed_/i.test(id))return {ok:false,error:'Reserved research request ID.'};
   if(!/^[a-zA-Z0-9_-]{8,80}$/.test(id))return {ok:false,error:'Invalid research request ID.'};
   var old=get_('homa_jobs',id);
   if(old){if(old.who!==me||old.text!==text)return {ok:false,error:'Research request ID conflict.'};homaJobPublish_(old);return {queued:true,requestId:id,tables:{ai_requests:out_('ai_requests')}};}
@@ -91,7 +92,8 @@ function homaJobSettle_(job,plan){
   var lock=LockService.getScriptLock();lock.waitLock(25000);
   try{
     homaJobFresh_();var j=get_('homa_jobs',job.id);if(!homaJobOwn_(j,job))return;
-    if(!homaJobAuthorized_(j.who))j=homaJobFinish_(j,'cancelled','','');
+    var managedCp=homaJobUnpack_(j);
+    if(!homaJobAuthorized_(j.who)||managedCp&&managedCp.engine==='managed'&&!homaManagedModeAllowed_(managedCp.mode,j.who))j=homaJobFinish_(j,'cancelled','','');
     else if(plan&&plan.paused)j=put_('homa_jobs',{id:j.id,status:'queued',lease:'',leaseUntil:'',nextAt:String(Date.now()+15000),updated:String(Date.now())+'-'+id_()});
     else if(plan&&plan.readOnly===true&&!plan.error)j=homaJobFinish_(j,plan.question?'question':'done',plan.summary||'Research complete.',plan.question||'');
     else {
@@ -109,7 +111,7 @@ function homaJobSettle_(job,plan){
 function homaJobWorker(){
   _cache={};_dirty={};try{homaManagedCleanup_();}catch(e){console.error('Managed cleanup deferred.');}
   // Run the second synthetic test automatically after the first succeeds; no household data.
-  var lock=LockService.getScriptLock();if(lock.tryLock(100)){try{homaJobFresh_();if(homaManagedTestDone_(HOMA_PUBLIC_TEST_)&&!get_('homa_jobs',HOMA_PRIVATE_TEST_))homaManagedStartTests_('Paul',false);homaManagedDailyBrief_();homaJobFlush_();}catch(e){console.error('Managed scheduling deferred.');}finally{lock.releaseLock();}}
+  var lock=LockService.getScriptLock();if(lock.tryLock(100)){try{homaJobFresh_();if(!get_('homa_jobs',HOMA_PUBLIC_TEST_)||homaManagedTestDone_(HOMA_PUBLIC_TEST_)&&!get_('homa_jobs',HOMA_PRIVATE_TEST_))homaManagedStartTests_('Paul',false);homaManagedDailyBrief_();if(_dirty.ai_requests||_dirty.Settings)homaJobFlush_();}catch(e){console.error('Managed scheduling deferred.');}finally{lock.releaseLock();}}
   var job=homaJobClaim_();if(!job)return;
   var plan;try{
     _cache={};_dirty={};

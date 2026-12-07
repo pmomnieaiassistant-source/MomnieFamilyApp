@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.89 (2026-12-07)
+ * Version 3.90 (2026-12-07)
+ *   3.90: Harden hosted test gates and automatic public test start.
  *   3.89: Hosted Homa research pilot, isolated synthetic tests, explicit activation and optional daily brief.
  *   3.88: Owner-only Homa Managed Agents connection diagnostic; no activation.
  *   3.87: One-time save of HOMA_MANAGED_AGENT_ID and HOMA_MANAGED_ENV_ID into Script properties (unused until the integration is turned on).
@@ -1304,6 +1305,8 @@ function jobs_(fromTrigger) {
   if (dow === 'Sun' && hour >= 10 && once_('weekcard', t)) weekCard_(t);
   if (t.slice(8) === '01' && once_('monthcard', t)) monthCard_(t);
   if (!fromTrigger) return;
+  // The hourly owner trigger can initialize the public test even when the app is closed.
+  try{if(!get_('homa_jobs',HOMA_PUBLIC_TEST_)||homaManagedTestDone_(HOMA_PUBLIC_TEST_)&&!get_('homa_jobs',HOMA_PRIVATE_TEST_)){homaManagedStartTests_('Paul',false);if(_dirty.ai_requests)homaJobFlush_();}}catch(e){console.error('Hosted Homa initialization deferred.');}
   flushQueues_();
   if (setting_('app|ai.on', '') === '1') aiReview_(t, hour);   // hourly tick only: never slows down opening the app
   if (hour >= 7 && once_('digest', t)) digest_(t);
