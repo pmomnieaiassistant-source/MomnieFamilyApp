@@ -129,7 +129,7 @@
   // Chat feel (17.29): @Homa shows as a tag; a message to Homa appears the moment it is sent, with Homa "typing" while it works;
   // photos just sent show from the phone until the upload lands.
   const toHoma=t=>!!homaCommand(t)||/(?:^|[^\w@])@homa\b/i.test(t||'');
-  const hintHTML=()=>B.priv?'<div class="homa-compose-hint b3-privhint">'+ic('lock',12)+' Private: only '+esc(other())+' sees this. Homa doesn’t.</div>':B.homaError?'<div class="homa-compose-hint homa-failed" role="alert">'+esc(B.homaError)+'</div>':toHoma(B.draft)?'<div class="homa-compose-hint to-homa">'+ic('spark',12)+' Homa will answer this one.</div>':'<div class="homa-compose-hint">Tag @Homa to ask for Homa’s help.</div>';
+  const hintHTML=()=>B.priv?'<div class="homa-compose-hint b3-privhint">'+ic('lock',12)+' Private: only '+esc(other())+' sees this. Homa doesn’t.</div>':B.homaError?'<div class="homa-compose-hint homa-failed" role="alert">'+esc(B.homaError)+'</div>':(toHoma(B.draft)||homaOpenQuestion())?'<div class="homa-compose-hint to-homa">'+ic('spark',12)+' Homa will answer this one.</div>':'<div class="homa-compose-hint">Tag @Homa to ask for Homa’s help.</div>';
   // Typing "@" offers Homa and family names; tapping one fills in the tag.
   const chatSuggest=el=>{const box0=el.closest('.b3-composer')?.querySelector('.b3-msugg'),m=el.value.slice(0,el.selectionStart||0).match(/(^|\s)@([A-Za-z'-]*)$/),q=m?m[2].toLowerCase():null;
     const names=q===null?[]:(aiCanUse()?['Homa']:[]).concat(mentionNames()).filter(n=>n.toLowerCase().startsWith(q)).slice(0,8);
@@ -250,7 +250,7 @@
   const originalMessageSave=SAVE.Messages;
   const chatScroll=()=>$('view').querySelector('.beta-thread');
   const chatBottom=()=>{const t=chatScroll();if(!t)return;t.scrollTop=t.scrollHeight;requestAnimationFrame(()=>{const u=chatScroll();if(u&&chatPinned)u.scrollTop=u.scrollHeight;});};
-  A.betaSend=async()=>{const t=B.draft.trim(),files=B.files.slice();if((!t&&!files.length)||B.busy)return;const follow=!B.priv&&!B.reply&&aiCanUse()&&homaOpenQuestion()&&(!t||!/^(?:@(?!homa\\b)|(?:new topic|unrelated)\\b)/i.test(t)),command=homaCommand(t)||(follow?t:''),tagged=!!follow||!!command||/^\s*@?homa\s*[,:]?\s*$/i.test(t)||/(?:^|[^\w@])@homa\b/i.test(t);if(tagged&&!aiCanUse())return toast('Homa requests are not enabled for your account.');
+  A.betaSend=async()=>{const t=B.draft.trim(),files=B.files.slice();if((!t&&!files.length)||B.busy)return;const follow=!B.priv&&!B.reply&&aiCanUse()&&homaOpenQuestion()&&(!t||!/^(?:@(?!homa\b)|(?:new topic|unrelated)\b)/i.test(t)),command=homaCommand(t)||(follow?t:''),tagged=!!follow||!!command||/^\s*@?homa\s*[,:]?\s*$/i.test(t)||/(?:^|[^\w@])@homa\b/i.test(t);if(tagged&&!aiCanUse())return toast('Homa requests are not enabled for your account.');
     if(B.priv){if(files.length)return toast('Photos can’t be sent privately yet. Remove the photo or turn off private mode.');if(tagged)return toast('Private messages don’t go to Homa. Turn off private mode (the lock) to ask Homa.');
       const id=nid(),when=stamp();B.draft='';B.reply='';chatPinned=true;noteSend(when);chatLiveSend({id,kind:'p',from:ME,text:t,time:when});
       try{await write([{t:'PrivateMessages',row:{id,time:when,from:ME,text:t},log:L('message','sent you a private message','convo',{table:'PrivateMessages',ref:id})}],{notify:'on'});}catch(e){B.draft=t;toast(e.message||'Could not send');}
