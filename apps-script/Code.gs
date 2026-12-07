@@ -1873,7 +1873,7 @@ function aiTrad_(t, ask) {
 /** Clears the assistant's notes and questions that are no longer relevant. Nothing is deleted: cleared posts just leave the Feed. */
 function aiTidy_(t) {
   var cleared = [], notes = rows_('Activity').filter(function (a) { return a.type === 'ai' && !a.stack && a.state !== 'cleared'; }),
-      asks = rows_('ai_requests').filter(function (q) { return q.status === 'question'; });
+      asks = rows_('ai_requests').filter(function (q) { return q.status === 'question' && q.source !== 'Homa'; });
   // Old ones simply expire: notes after 3 days, unanswered questions after 7.
   notes.forEach(function (a) { if (String(a.time).slice(0, 10) < addDays_(t, -3)) { put_('Activity', { id: a.id, state: 'cleared' }); cleared.push(a.id); } });
   asks.forEach(function (q) { if (String(q.time).slice(0, 10) < addDays_(t, -7)) { put_('ai_requests', { id: q.id, status: 'cleared' }); cleared.push(q.id); } });
@@ -2374,7 +2374,7 @@ function aiConvo_(t, manual) {
   var offered = homaOffers_().filter(function (x) { return x.time >= since; }).map(function (x) { return x.summary + (x.state === 'declined' ? ' (declined: do not offer again)' : ' (already offered)'); });
   var dinners = []; for (var di = 0; di < 4; di++) { var dd2 = addDays_(t, di), mm = get_('Menus', monday_(dd2) + '-' + DAYS[dow_(dd2)]); dinners.push({ date: dd2, dinner: mm ? (dishName_(mm) || 'nothing planned') : 'nothing planned', cook: mm && mm.cook || '', notHome: mm && mm.away || '' }); }
   var myPosts = rows_('Activity').filter(function (a) { return a.type === 'ai' && !a.stack && a.state !== 'cleared' && a.time >= since; }).map(function (a) { return { id: a.id, kind: 'note', text: a.text }; })
-    .concat(rows_('ai_requests').filter(function (q) { return q.status === 'question'; }).map(function (q) { return { id: q.id, kind: 'question', askedOf: q.who, question: q.question }; }));
+    .concat(rows_('ai_requests').filter(function (q) { return q.status === 'question' && q.source !== 'Homa'; }).map(function (q) { return { id: q.id, kind: 'question', askedOf: q.who, question: q.question }; }));
   var S = { type: 'string' }, o = function (props) { return { type: 'object', additionalProperties: false, required: Object.keys(props), properties: props }; },
       strs = function (keys) { var x = {}; keys.forEach(function (k) { x[k] = S; }); return x; };
   var schema = o({ actions: { type: 'array', items: o({ thread_id: S, offer: S, summary: S, forPerson: S, request: S, say: S,
