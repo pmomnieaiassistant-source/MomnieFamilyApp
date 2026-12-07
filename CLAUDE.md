@@ -6,6 +6,8 @@
 
 **Homa is on for Paul and Shana** (`app|ai.use` = `Paul, Shana`, turned back on Dec 6 2026). If it is ever set to Paul only, Shana sees a "Homa is coming soon" card on the Homa tab instead of the chat.
 
+**Homa in the chat (Paul's call, Dec 7 2026):** tagging a parent no longer keeps Homa out; only private mode does. Private mode (the lock in the chat header) saves to the `PrivateMessages` tab, which is deliberately not in `HOMA_READ_FIELDS_`: never add it there or let Homa read it. How readily Homa joins untagged chat and how much it does on its own are the two sliders in Homa settings (`app|homa.jumpIn` 0-3, `app|homa.initiative` 0-2).
+
 **Live chat (Paul's call, Dec 6 2026):** chat messages go through Firebase Realtime Database (`chat/main`) as well as the Sheet, so they arrive instantly. This replaces the old rule that Firebase holds only the change number: chat text is allowed there, nothing else. See `docs/APPS-SCRIPT-DEPLOY.md`.
 
 **Add a splash when** people will notice something new they can use or that behaves differently: a new feature, a new screen or button, a changed way of doing something familiar (for example a new post type, the assistant asking new kinds of questions, a new Home page).

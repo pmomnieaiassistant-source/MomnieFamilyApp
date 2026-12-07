@@ -715,9 +715,9 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.49 · Dec 7, 2026';
+const APP_VERSION = '17.50 · Dec 7, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
-  'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
+  'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
 // Muted person colors (Outlook-style): Clara pink, Conrad green, Charlie blue, Shana purple, Paul grey.
 const PCOL = { Clara: '#c8578f', Conrad: '#3d9a62', Charlie: '#3a7fd5', Shana: '#8b62c7', Paul: '#6b7280' }, PCOL_X = ['#b07a3c', '#3e9aa6', '#a65f5f'];
@@ -4634,9 +4634,9 @@ const PAGES = {
     <div class="actions"><button class="btn gray" data-a="splashAgain">Show today's splash again</button></div>`,
   ai: () => { const safe = '<div class="alert amber" style="margin-top:10px">'+ic('alert', 17)+'<span>The Assistant (Claude) reads messages and posts in this app. This is not a secure messaging app: never share passwords, account or card numbers, or other sensitive information here.</span></div>', rules = `<h3>Rules</h3><div class="small muted">Rules in plain English. Each time the assistant runs it checks them all and posts a note only when one applies, to the people that rule names.</div>` +
       (S.ai_rules.map(aiRuleRow).join('') || '<div class="empty">No rules yet.</div>') + `<div class="actions">${aiAskBtn('general')}</div>`;
-    if (ME !== 'Paul') return '<h2>Homa settings</h2>' + safe + (aiOn() ? '' : '<div class="alert amber" style="margin-top:10px">The assistant is off, so rules are not being checked yet. Paul can turn it on here.</div>') + rules + '<div class="small muted" style="margin-top:12px">Only Paul can change the other assistant settings.</div>';
+    if (ME !== 'Paul') return '<h2>Homa settings</h2>' + homaSlidersHTML() + safe + (aiOn() ? '' : '<div class="alert amber" style="margin-top:10px">The assistant is off, so rules are not being checked yet. Paul can turn it on here.</div>') + rules + '<div class="small muted" style="margin-top:12px">Only Paul can change the other assistant settings.</div>';
     const on = (byId('Settings', 'app|ai.on') || {}).value === '1', last = (byId('Settings', 'app|ai.last') || {}).value, topics = list((byId('Settings', 'app|ai.topics') || {}).value || AI_TOPICS.map(x => x[0]).join(', '));
-    return `<h2>Homa settings</h2><div class="small muted">Every couple of hours Claude reads a summary of the family's plans and posts a few short notes to the Feed (up to 3 a day): gaps to fill, ideas, heads-ups. It also keeps the Today cards fresh and reads conversations.</div>
+    return `<h2>Homa settings</h2>${homaSlidersHTML()}<div class="small muted">Every couple of hours Claude reads a summary of the family's plans and posts a few short notes to the Feed (up to 3 a day): gaps to fill, ideas, heads-ups. It also keeps the Today cards fresh and reads conversations.</div>
       ${safe}
       <div class="kv"><span>Status</span>${on ? 'On' : 'Off'}${on ? ' · reviews every 2 hours, 5 AM to 1 AM' : ''}</div>
       <div class="kv"><span>Seen by</span>${esc(joinNames(aiWho()))}</div>
@@ -4656,6 +4656,17 @@ const PAGES = {
 ` +
       (API_URL ? '' : `<h3>Connection</h3><label>Backend URL</label><input id="sUrl" value="${esc(store.get('url'))}"><div class="actions"><button class="btn gray" data-a="connect">Save and reconnect</button></div>`); }
 };
+// Homa sliders (17.50, Paul's call): shared by both parents. The server reads app|homa.jumpIn and app|homa.initiative.
+const HOMA_JUMP = ['Only when tagged', 'When asked or a plan is settled', 'When it has something useful', 'Jumps in often'];
+const HOMA_INIT = ['Asks before changing anything', 'Adds small things itself (to-dos, reminders)', 'Takes the lead, then tells you'];
+const homaLv = (k, def, max) => { const n = parseInt((byId('Settings', 'app|homa.' + k) || {}).value, 10); return isNaN(n) ? def : Math.max(0, Math.min(max, n)); };
+const homaSlidersHTML = () => { const j = homaLv('jumpIn', 1, 3), i = homaLv('initiative', 0, 2);
+  return `<h3>How Homa joins the chat</h3><div class="small muted">For messages not tagged @Homa. Applies to both of you.</div>
+    <label>Jumping in: <b>${esc(HOMA_JUMP[j])}</b></label><input type="range" class="homa-slider" min="0" max="3" step="1" value="${j}" data-c="homaLevel" data-k="jumpIn" aria-label="How likely Homa is to jump in">
+    <div class="homa-slider-ends small muted"><span>Quiet</span><span>Very involved</span></div>
+    <label>Doing things on its own: <b>${esc(HOMA_INIT[i])}</b></label><input type="range" class="homa-slider" min="0" max="2" step="1" value="${i}" data-c="homaLevel" data-k="initiative" aria-label="How much Homa does on its own">
+    <div class="homa-slider-ends small muted"><span>Ask first</span><span>Take the lead</span></div>`; };
+A.homaLevel = (v, el) => { write([{ t: 'Settings', row: { id: 'app|homa.' + el.dataset.k, value: String(parseInt(v, 10) || 0) } }]); };
 A.homeOpen = k => { if(k==='assistant'){A.nav('messages');return;} FABON = false; if (!ME && k !== 'settings') return; if (HH_TITLES[k]) { HH_FROM = sheets.some(d => d._settings) ? 'settings' : ''; return goHH(k); } sheet(() => PAGES[k]()); };
 A.settings = () => sheet(ME ? () => PAGES.settings() : `<h2>Connect</h2><label>Backend URL (Apps Script web app)</label><input id="sUrl" value="${esc(store.get('url'))}" placeholder="https://script.google.com/macros/s/.../exec"><div class="actions"><button class="btn" data-a="connect">Connect</button></div>`);
 A.editH = id => editForm('Houses', byId('Houses', id));
