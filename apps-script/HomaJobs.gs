@@ -85,7 +85,7 @@ function homaJobClaim_(){
       // Repair the chat projection after an interrupted Sheet write.
       homaJobPublish_(j);
     });
-    if(jobs.some(function(j){return j.status==='running';})){homaJobFlush_();return null;}
+    if(jobs.filter(function(j){return j.status==='running';}).length>=3){homaJobFlush_();return null;}
     var j=jobs.filter(function(x){return x.status==='queued'&&Number(x.nextAt||0)<=now;}).sort(function(a,b){return Number(a.createdMs)-Number(b.createdMs);})[0];
     if(!j){homaJobFlush_();return null;}
     if(!homaJobAuthorized_(j.who)){homaJobPublish_(homaJobFinish_(j,'cancelled','',''));homaJobFlush_();return null;}
