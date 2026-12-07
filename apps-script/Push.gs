@@ -24,6 +24,7 @@ const PUSH_DEFAULT_BUNDLE_MIN = 5;
  */
 function pushQueue_(name, title, body, urgent) {
   name = String(name || '');
+  if(homaNotificationHidden_(name,title,body))return 'suppressed';
   const tokens = pushTokens_(name);
   if (!tokens.length) return '';
   const isUrgent = urgent === true || urgent === '1' || (urgent && typeof urgent === 'object' && (urgent.urgent === true || urgent.urgent === '1'));
@@ -51,7 +52,8 @@ function pushFlush() {
       if (!q || !q.items || !q.items.length) { props.deleteProperty(k); return; }
       if (Date.now() - q.first < pushBundleMin_(name) * 60000) return;
       props.deleteProperty(k);
-      const it = q.items;
+      const it = q.items.filter(x=>!homaNotificationHidden_(name,x.title,x.body));
+      if(!it.length)return;
       if (it.length === 1) { pushSendAll_(name, it[0].title, it[0].body, false); return; }
       const lines = it.slice(0, 6).map(x => '• ' + (x.body ? x.body : x.title));
       if (it.length > 6) lines.push('and ' + (it.length - 6) + ' more');
@@ -117,6 +119,7 @@ function pushAccess_() {
 
 /** Sends one notification to every phone the person turned push on for. Returns how many phones got it. */
 function pushSendAll_(name, title, body, urgent) {
+  if(homaNotificationHidden_(name,title,body))return 0;
   const tokens = pushTokens_(name);
   if (!tokens.length) return 0;
   const at = pushAccess_(), project = CacheService.getScriptCache().get('fcm_project') || JSON.parse(PropertiesService.getScriptProperties().getProperty('FIREBASE_SERVICE_ACCOUNT')).project_id;
