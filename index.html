@@ -715,9 +715,9 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.50 · Dec 7, 2026';
+const APP_VERSION = '17.51 · Dec 7, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
-  'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
+  'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Notepad', 'NoteEdits', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
 // Muted person colors (Outlook-style): Clara pink, Conrad green, Charlie blue, Shana purple, Paul grey.
 const PCOL = { Clara: '#c8578f', Conrad: '#3d9a62', Charlie: '#3a7fd5', Shana: '#8b62c7', Paul: '#6b7280' }, PCOL_X = ['#b07a3c', '#3e9aa6', '#a65f5f'];
@@ -3847,6 +3847,7 @@ const ANS_DRAFT = {};
 const jl = s => { try { const a = JSON.parse(s || '[]'); return Array.isArray(a) ? a : []; } catch (e) { return []; } };
 const ASK_IC = { Events: 'planner', Todos: 'todo', Activities: 'activity', Childcare: 'care', SchoolCal: 'school', HouseCards: 'house', Menus: 'meals', Recipes: 'book' };
 const askItem = ([t, id]) => { const r = byId(t, id); if (!r) return '';
+  if (t === 'Notepad') return `<div class="alert plain" data-a="noteOpen" data-v="${esc(id)}">${ic('note', 16)}<span class="grow"><b>${esc(r.title || 'Note')}</b><span class="small muted"> · Notepad</span></span>${ic('chev', 16)}</div>`;
   if (t === 'Overrides') { const [sid, k] = String(r.ref).replace('school:', '').split('|'), sch = byId('Schools', sid) || {};
     return `<div class="alert plain" data-a="schoolRide" data-v="${esc(sid + '|' + r.date + '|' + k)}">${ic('car', 16)}<span class="grow"><b>${esc((sch.short || sch.name || 'School') + ' ' + (RIDE_WORD[k] || 'run'))}</b><span class="small muted"> · ${esc(fmtDay(r.date))} · ${esc(r.pickup || 'no one')}</span></span>${ic('chev', 16)}</div>`; } const when = t === 'Childcare' ? fmtT(r.start) + '–' + fmtT(r.end) : t === 'Events' || t === 'SchoolCal' ? fmtDay(r.date) + (r.start ? ', ' + fmtT(r.start) : '') : t === 'Activities' ? actGroup(r).map(x => x.days + ' ' + fmtT(x.start)).join(' · ') : t === 'Todos' && r.due ? 'due ' + fmtDay(r.due) : '';
   return `<div class="alert plain" data-a="open" data-t="${t}" data-id="${esc(id)}" data-d="${r.date || ''}">${ic(ASK_IC[t] || 'spark', 16)}<span class="grow"><b>${esc(titleOf(t, id) || NAMES[t])}</b>${when ? `<span class="small muted"> · ${esc(when)}</span>` : ''}</span>${ic('chev', 16)}</div>`; };
@@ -3874,6 +3875,10 @@ async function assistApply(plan, meta, req) {
     catch (e) { errs.push(e.message); }
     ASSIST = null;
   }
+  // Notes Homa wrote (research, brainstorms, ideas) go into the family Notepad (17.51).
+  if ((plan.notes || []).length) { const ops = []; for (const n of plan.notes) { const id = nid(), now = stamp();
+      ops.push({ t: 'Notepad', row: { id, title: n.title, date: n.date || TODAY, body: n.body, createdBy: 'Homa', created: now, updatedBy: 'Homa', updated: now, source: 'Homa' } }, { t: 'NoteEdits', row: { id: nid(), note: id, time: now, who: 'Homa', what: 'created' } }); made.push(['Notepad', id]); }
+    try { await write(ops); } catch (e) { errs.push(e.message); } }
   // Dinners: each night goes on the menu. A dish that matches no recipe becomes a new blank recipe (fill it in later).
   if ((plan.dinners || []).length) { const ops = [], fresh = {}, newNames = [];
     const findRec = n => S.Recipes.find(r => r.name && r.status !== 'archived' && norm(r.name) === norm(n)) || fresh[norm(n)];
@@ -4585,6 +4590,7 @@ function vHome() {
     hrow('homeOpen', 'Activities', 'activity', 'Activities', grp.length ? `${grp.length} repeating, for kids and parents` : 'Repeating activities like hockey or piano') +
     hrow('homeOpen', 'contacts', 'users', 'Contacts', S.Households.length ? `${S.Households.length} households · ${S.Contacts.length} people` : 'Addresses, birthdays and kids, by household') +
     hrow('homeOpen', 'vacations', 'sun', 'Vacations', (() => { const v = S.Vacations.filter(x => (x.to || x.from) >= TODAY).sort((a, b) => a.from.localeCompare(b.from))[0]; return v ? (v.from <= TODAY ? 'Away now: ' : 'Next: ') + vacPlace(v) + ', ' + fmtDate(v.from) : 'Time away: usual plans pause'; })()) +
+    hrow('notepadOpen', '', 'note', 'Notepad', S.Notepad.length ? S.Notepad.length + ' note' + (S.Notepad.length === 1 ? '' : 's') + ' · last ' + esc(fmtDay((S.Notepad.slice().sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')))[0].updated || '').slice(0, 10))) : 'Quick notes, ideas and Homa’s research') +
     hrow('homeOpen', 'lists', 'check', 'Lists', S.Lists.length ? S.Lists.filter(r => listDone(r) < listCount(r)).length + ' open of ' + S.Lists.length : 'Checklists to share and tick off') +
     hrow('homeOpen', 'annuals', 'sun', 'Annual traditions', annSub()) +
     hrow('homeOpen', 'houses', 'house', 'House', 'Info and upkeep · ' + houses) +
@@ -4667,6 +4673,34 @@ const homaSlidersHTML = () => { const j = homaLv('jumpIn', 1, 3), i = homaLv('in
     <label>Doing things on its own: <b>${esc(HOMA_INIT[i])}</b></label><input type="range" class="homa-slider" min="0" max="2" step="1" value="${i}" data-c="homaLevel" data-k="initiative" aria-label="How much Homa does on its own">
     <div class="homa-slider-ends small muted"><span>Ask first</span><span>Take the lead</span></div>`; };
 A.homaLevel = (v, el) => { write([{ t: 'Settings', row: { id: 'app|homa.' + el.dataset.k, value: String(parseInt(v, 10) || 0) } }]); };
+// ---------- Notepad (17.51, Paul's call): shared quick notes with a title, date and text. Both parents and Homa can write them. ----------
+let NOTE = null;   // the note being edited: { id, title, date, body, base }
+const notesSorted = () => S.Notepad.slice().sort((a, b) => String(b.updated || b.created || '').localeCompare(String(a.updated || a.created || '')));
+const noteSnippet = b => String(b || '').replace(/\s+/g, ' ').trim().slice(0, 110);
+const notepadHTML = () => `<h2>Notepad</h2><div class="small muted">Quick notes, ideas and anything Homa researches for you. Both of you can edit every note.</div>
+  <div class="actions"><button class="btn" data-a="noteNew">${ic('plus', 16)}New note</button></div>` +
+  (notesSorted().map(n => `<div class="li" data-a="noteOpen" data-v="${esc(n.id)}"><div class="hicon" style="--hc:${n.source === 'Homa' ? 'var(--accent)' : '#7a6aa8'}">${ic(n.source === 'Homa' ? 'spark' : 'note')}</div><div class="grow"><div class="ti">${esc(n.title || 'Untitled')}</div><div class="small muted">${esc(fmtDay(n.date || ''))}${n.updatedBy ? ' · ' + esc(n.updatedBy) + ' ' + esc(ago(n.updated || n.created)) : ''}</div>${n.body ? `<div class="small muted np-snip">${esc(noteSnippet(n.body))}</div>` : ''}</div><span class="chev">›</span></div>`).join('') || '<div class="empty">No notes yet. Start one, or ask Homa to research something and save it here.</div>');
+A.notepadOpen = () => sheet(() => notepadHTML());
+const noteHist = id => S.NoteEdits.filter(e => e.note === id).sort((a, b) => String(b.time).localeCompare(String(a.time))).slice(0, 30);
+const noteEditHTML = () => { const n = NOTE, cur = n.id && byId('Notepad', n.id);
+  return `<h2>${n.id ? 'Note' : 'New note'}</h2>${cur && cur.source === 'Homa' ? `<div class="small muted">${ic('spark', 13)} Started by Homa</div>` : ''}
+    <label>Title</label><input id="npTitle" value="${esc(n.title)}" placeholder="e.g. Kitchen paint colors">
+    <label>Date</label><input id="npDate" type="date" value="${esc(n.date)}">
+    <label>Notes</label><textarea id="npBody" class="np-body" rows="12" placeholder="Write anything…">${esc(n.body)}</textarea>
+    <div class="actions"><button class="btn" data-a="noteSave">Save</button>${n.id ? `<button class="btn gray" data-a="noteDel">${ic('trash', 16)}Delete</button>` : ''}</div>
+    ${n.id ? `<h3>History</h3>` + (noteHist(n.id).map(e => `<div class="kv small"><span>${esc(e.who)} ${esc(e.what || 'edited')}</span>${esc(fmtDay(String(e.time).slice(0, 10)))}, ${esc(fmtT(String(e.time).slice(11, 16)))}</div>`).join('') || '<div class="small muted">No edits yet.</div>') : ''}`; };
+const noteEdit = n => { NOTE = n; const d = sheet(noteEditHTML(), 'np-sheet'); const b = d.querySelector('#npBody'); const grow = () => { b.style.height = 'auto'; b.style.height = Math.max(220, b.scrollHeight + 4) + 'px'; }; b.addEventListener('input', grow); setTimeout(grow, 0); if (!n.id) setTimeout(() => d.querySelector('#npTitle').focus(), 50); };
+A.noteNew = () => noteEdit({ id: '', title: '', date: TODAY, body: '' });
+A.noteOpen = id => { const n = byId('Notepad', id); if (!n) return toast('That note is gone.'); noteEdit({ id: n.id, title: n.title || '', date: n.date || TODAY, body: n.body || '', base: n.updated || '' }); };
+A.noteSave = async (v, el) => { const d = el.closest('dialog'), title = d.querySelector('#npTitle').value.trim(), date = d.querySelector('#npDate').value || TODAY, body = d.querySelector('#npBody').value;
+  if (!title && !body.trim()) return toast('Write a title or some notes first.');
+  const now = stamp(), cur = NOTE.id && byId('Notepad', NOTE.id), id = NOTE.id || nid(), t = title || noteSnippet(body).slice(0, 40) || 'Untitled';
+  if (cur && cur.updated && NOTE.base && cur.updated !== NOTE.base && cur.updatedBy !== ME && !confirm(cur.updatedBy + ' changed this note while you had it open. Save yours over it?')) return;
+  if (cur && cur.title === t && (cur.date || '') === date && (cur.body || '') === body) { d.close(); return; }
+  const what = !cur ? 'created' : cur.title !== t && (cur.body || '') === body ? 'renamed' : 'edited';
+  const row = cur ? { id, title: t, date, body, updatedBy: ME, updated: now } : { id, title: t, date, body, createdBy: ME, created: now, updatedBy: ME, updated: now, source: '' };
+  await write([{ t: 'Notepad', row }, { t: 'NoteEdits', row: { id: nid(), note: id, time: now, who: ME, what } }]); NOTE = null; d.close(); toast('Saved'); refresh(); };
+A.noteDel = async (v, el) => { if (!NOTE || !NOTE.id || !confirm('Delete this note for both of you?')) return; await write([{ t: 'Notepad', del: NOTE.id }].concat(S.NoteEdits.filter(e => e.note === NOTE.id).map(e => ({ t: 'NoteEdits', del: e.id })))); NOTE = null; el.closest('dialog').close(); toast('Deleted'); refresh(); };
 A.homeOpen = k => { if(k==='assistant'){A.nav('messages');return;} FABON = false; if (!ME && k !== 'settings') return; if (HH_TITLES[k]) { HH_FROM = sheets.some(d => d._settings) ? 'settings' : ''; return goHH(k); } sheet(() => PAGES[k]()); };
 A.settings = () => sheet(ME ? () => PAGES.settings() : `<h2>Connect</h2><label>Backend URL (Apps Script web app)</label><input id="sUrl" value="${esc(store.get('url'))}" placeholder="https://script.google.com/macros/s/.../exec"><div class="actions"><button class="btn" data-a="connect">Connect</button></div>`);
 A.editH = id => editForm('Houses', byId('Houses', id));
