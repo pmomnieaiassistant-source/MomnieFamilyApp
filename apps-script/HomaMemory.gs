@@ -6,7 +6,7 @@
  */
 var HOMA_MEMORY_START_='2026-12-05T00:00:00';
 var HOMA_MEMORY_AREAS_=['meals','schedule','rides','school','camps','childcare','household','gifts','reminders','routines','tasks','general'];
-function homaInternalTable_(t){return t==='homa_memory'||t==='homa_memory_log'||t==='homa_actions';}
+function homaInternalTable_(t){return t==='homa_memory'||t==='homa_memory_log'||t==='homa_actions'||t==='homa_jobs';}
 function homaMemorySafe_(text,max){
   var s=String(text||'').trim();max=max||500;
   return !!s&&s.length<=max&&!/^[=+@]/.test(s)&&!(/[\u0000-\u001f]/.test(s))&&homaCell_(s,max+100)===s

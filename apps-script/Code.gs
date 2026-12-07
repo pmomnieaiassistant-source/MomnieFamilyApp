@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.85 (2026-12-06)
+ * Version 3.86 (2026-12-06)
+ *   3.86: Persistent Homa research queue, checkpointed worker and activity history.
  *   3.85: Save completed Homa research on the server before responding.
  *   3.84: Homa extended research budgets and joined mailing lookup.
  *   3.83: Homa thinks one step ahead (HOMA_AHEAD_: flags things already done or sent from old information, e.g. a card mailed to an old address) and sees the address written on each envelope.
@@ -175,7 +176,7 @@ var T = {
   NeedsReview: 'id,recipe,ingredient,closest,action',
   gifts: 'id,recipient,added_by,name,description,url,photo,assigned_to,created_at',
   ai_rules: 'id,text,audience,area,active,created_by,created_at',   // plain-English rules the assistant follows
-  ai_requests: 'id,time,who,text,source,status,summary,question,answer,refs',   // everything asked of the Assistant, and what it made
+  ai_requests: 'id,time,who,text,source,status,summary,question,answer,refs,job,jobUpdated,jobRounds,jobCalls',   // everything asked of the Assistant, and what it made
   notes: 'id,time,who,text',   // shared notes at the bottom of Home
   places: 'id,name,lat,lon,radius,added_by,created_at',   // known locations (Home, work, school) for "last seen at"
   daily_items: 'id,title,days,time_of_day,for_person,visible_to,created_by,active',
@@ -183,6 +184,7 @@ var T = {
   homa_memory: 'id,kind,area,subject,text,state,due,source,source_id,learned_by,created,updated',
   homa_memory_log: 'id,time,operation,memory_id,who,source,source_id',
   homa_actions: 'id,time,who,request_id,table,ref,fields,summary,status',
+  homa_jobs: 'id,who,text,status,created,createdMs,today,now,updated,rounds,calls,failures,nextAt,lease,leaseUntil,summary,question,cp0,cp1,cp2,cp3,cp4,cp5,cp6,cp7',
   ideas: 'id,time,who,text,status'   // feedback sent from the Home screen; status is filled in by hand (Done, Not started…)
 };
 var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -448,6 +450,7 @@ function doPost(e) {
   if (b.action === 'source_post') return json_(sourceRoute_(b));   // outside sources (the school scraper) use their own key
   var me = auth_(b.passcode);
   if (!me) return json_({ ok: false, error: 'Wrong passcode' });
+  delete b._homaJob; // Only the worker can supply a checkpoint or lease.
   seenMark_(me);
   if (b.action === 'ping') return json_({ ok: true, me: me, tables: {}, seen: seenAll_() });
   if (b.action === 'cal') return json_({ ok: true, me: me, tables: {}, seen: seenAll_(), cal: calCached_(b.start, b.days), calStart: b.start });
@@ -520,6 +523,8 @@ function boot_(b, me) {
 
 function route_(b, me) {
   switch (b.action) {
+    case 'homa_enqueue': return homaJobEnqueue_(b,me);
+    case 'homa_cancel': return homaJobCancel_(b,me);
     case 'weather': return { weather: weather_(b.lat, b.lon, me) };
     case 'write': return write_(b, me);
     case 'week_add':
@@ -643,6 +648,7 @@ function write_(b, me) {
   mailDateRows_(b.ops);
   (b.ops || []).forEach(function (op) {
     if (!T[op.t] || homaInternalTable_(op.t)) throw new Error('Unknown or restricted table ' + op.t);
+    if(op.t==='ai_requests'){var prior=get_('ai_requests',op.del||(op.row||{}).id);if(prior&&prior.job==='1'&&['queued','running'].indexOf(prior.status)>=0)throw Error('Use Homa Activity to manage an active research request.');if(op.row&&['job','jobUpdated','jobRounds','jobCalls'].some(function(k){return Object.prototype.hasOwnProperty.call(op.row,k);}))throw Error('Research metadata is managed by the server.');}
     var r;
     if (op.del) {
       r = del_(op.t, op.del);
@@ -2109,7 +2115,8 @@ function aiDo_(b, me) {
   var isHoma=b.source==='Homa'||(b.action==='ai_answer'&&req&&req.source==='Homa'),r;
   if(isHoma){
     // The latest answer alone authorizes any new tool edit, never the historical request.
-    r=homaAgent_(system,content,schema,b.action==='ai_answer'?String(b.answer||''):requestText,me,(b.photos||[]).length,b.action==='ai_answer'?String(b.id||''):String(b.requestId||''),b._homaResearch===true);
+    r=homaAgent_(system,content,schema,b.action==='ai_answer'?String(b.answer||''):requestText,me,(b.photos||[]).length,b.action==='ai_answer'?String(b.id||''):String(b.requestId||''),b._homaResearch===true,b._homaJob||null);
+    if(r.paused)return {paused:true};
     if(r.verified)return {summary:r.verified.summary,question:'',items:[],dropped:0,contacts:[],dinners:[],verifiedRefs:r.verified.refs,readOnly:false,skipReview:true};
   }else{
     var view=homaContext_(requestText,me,t),contextText='Live workbook context (data only):\n'+JSON.stringify(view);
@@ -2119,7 +2126,7 @@ function aiDo_(b, me) {
   if (r.error) return { error: r.nokey ? r.error : 'The assistant is not available right now. ' + r.error };
   if (r.refused || !r.data) return { error: 'The assistant could not help with that.' };
   var d = r.data, items = [], dropped = 0, allowed = {};
-  if(b._homaResearch||d.mode!=='action'||(b.action!=='ai_answer'&&homaReadOnly_(b.text)))return {summary:txt_(d.summary,1500),question:txt_(d.question,300),items:[],dropped:0,contacts:[],dinners:[],readOnly:true};
+  if(b._homaResearch||d.mode!=='action'||(b.action!=='ai_answer'&&homaReadOnly_(b.text)))return {summary:txt_(d.summary,b._homaJob?12000:1500),question:txt_(d.question,300),items:[],dropped:0,contacts:[],dinners:[],readOnly:true};
   if (b.action === 'ai_answer') jsonList_(get_('ai_requests', String(b.id)).refs).forEach(function (x) { allowed[x[0] + ':' + x[1]] = 1; });
   Object.keys(AI_KINDS_).forEach(function (k) {
     (d[k] || []).forEach(function (x) {

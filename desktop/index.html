@@ -685,7 +685,7 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.40 desktop preview · Dec 6, 2026';
+const APP_VERSION = '17.41 desktop preview · Dec 6, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -3869,8 +3869,10 @@ document.addEventListener('input', e => { if (e.target.dataset && e.target.datas
 /** One request as a back-and-forth: what you said (right), what it did or asks (left), with an answer box when it has a question. */
 function askChat(q, compact) { const refs = jl(q.refs).filter(([t, id]) => byId(t, id)), mine = q.who === ME, busy = ASK_BUSY === q.id;
   const said = `<div class="bub me"><div class="small muted">${esc(q.who === ME ? 'You' : q.who)} · ${ago(q.time)}${q.source && !compact ? ' · from ' + esc(q.source) : ''}</div>${esc(q.text)}</div>`;
-  const reply = q.status === 'question' ? `<b>Question:</b> ${esc(q.question)}` : q.status === 'error' ? `<b>Couldn't do it.</b> ${esc(q.summary)}` : esc(q.summary || 'Done.');
+  const jobActive=q.job==='1'&&['queued','running'].includes(q.status);
+  const reply = jobActive ? `<div class="hj-chat-status" role="status"><span class="b3-dots"><i></i><i></i><i></i></span> <b>${q.status==='queued'?'Queued':'Researching'}</b></div><div>${esc(q.summary)}</div><div class="small muted">${Number(q.jobRounds)||0} research rounds · ${Number(q.jobCalls)||0} tool calls</div>` : q.status === 'question' ? `<b>Question:</b> ${esc(q.question)}` : q.status === 'error' ? `<b>Couldn't do it.</b> ${esc(q.summary)}` : esc(q.summary || 'Done.');
   return (compact ? '' : said) + `<div class="bub ai"><div class="small muted">${ic('spark', 13)} Assistant${q.status === 'cleared' ? ' · settled' : ''}</div>${reply}
+    ${jobActive?`<div class="actions"><button class="btn gray sm" data-a="homaJobs">Homa activity</button>${mine?`<button class="btn gray sm" data-a="homaCancelJob" data-v="${esc(q.id)}">Cancel</button>`:''}</div>`:''}
     ${refs.length ? `<div class="stack">${refs.map(askItem).join('')}</div>` : ''}
     ${q.status === 'question' && q.question ? (mine ? `<textarea data-askans="${q.id}" rows="2" placeholder="Your answer">${esc(ANS_DRAFT[q.id] || '')}</textarea><div class="actions" style="margin-top:6px"><button class="btn sm" data-a="askAnswer" data-v="${q.id}" ${busy ? 'disabled' : ''}>${busy ? 'Working on it…' : 'Answer'}</button></div>` : `<div class="small muted" style="margin-top:4px">Waiting on ${esc(q.who)}</div>`) : ''}
     ${q.answer ? `<div class="small muted" style="margin-top:4px">You answered: “${esc(q.answer)}”</div>` : ''}</div>`; }
@@ -3884,11 +3886,29 @@ function assistantPage(back) { const qs = S.ai_requests.slice().sort((a, b) => (
 A.askPhoto = () => { const inp = document.createElement('input'); inp.type = 'file'; inp.accept = 'image/*'; inp.multiple = true;
   inp.onchange = async () => { for (const f of [...inp.files].slice(0, 3 - ASK_PICS.length)) { try { ASK_PICS.push(await shrinkPhoto(f)); } catch (e) { toast(e.message); } } refresh(); }; inp.click(); };
 A.askPicDrop = v => { ASK_PICS.splice(+v, 1); refresh(); };
+
+function homaJobsHTML(){
+  const all=S.ai_requests.filter(q=>q.job==='1').sort((a,b)=>String(b.time||'').localeCompare(String(a.time||''))),active=all.filter(q=>['queued','running'].includes(q.status)),past=all.filter(q=>!active.includes(q));
+  const card=q=>{const pending=['queued','running'].includes(q.status),labels={running:'Researching',queued:'Queued',done:'Complete',question:'Needs your reply',error:'Needs attention',cancelled:'Cancelled',cleared:'Settled'};return `<div class="hj-row"><div class="hj-line"><span class="hj-symbol">${ic(pending?'spark':q.status==='error'?'info':q.status==='cancelled'?'close':'check',18)}</span><div class="grow"><b>${esc(q.text)}</b><div class="small muted">${esc(q.who)} · ${esc(ago(q.time))}</div></div><span class="hj-status ${pending?'pending':q.status==='error'?'bad':''}">${esc(labels[q.status]||q.status)}</span></div><div class="hj-summary">${esc(pending?q.summary||'Waiting to start':q.summary||q.question||'')}</div>${pending?`<div class="small muted">${Number(q.jobRounds)||0} research rounds · ${Number(q.jobCalls)||0} tool calls</div>`:''}<div class="hj-actions">${pending&&q.who===ME?`<button class="btn gray sm" data-a="homaCancelJob" data-v="${esc(q.id)}">Cancel research</button>`:''}${!pending?`<button class="btn gray sm" data-a="homaViewJob" data-v="${esc(q.id)}">${q.status==='done'||q.status==='question'?'View answer':'View details'}</button>`:''}</div></div>`;};
+  return `<div class="hj-view"><div class="hj-heading">${ic('spark',24)}<div><h2>Homa activity</h2><div class="small muted">Research continues on the server, even when you leave chat.</div></div></div><div class="hj-metrics"><div><strong>${active.length}</strong><span>In progress</span></div><div><strong>${past.filter(q=>['done','question','cleared'].includes(q.status)).length}</strong><span>Completed</span></div></div><h3>In progress</h3>${active.map(card).join('')||'<div class="small muted">No research in progress.</div>'}<h3>Recent research</h3>${past.slice(0,20).map(card).join('')||'<div class="small muted">No completed research yet.</div>'}</div>`;
+}
+A.homaJobs=()=>{if(aiCanUse())sheet(homaJobsHTML,'homa-jobs-sheet');};
+A.homaCancelJob=async id=>{if(!confirm('Cancel this research request?'))return;try{await api('homa_cancel',{id});refresh();}catch(e){toast(e.message);}};
+A.homaViewJob=id=>{const q=byId('ai_requests',id);if(q&&aiCanUse())sheet(()=>{const r=byId('ai_requests',id);return r?`<h2>Research answer</h2>${askChat(r)}`:null;},'homa-jobs-sheet');};
+
+let ASK_QUEUE_RETRY=null;
 A.askSend = async (src, quiet) => { const text = ASK_DRAFT.trim(), pics = ASK_PICS.slice(); const fail=error=>{if(quiet!==true)toast(error);return {ok:false,error};}; if (text.length < 4 && !pics.length) return fail('Tell the assistant what you need.'); if (ASK_BUSY) return fail('Homa is already working on a request.');
   ASK_BUSY = 'new'; let completed=false; try { refresh();
-    const r = await api('ai_do', { text, photos: pics, source: src, today: TODAY, now: nowHM() }), plan = r.plan || {};
+  const requestId=nid()+nid()+nid();
+    if((src==='Homa'||src==='Shared Assistant')&&!pics.length){
+      const id=ASK_QUEUE_RETRY&&ASK_QUEUE_RETRY.who===ME&&ASK_QUEUE_RETRY.text===text?ASK_QUEUE_RETRY.id:requestId;
+      ASK_QUEUE_RETRY={who:ME,text,id};const job=await api('homa_enqueue',{text,requestId:id});
+      ASK_QUEUE_RETRY=null;
+      if(job.queued){ASK_DRAFT='';ASK_PICS=[];ASK_LAST=id;completed=true;return {ok:true,queued:true};}
+    }
+    const r = await api('ai_do', { text, photos: pics, source: src, today: TODAY, now: nowHM(), requestId }), plan = r.plan || {};
     if (plan.error) return fail(plan.error); else { const said = text || (pics.length === 1 ? '(sent a photo)' : '(sent ' + pics.length + ' photos)');
-      const meta = { text: said, source: src }; await assistApply(plan, meta); ASK_DRAFT = ''; ASK_PICS = []; completed=true; aiConvoSoon();
+      const meta = { text: said, source: src, requestId }; if(plan.savedRequestId===requestId&&byId('ai_requests',requestId)){meta.made=[];}else await assistApply(plan, meta); ASK_DRAFT = ''; ASK_PICS = []; completed=true; aiConvoSoon();
       ASK_LAST = (S.ai_requests.filter(q => q.who === ME).sort((a, b) => (b.time || '').localeCompare(a.time || ''))[0] || {}).id || '';
       // The photos it worked from go on everything it made, as a comment (a photo a contact came from goes on that household instead).
       const forContacts = new Set((plan.contacts || []).map(c => (c.photo || 0) - 1).filter(i => i >= 0)), rest = pics.filter((p, i) => !forContacts.has(i));

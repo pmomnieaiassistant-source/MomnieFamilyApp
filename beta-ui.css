@@ -561,3 +561,10 @@ nav.bottom button[data-v="messages"].on>.ic{background:#294679;color:white}
 
 /* Keep failed Homa requests visible until the next attempt. */
 .homa-compose-hint.homa-failed{color:var(--red);font-weight:600;white-space:normal;overflow-wrap:anywhere;text-align:left;padding:6px 10px;line-height:1.4}
+
+/* Durable Homa research activity */
+.hj-view{display:grid;gap:12px}.hj-heading,.hj-line{display:flex;align-items:center;gap:10px}.hj-heading h2{margin:0;font-size:23px}.hj-heading>.ic{color:var(--accent);flex:none}.hj-view h3{font-size:16px;margin:5px 0 0}
+.hj-metrics{display:grid;grid-template-columns:1fr 1fr;gap:8px}.hj-metrics>div{padding:13px;border-radius:14px;background:var(--soft)}.hj-metrics strong{font-size:28px;display:block;line-height:1.1}.hj-metrics span{font-size:12px;color:var(--muted)}
+.hj-row{border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:8px;min-width:0}.hj-line{align-items:flex-start}.hj-line .grow{min-width:0;overflow-wrap:anywhere}.hj-symbol{flex:none;background:var(--accsoft);color:var(--accent);border-radius:10px;width:34px;height:34px;display:grid;place-items:center}
+.hj-status{font-size:11px;font-weight:650;color:var(--green);white-space:nowrap}.hj-status.pending{color:var(--accent)}.hj-status.bad{color:var(--red)}.hj-summary{font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}.hj-actions{display:flex;justify-content:flex-end;gap:8px}.hj-chat-status{display:flex;align-items:center;gap:8px;color:var(--accent);margin-bottom:5px}
+@media(max-width:360px){.hj-line{flex-wrap:wrap}.hj-status{margin-left:44px}}
