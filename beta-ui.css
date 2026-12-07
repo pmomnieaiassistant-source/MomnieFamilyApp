@@ -581,3 +581,6 @@ nav.bottom button[data-v="messages"].on>.ic{background:#294679;color:white}
 /* Homa sliders */
 input.homa-slider{width:100%!important;height:28px!important;margin:6px 0 0!important;padding:0!important;border:0!important;background:transparent!important;box-shadow:none!important;-webkit-appearance:auto;appearance:auto;accent-color:var(--b2-blue)}
 .homa-slider-ends{display:flex;justify-content:space-between;margin-bottom:10px}
+/* Notepad (17.51) */
+.np-snip{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.np-sheet textarea.np-body{min-height:220px;line-height:1.45;font-size:16px;resize:vertical}

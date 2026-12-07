@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.95 (2026-12-07)
+ * Version 3.96 (2026-12-07)
+ *   3.96: Family Notepad (Notepad + NoteEdits tabs). Homa can save research, brainstorms and notes there (ai_do notes) and reads it.
  *   3.95: Private mode (PrivateMessages: Paul and Shana only, never readable by Homa). Tagging a parent no longer keeps Homa out. Homa settings sliders: jump in (app|homa.jumpIn 0-3) and initiative (app|homa.initiative 0-2); Homa may comment (say) or act directly.
  *   3.94: Queue conversational questions, simplify read-only answers and recover interrupted submissions.
  *   3.93: Homa reads kid and caretaker tags (@Lina) as who a message is about, not as "stay out" (HOMA_TAGS_).
@@ -175,6 +176,8 @@ var T = {
   Quotes: 'id,quote,author,lastShown',
   Memories: 'id,date,note,photo',
   Updates: 'id,date,title,message,hiddenFrom,label',   // label: optional heading over a splash screen, e.g. "A bit from Paul"
+  Notepad: 'id,title,date,body,createdBy,created,updatedBy,updated,source',   // 3.96 the family Notepad: quick notes, research and brainstorms (people or Homa); source 'Homa' when Homa wrote it
+  NoteEdits: 'id,note,time,who,what',   // who changed a note and when (created / edited / renamed)
   PrivateMessages: 'id,time,from,text',   // private mode (3.95): only Paul and Shana see these; never in Homa's readable tables, so Homa cannot see them
   Messages: 'id,time,from,text,tags,visibility,pinUntil,urgent,resolved,resolvedBy,kind,answerType,options,stack,stackIdx,ref',   // kind 'question': answerType yesno / time / choice / text; stack: posts that share a stack id show as one pile of cards (stackIdx = card order)
   Activity: 'id,time,who,type,text,amount,table,ref,cat,audience,state,subject,stack,stackIdx',   // audience: who sees an AI assistant note; state: 'cleared' = the assistant retired it; stack, stackIdx: as in Messages
@@ -2024,6 +2027,11 @@ function houseClean_(x) {
   if (e.kind === 'upkeep' && !e.everyMonths) e.everyMonths = '12';
   return e.title ? e : null;
 }
+/** Notes Homa wants to save to the Notepad (3.96): at most 3 per request; the app saves them as new notes. */
+function noteClean_(list, t) {
+  return (Array.isArray(list) ? list : []).slice(0, 3).map(function (x) { var title = txt_(x && x.title, 120), body = String(x && x.body || '').slice(0, 20000).trim();
+    return title && body ? { title: title, date: isDate_(x.date) ? x.date : t, body: body } : null; }).filter(Boolean);
+}
 var AI_KINDS_ = { events: ['Events', evClean_], todos: ['Todos', todoClean_], activities: ['Activities', actClean_], caretaker: ['Childcare', careClean_], schooldays: ['SchoolCal', schoolClean_], housecards: ['HouseCards', houseClean_] };
 // Homa's live workbook view: every app table (Paul's call, 3.78), including the address book and gift ideas.
 // Never arbitrary Settings values or file bytes; items one parent keeps private stay out of the shared chat.
@@ -2069,7 +2077,8 @@ var HOMA_READ_FIELDS_ = {
   Households:'id,style,addressee,family,together,formal,superformal,street,street2,city,state,zip,country,company,tags,notes,confirmedOn,updatedOn,anniversary',
   Contacts:'id,household,title,first,last,role,phone,email,birthday,notes',
   gifts:'id,recipient,added_by,name,description,url,assigned_to,created_at', ideas:'id,time,who,text,status',
-  NeedsReview:'id,recipe,ingredient,closest,action'
+  NeedsReview:'id,recipe,ingredient,closest,action',
+  Notepad:'id,title,date,body,createdBy,created,updatedBy,updated,source'
 };
 var HOMA_FOCUS_ = {
   Events:/calendar|schedule|event|appointment|plan|today|tomorrow|week|weekend/i, SchoolCal:/school|break|holiday|dismissal|schedule/i,
@@ -2165,7 +2174,8 @@ function aiDo_(b, me) {
     caretaker: { type: 'array', items: obj(str(['task', 'place', 'kids', 'date', 'start', 'end', 'roster', 'notes'])) },
     schooldays: { type: 'array', items: obj(str(['schoolId', 'title', 'kind', 'date', 'endDate', 'start', 'end', 'notes'])) },
     housecards: { type: 'array', items: obj(str(['house', 'kind', 'title', 'body', 'everyMonths', 'nextDue'])) }, contacts: CONTACT_HH_(),
-    dinners: { type: 'array', items: obj({ date: S, recipeId: S, newRecipe: S, note: S }) } });
+    dinners: { type: 'array', items: obj({ date: S, recipeId: S, newRecipe: S, note: S }) },
+    notes: { type: 'array', items: obj({ title: S, date: S, body: S }) } });
   var fam = rows_('People').map(function (p) { var sc = p.schoolId ? get_('Schools', p.schoolId) : null; return p.name + (p.kind === 'kid' ? ' (kid' + (sc ? ', ' + (sc.short || sc.name) : '') + ')' : ''); });
   var setup = 'Family: ' + fam.join(', ') + '. Caretakers: ' + (rows_('Caretakers').map(function (c) { return c.name; }).join(', ') || 'none') + '. Ride options: ' + rides_().join(', ') + '.\n' +
     'Schools (schoolId: name): ' + (rows_('Schools').map(function (x) { return x.id + ': ' + x.name; }).join('; ') || 'none') + '. To-do types (type id: name): ' + rows_('TodoTypes').map(function (x) { return x.id + ': ' + x.name; }).join('; ') + '. Houses: Boston, Cape.\n' +
@@ -2173,6 +2183,7 @@ function aiDo_(b, me) {
     'The person asking is ' + me + ' ("I", "me", "my"). Today is ' + nice_(t) + ' (' + t + ')' + (now ? ', time ' + now : '') + '. They asked from: ' + txt_(b.source || 'the app', 60) + '.\n';
   var rules = 'What each list is for: events = one-time plans (category School, Work, Kids, Family, or Medical for doctor, dentist, therapy and other medical appointments, a kid\'s included); activities = things that repeat weekly (lessons, sports, clubs), with a slot per day; todos = tasks and bills (type "bill" needs an amount; repeat is like "1 month" or "6 months"); ' +
     'caretaker = asking a babysitter or caretaker to babysit, pick up or bring kids somewhere (task: babysit, pick up or bring to; roster: Boston or Cape); schooldays = school calendar entries (kind: off = no school, half = half day with end = dismissal time, event = school is on); housecards = house info or upkeep that repeats every N months; ' +
+    'notes = the family Notepad (new notes only). When asked to research, brainstorm, compare options, plan something open-ended or take notes, or when your answer is reference material worth keeping (options, ideas, findings, a plan), save it as one note: a short title, date = today unless it is about a specific day, and body in plain text (blank line between paragraphs, "- " for bullet points, with sources or prices where you have them). Say so in the summary, e.g. "Saved 6 kitchen paint ideas to the Notepad." No note for short answers or simple app items. Notes may be made in any mode, including answers.\n' +
     'dinners = what the family is eating for dinner on a night ("tacos Monday, salmon Tuesday", a week of dinners): one entry per night with its date. recipeId: the recipe from the list above when it is clearly the same dish ("tacos" matches "Chicken Tacos"); otherwise recipeId "" and newRecipe = a short, nicely capitalised name for the dish (e.g. "Shrimp Scampi"). For nights that are not a dish to cook (eating out, takeout, leftovers, at Grandma\'s, fend for yourself) use note (e.g. "Eating out") with recipeId and newRecipe "". A day named without a date means the next one from today (today counts); "next week" means the week after this one. Dinners go only in dinners, never in events or todos. ' +
     'contacts = the family\'s address book: someone moved, a new or changed cell or email, a birthday, a new family to add, a holiday card or envelope with a return address. The address book is in the data for answering questions; for a change, report who and what was said, and the app will match it and let them check. ' + CONTACT_RULES_ + '\n' + HOMA_AHEAD_ + '\n' + HOMA_TAGS_ + '\n' +
     'Photos may be attached (a flier, an invitation, a schedule, a card or envelope): read them like typed text and make the items they describe.\n' +
@@ -2211,7 +2222,7 @@ function aiDo_(b, me) {
   if (r.error) return { error: r.nokey ? r.error : 'The assistant is not available right now. ' + r.error };
   if (r.refused || !r.data) return { error: 'The assistant could not help with that.' };
   var d = r.data, items = [], dropped = 0, allowed = {};
-  if(b._homaResearch||d.mode!=='action'||(b.action!=='ai_answer'&&homaReadOnly_(b.text)))return {summary:txt_(d.summary,b._homaJob?12000:1500),question:txt_(d.question,300),items:[],dropped:0,contacts:[],dinners:[],readOnly:true};
+  if(b._homaResearch||d.mode!=='action'||(b.action!=='ai_answer'&&homaReadOnly_(b.text)))return {summary:txt_(d.summary,b._homaJob?12000:1500),question:txt_(d.question,300),items:[],dropped:0,contacts:[],dinners:[],notes:noteClean_(d.notes,t),readOnly:true};
   if (b.action === 'ai_answer') jsonList_(get_('ai_requests', String(b.id)).refs).forEach(function (x) { allowed[x[0] + ':' + x[1]] = 1; });
   Object.keys(AI_KINDS_).forEach(function (k) {
     (d[k] || []).forEach(function (x) {
@@ -2227,7 +2238,7 @@ function aiDo_(b, me) {
   var dinners = (d.dinners || []).slice(0, 21).map(function (x) {
     var rid = recIds[String(x.recipeId || '')] ? String(x.recipeId) : '', nr = rid ? '' : txt_(x.newRecipe, 80), note = rid || nr ? '' : txt_(x.note, 80);
     return isDate_(x.date) && (rid || nr || note) ? { date: x.date, recipeId: rid, newRecipe: nr, note: note } : null; }).filter(Boolean);
-  return { summary: txt_(d.summary, 300), question: txt_(d.question, 300), items: items, dropped: dropped, contacts: contacts, dinners: dinners };
+  return { summary: txt_(d.summary, 300), question: txt_(d.question, 300), items: items, dropped: dropped, contacts: contacts, dinners: dinners, notes: b.action === 'ai_answer' ? [] : noteClean_(d.notes, t) };
 }
 // ---------- The Assistant reads conversations ----------
 /** Momnie Beta "Close the Loop": reads Paul and Shana's in-app messages and replies (only those sent after each person
