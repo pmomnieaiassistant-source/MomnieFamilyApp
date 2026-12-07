@@ -3959,20 +3959,59 @@ async function homaRecoverPending(){
  finally{HOMA_RECOVERING=false;}
 }
 
-A.askSend = async (src, quiet, thread='') => { const text = ASK_DRAFT.trim(), pics = ASK_PICS.slice(); const fail=error=>{if(quiet!==true)toast(error);return {ok:false,error};}; if (!text.length && !pics.length) return fail('Tell the assistant what you need.'); if (ASK_BUSY||HOMA_RECOVERING) return fail('Homa is already accepting a request.');
+// Solo chat submissions have independent queue receipts; only legacy write/apply
+// operations are serialized because those use shared UI save state.
+const HOMA_SOLO_SENDS=new Set();
+let HOMA_SOLO_FALLBACK=Promise.resolve();
+function homaSoloPendingKey(){return 'homa.solo.pending.v1.'+ME;}
+function homaSoloPendingRead(){try{const a=JSON.parse(store.get(homaSoloPendingKey())||'[]');return Array.isArray(a)?a.filter(x=>x.who===ME&&typeof x.text==='string'&&/^solo_[a-zA-Z0-9]{12}_[a-zA-Z0-9_-]+$/.test(x.id)):[];}catch(_){return [];}}
+function homaSoloPendingSet(p,remove=false){const a=homaSoloPendingRead().filter(x=>x.id!==p.id);if(!remove)a.push(p);store.set(homaSoloPendingKey(),JSON.stringify(a));}
+async function homaSoloRecover(){
+  if(!ME||!aiCanUse())return;
+  for(const p of homaSoloPendingRead()){
+    const thread=p.id.split('_')[1];if(HOMA_SOLO_SENDS.has(thread))continue;
+    if(byId('ai_requests',p.id)){homaSoloPendingSet(p,true);continue;}
+    HOMA_SOLO_SENDS.add(thread);
+    try{const job=await api('homa_enqueue',{text:p.text,requestId:p.id});if(job.queued){homaSoloPendingSet(p,true);refresh();}else{homaSoloPendingSet(p,true);toast('A previous Homa message was not queued. Open its conversation and resend if needed.');}}
+    catch(e){if(e.serverRejected){homaSoloPendingSet(p,true);toast(e.message);}}
+    finally{HOMA_SOLO_SENDS.delete(thread);}
+  }
+}
+A.homaSoloSend=async(thread,text,pics)=>{
+  if(!/^[a-zA-Z0-9]{12}$/.test(thread))return {ok:false,error:'Invalid conversation.'};
+  if(HOMA_SOLO_SENDS.has(thread))return {ok:false,error:'This conversation is still accepting a message.'};
+  HOMA_SOLO_SENDS.add(thread);
+  const owner=ME;
+  try{
+    let requestId='solo_'+thread+'_'+nid()+nid()+nid();
+    if(!pics.length){
+      const existing=homaSoloPendingRead().find(x=>x.id.split('_')[1]===thread);
+      if(existing&&existing.text!==text)return {ok:false,error:'This chat has a message awaiting confirmation. Refresh before resending.'};
+      const p=existing||{who:owner,text,id:requestId};requestId=p.id;homaSoloPendingSet(p);
+      let job;
+      try{job=await api('homa_enqueue',{text,requestId});}catch(e){if(e.serverRejected)homaSoloPendingSet(p,true);throw e;}
+      homaSoloPendingSet(p,true);
+      if(job.queued)return {ok:true,queued:!job.captured,captured:!!job.captured};
+    }
+    const send=async()=>{for(let i=0;(ASK_BUSY||HOMA_RECOVERING)&&i<900;i++)await new Promise(resolve=>setTimeout(resolve,200));if(owner!==ME)return {ok:false,error:'The signed-in account changed.'};return A.askSend('Homa',true,thread,{text,pics,requestId,skipEnqueue:true});};
+    const operation=HOMA_SOLO_FALLBACK.then(send,send);HOMA_SOLO_FALLBACK=operation.catch(()=>{});return await operation;
+  }catch(e){return {ok:false,error:String(e.message||'Homa could not finish this request.')};}
+  finally{HOMA_SOLO_SENDS.delete(thread);}
+};
+A.askSend = async (src, quiet, thread='', payload=null) => { const text = (payload?payload.text:ASK_DRAFT).trim(), pics = (payload?payload.pics:ASK_PICS).slice(); const fail=error=>{if(quiet!==true)toast(error);return {ok:false,error};}; if (!text.length && !pics.length) return fail('Tell the assistant what you need.'); if (ASK_BUSY||HOMA_RECOVERING) return fail('Homa is already accepting a request.');
   ASK_BUSY = 'new'; let completed=false; try { refresh();
-  const requestId=(thread?'solo_'+thread+'_':'')+nid()+nid()+nid();
-    if((src==='Homa'||src==='Shared Assistant')&&!pics.length){
+  const requestId=payload?.requestId||(thread?'solo_'+thread+'_':'')+nid()+nid()+nid();
+    if(!payload?.skipEnqueue&&(src==='Homa'||src==='Shared Assistant')&&!pics.length){
       const pending=homaPendingRead();if(pending&&(pending.text!==text||(pending.id.match(/^solo_([a-zA-Z0-9]{12})_/)||[])[1]!== (thread||undefined))){await homaRecoverPending();return fail('A previous message is awaiting confirmation. Refresh Homa before sending another.');}
       const id=pending?.id||requestId;
       homaPendingSave({who:ME,text,id});let job;
       try{job=await api('homa_enqueue',{text,requestId:id});}catch(e){if(e.serverRejected)homaPendingSave(null);throw e;}
       homaPendingSave(null);
-      if(job.queued){ASK_DRAFT='';ASK_PICS=[];ASK_LAST=id;completed=true;return {ok:true,queued:!job.captured,captured:!!job.captured};}
+      if(job.queued){if(!payload){ASK_DRAFT='';ASK_PICS=[];}ASK_LAST=id;completed=true;return {ok:true,queued:!job.captured,captured:!!job.captured};}
     }
     const r = await api('ai_do', { text, photos: pics, source: src, today: TODAY, now: nowHM(), requestId }), plan = r.plan || {};
     if (plan.error) return fail(plan.error); else { const said = text || (pics.length === 1 ? '(sent a photo)' : '(sent ' + pics.length + ' photos)');
-      const meta = { text: said, source: src, requestId }; if(plan.savedRequestId===requestId&&byId('ai_requests',requestId)){meta.made=[];}else await assistApply(plan, meta); ASK_DRAFT = ''; ASK_PICS = []; completed=true; if(!plan.readOnly&&!plan.skipReview)aiConvoSoon();
+      const meta = { text: said, source: src, requestId }; if(plan.savedRequestId===requestId&&byId('ai_requests',requestId)){meta.made=[];}else await assistApply(plan, meta); if(!payload){ASK_DRAFT = ''; ASK_PICS = [];} completed=true; if(!plan.readOnly&&!plan.skipReview)aiConvoSoon();
       ASK_LAST = (S.ai_requests.filter(q => q.who === ME).sort((a, b) => (b.time || '').localeCompare(a.time || ''))[0] || {}).id || '';
       // The photos it worked from go on everything it made, as a comment (a photo a contact came from goes on that household instead).
       const forContacts = new Set((plan.contacts || []).map(c => (c.photo || 0) - 1).filter(i => i >= 0)), rest = pics.filter((p, i) => !forContacts.has(i));
@@ -4790,7 +4829,7 @@ function geo(force) {
 }
 let lastLoad = 0, loading = null, betaBootError = '';
 async function load() { betaBootError = ''; TODAY = ymd(new Date()); let loc = {}; try { loc = JSON.parse(store.get('loc') || '{}'); } catch (e) {}
-  if (!loading) loading = api('boot', { lat: loc.lat, lon: loc.lon }).finally(() => { loading = null; }); await loading; lastLoad = Date.now(); refresh(); void homaRecoverPending(); }
+  if (!loading) loading = api('boot', { lat: loc.lat, lon: loc.lon }).finally(() => { loading = null; }); await loading; lastLoad = Date.now(); refresh(); void homaRecoverPending(); void homaSoloRecover(); }
 function noKey(bad) { clearTimeout(cacheT); ME = ''; TABLES.forEach(t => S[t] = []); CAL = []; WX = null; render();
   $('view').innerHTML = `<div class="empty"><div style="margin-bottom:10px">${ic('key', 34)}</div><b>${bad ? 'This link no longer works' : 'Open your personal link'}</b><br><br>Each of us has our own Momnie Family link. Open it in Safari on this phone, then tap Share, then Add to Home Screen.${bad ? '<br><br>Ask Paul for a new link.' : ''}</div>`; }
 async function boot() {
