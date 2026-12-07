@@ -208,7 +208,7 @@
   const canSend=()=>!!(B.draft.trim()||B.files.length);
   const picsHTML=()=>B.files.length?'<div class="b3-pics">'+B.files.map((f,i)=>'<span class="b3-pic"><img src="'+esc(f.url)+'" alt="Photo '+(i+1)+'"><button type="button" data-a="betaPicDrop" data-v="'+i+'" aria-label="Remove photo">×</button></span>').join('')+'</div>':'';
   const clearPics=()=>{B.files.forEach(x=>URL.revokeObjectURL(x.url));B.files=[];};
-  A.betaPhoto=()=>{if(B.files.length>=3)return toast('Up to 3 photos at a time.');const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.multiple=true;inp.onchange=()=>{for(const f of [...inp.files].slice(0,3-B.files.length))B.files.push({file:f,url:URL.createObjectURL(f)});render();};inp.click();};
+  A.betaPhoto=()=>{if(B.files.length>=3)return toast('Up to 3 photos at a time.');const inp=document.createElement('input');inp.type='file';inp.accept='image/*';inp.multiple=true;inp.onchange=()=>{for(const f of [...inp.files].slice(0,3-B.files.length))B.files.push({file:f,url:URL.createObjectURL(f)});render();};inp.style.cssText='position:fixed;left:0;bottom:0;width:1px;height:1px;opacity:0;';document.body.appendChild(inp);inp.addEventListener('change',()=>inp.remove(),{once:true});inp.addEventListener('cancel',()=>inp.remove(),{once:true});inp.click();};
   A.betaPicDrop=v=>{const x=B.files.splice(+v,1)[0];if(x)URL.revokeObjectURL(x.url);render();};
   const homaCommand=t=>{const s=String(t||''),m=s.match(/^\s*@?homa(?:[\s,:]+)([\s\S]+)$/i);if(m)return m[1].trim();return /(?:^|[^\w@])@homa\b/i.test(s)?s.replace(/@homa\b[,:]?\s*/ig,' ').replace(/\s{2,}/g,' ').replace(/\s+([?.!,])/g,'$1').trim():'';};   // "Homa, …" at the start, or @Homa anywhere
   // Small, predictable first set of conversational controls. All other direct
@@ -250,7 +250,7 @@
   const originalMessageSave=SAVE.Messages;
   const chatScroll=()=>$('view').querySelector('.beta-thread');
   const chatBottom=()=>{const t=chatScroll();if(!t)return;t.scrollTop=t.scrollHeight;requestAnimationFrame(()=>{const u=chatScroll();if(u&&chatPinned)u.scrollTop=u.scrollHeight;});};
-  A.betaSend=async()=>{const t=B.draft.trim(),files=B.files.slice();if((!t&&!files.length)||B.busy)return;const follow=!B.priv&&!B.reply&&aiCanUse()&&homaOpenQuestion()&&(!t||!/^(?:@(?!homa\b)|(?:new topic|unrelated)\b)/i.test(t)),command=homaCommand(t)||(follow?t:''),tagged=!!follow||!!command||/^\s*@?homa\s*[,:]?\s*$/i.test(t)||/(?:^|[^\w@])@homa\b/i.test(t);if(tagged&&!aiCanUse())return toast('Homa requests are not enabled for your account.');
+  A.betaSend=async()=>{const t=B.draft.trim(),files=B.files.slice();if((!t&&!files.length)||B.busy)return;const follow=!B.priv&&!B.reply&&aiCanUse()&&homaOpenQuestion()&&(!t||!/^(?:@(?!homa\b)|(?:new topic|unrelated)\b)/i.test(t)),command=homaCommand(t)||(follow?(t||'Please read the attached photos in the context of my latest request.'):(!B.priv&&!B.reply&&aiCanUse()&&HOMA_CHAT_TESTING&&files.length&&!t?'Please read these attached photos.':'')),tagged=!!follow||!!command||/^\s*@?homa\s*[,:]?\s*$/i.test(t)||/(?:^|[^\w@])@homa\b/i.test(t);if(tagged&&!aiCanUse())return toast('Homa requests are not enabled for your account.');
     if(B.priv){if(files.length)return toast('Photos can’t be sent privately yet. Remove the photo or turn off private mode.');if(tagged)return toast('Private messages don’t go to Homa. Turn off private mode (the lock) to ask Homa.');
       const id=nid(),when=stamp();B.draft='';B.reply='';chatPinned=true;noteSend(when);chatLiveSend({id,kind:'p',from:ME,text:t,time:when});
       try{await write([{t:'PrivateMessages',row:{id,time:when,from:ME,text:t},log:L('message','sent you a private message','convo',{table:'PrivateMessages',ref:id})}],{notify:'on'});}catch(e){B.draft=t;toast(e.message||'Could not send');}
@@ -264,7 +264,7 @@
         if(B.pending.length){if(!B.draft)B.draft=oldDraft;toast('Homa is still accepting your last message.');return;}
         // Show the message right away; Homa works on it in the background while the chat stays usable.
         const p={id:nid(),text:t||'(sent a photo)',time:when,urls:files.map(f=>f.url)};B.pending.push(p);if(!HOMA_CHAT_TESTING)chatLiveSend({id:p.id,kind:'h',from:ME,text:p.text,time:when});B.files=[];chatPinned=true;render();requestAnimationFrame(chatBottom);
-        (async()=>{let ok=false,error='';try{const pics=[];for(const f of files){try{pics.push(await shrinkPhoto(f.file));}catch(e){toast(e.message);}}ok=await homaDirect(command,t||'(sent a photo)',pics);}catch(e){error=String(e.message||'Homa could not complete this request.').slice(0,500);}
+        (async()=>{let ok=false,error='';try{const pics=[];for(const f of files){pics.push(await shrinkPhoto(f.file));}ok=await homaDirect(command,t||'(sent a photo)',pics);}catch(e){error=String(e.message||'Homa could not complete this request.').slice(0,500);}
           finally{B.pending=B.pending.filter(x=>x!==p);if(ok)files.forEach(x=>URL.revokeObjectURL(x.url));else{const restored=!B.draft;if(restored)B.draft=oldDraft;if(!B.files.length)B.files=files;B.homaError=(error||'Homa could not complete this request.')+(restored?' Your message is back in the box.':'');toast(B.homaError);}chatPinned=true;render();requestAnimationFrame(chatBottom);}})();
         return;}
       noteSend(when);
