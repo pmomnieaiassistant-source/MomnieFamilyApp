@@ -33,16 +33,19 @@ function homaCaptureIntent_(raw,today){
   }
   if(/^(?:(?:please|can you|could you|would you)\s+)*(?:remember to\s+)?remind\s+(me|us|both of us|both parents)\b/i.test(s)){
     var target=s.match(/remind\s+(me|us|both of us|both parents)\b/i)[1].toLowerCase(),due=homaCaptureDue_(s,today);
+    if(!due&&/^\s*(?:(?:please|can you|could you|would you)\s+)*remind\s+(?:me|us)\s+(?:where|what|who|why|how)\b/i.test(s))return null;
     // Existing recurring rule flow remains separate; do not silently turn it into a one-off.
     if(/\b(?:every|each)\s+(?:day|week|month|year|morning|evening|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.test(s))return null;
     return {kind:'reminder',text:s,due:due,audience:target==='me'?'me':'both',idea:false};
   }
+  m=s.match(/^(?:do you remember\s+)?where\s+(?:is|are)\s+(.+?)[?.!]*$/i);
+  if(m)return {kind:'recall',text:s,subject:'Location: '+m[1].trim()};
   if(/\?/.test(s))return null;
   m=s.match(/^(?:note|memory|remember(?: that)?)\s*:\s*(.+)$/i)||s.match(/^remember that\s+(.+)$/i);
   if(m){if(/^(?:to\s+|remind\s+)/i.test(m[1]))return null;s=m[1].trim();}
   var loc=s.match(/^([^\n:!?]{2,90}?)\s+(?:is|are)\s+(?:now\s+)?(?:stored\s+|kept\s+)?(?:in|inside|on|under|at|behind|next to|by)\s+(.+)$/i);
   // Only declarative storage notes, not questions, proposed plans or commands.
-  if(loc&&!/^(?:where|what|who|when|why|how|can|could|should|would|put|move|add|check|find|tell|show|remind|i think|maybe|if|we|i|you|they|he|she|it)\b/i.test(loc[1])&&!/\b(?:tomorrow|next week|will be|should be|might be)\b/i.test(s)){
+  if(loc&&(m||/['’]s\b|\b(?:boots|shoes|gloves|coats|jackets|keys|bags|boxes|tools|bikes|helmets|equipment|decorations|supplies|passports|documents|charger|chargers|toys|costumes|books|luggage|spares|batteries|blankets|towels)\b/i.test(loc[1])||/\b(?:stored|kept)\b/i.test(s))&&!/^(?:where|what|who|when|why|how|can|could|should|would|put|move|add|check|find|tell|show|remind|i think|maybe|if|we|i|you|they|he|she|it)\b/i.test(loc[1])&&!/\b(?:tomorrow|next week|will be|should be|might be)\b/i.test(s)){
     return {kind:'memory',text:s,subject:'Location: '+loc[1].trim(),location:true};
   }
   if(m)return {kind:'memory',text:s,subject:'Household',location:false};
@@ -62,6 +65,8 @@ function homaCaptureMemory_(intent,me,id){
 function homaCapture_(b,me){
   var text=String(b.text||'').trim(),intent=homaCaptureIntent_(text,today_());
   if(!intent)return null;
+  var remembered=intent.kind==='recall'?homaMemories_().find(function(x){return x.kind==='fact'&&homaMemoryNorm_(x.subject)===homaMemoryNorm_(intent.subject);}):null;
+  if(intent.kind==='recall'&&!remembered)return null; // Let the ordinary Homa agent search other household context.
   if(text.length>1000||!homaMemorySafe_(intent.text,500))return {ok:false,error:'Keep the note under 500 characters and omit sensitive information.'};
   if(intent.kind==='reminder'&&!intent.due)return {ok:false,error:'Tell me when to send the reminder, for example late September or 2027-09-25.'};
   var id=String(b.requestId||'');
@@ -71,9 +76,11 @@ function homaCapture_(b,me){
   if(get_('homa_jobs',id))return {ok:false,error:'Request ID conflict.'};
   var summary;
   if(intent.kind==='memory')summary=homaCaptureMemory_(intent,me,id);
+  else if(intent.kind==='recall')summary='Last saved note ('+String(remembered.updated).slice(0,10)+'): '+remembered.text+'. I haven’t independently verified its current location.';
   else{
     var reminder=get_('homa_reminders',id);
     if(reminder&&(reminder.who!==me||reminder.text!==intent.text))throw Error('Reminder ID conflict.');
+    if(reminder)intent.due=reminder.due;
     if(!reminder)put_('homa_reminders',{id:id,who:me,text:intent.text,due:intent.due,audience:intent.audience==='me'?me:'both',status:'scheduled',created:now_(),updated:now_(),sentAt:''});
     summary='Saved. I’ll bring this back in Homa chat on '+intent.due+' (morning). '+(intent.audience==='me'?'The chat is shared when sharing is on; only you get the notification.':'Both parents can see it when Homa sharing is on.')+' You can change or cancel it in Memory & reminders.';
   }
