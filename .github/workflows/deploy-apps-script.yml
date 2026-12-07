@@ -38,6 +38,9 @@ jobs:
           rm -rf "$tmp"
           exit $bad
 
+      - name: Test hosted Homa boundaries and lifecycle
+        run: node tests/homa-managed.test.cjs
+
       - name: Check setup
         id: check
         env:
