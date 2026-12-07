@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.86 (2026-12-06)
+ * Version 3.87 (2026-12-07)
+ *   3.87: One-time save of HOMA_MANAGED_AGENT_ID and HOMA_MANAGED_ENV_ID into Script properties (unused until the integration is turned on).
  *   3.86: Persistent Homa research queue, checkpointed worker and activity history.
  *   3.85: Save completed Homa research on the server before responding.
  *   3.84: Homa extended research budgets and joined mailing lookup.
@@ -444,12 +445,20 @@ function auth_(pass) {
   return null;
 }
 
+// One-time setup (3.87, Paul asked): saves the Managed Agents ids into Script properties if they are not there yet. They are ids, not keys.
+// Nothing uses them until the new integration is turned on. Remove this function once the properties exist.
+function homaManagedIdsOnce_() {
+  try { var p = PropertiesService.getScriptProperties(); if (p.getProperty('HOMA_MANAGED_AGENT_ID') && p.getProperty('HOMA_MANAGED_ENV_ID')) return;
+    var o = {}; if (!p.getProperty('HOMA_MANAGED_AGENT_ID')) o.HOMA_MANAGED_AGENT_ID = 'agent_01D2JqKB6PF28HFpsMB6XPu6'; if (!p.getProperty('HOMA_MANAGED_ENV_ID')) o.HOMA_MANAGED_ENV_ID = 'env_01BucYFYQr6R6cx8RDhNHwqP';
+    p.setProperties(o); } catch (e) {}
+}
 function doPost(e) {
   var b;
   try { b = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'Bad request' }); }
   if (b.action === 'source_post') return json_(sourceRoute_(b));   // outside sources (the school scraper) use their own key
   var me = auth_(b.passcode);
   if (!me) return json_({ ok: false, error: 'Wrong passcode' });
+  homaManagedIdsOnce_();
   delete b._homaJob; // Only the worker can supply a checkpoint or lease.
   seenMark_(me);
   if (b.action === 'ping') return json_({ ok: true, me: me, tables: {}, seen: seenAll_() });
