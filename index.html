@@ -3959,7 +3959,7 @@ async function homaRecoverPending(){
  finally{HOMA_RECOVERING=false;}
 }
 
-A.askSend = async (src, quiet) => { const text = ASK_DRAFT.trim(), pics = ASK_PICS.slice(); const fail=error=>{if(quiet!==true)toast(error);return {ok:false,error};}; if (text.length < 4 && !pics.length) return fail('Tell the assistant what you need.'); if (ASK_BUSY||HOMA_RECOVERING) return fail('Homa is already accepting a request.');
+A.askSend = async (src, quiet) => { const text = ASK_DRAFT.trim(), pics = ASK_PICS.slice(); const fail=error=>{if(quiet!==true)toast(error);return {ok:false,error};}; if (!text.length && !pics.length) return fail('Tell the assistant what you need.'); if (ASK_BUSY||HOMA_RECOVERING) return fail('Homa is already accepting a request.');
   ASK_BUSY = 'new'; let completed=false; try { refresh();
   const requestId=nid()+nid()+nid();
     if((src==='Homa'||src==='Shared Assistant')&&!pics.length){
