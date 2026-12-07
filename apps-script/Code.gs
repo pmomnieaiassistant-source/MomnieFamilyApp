@@ -502,7 +502,11 @@ function homaChatResponse_(res,me,b){
     var cached=cacheGetAll_(related.map(function(k){return 'tb|'+k;}));
     related.forEach(function(k){if(!t[k])t[k]=cached['tb|'+k]||out_(k);});
   }
+  // Private chat references must follow the same ownership boundary as their rows.
+  var privateRef=function(table,id){if(table!=='ai_requests'||!homaSoloThread_(id))return false;var q=get_('ai_requests',id);return !q||q.who!==me;};
   if(t.ai_requests)t.ai_requests=t.ai_requests.filter(function(q){return !homaSoloThread_(q.id)||q.who===me;});
+  ['Comments','Photos','Reactions','Activity'].forEach(function(k){if(t[k])t[k]=t[k].filter(function(x){return !privateRef(x.table,x.ref);});});
+  if(t.Links)t.Links=t.Links.filter(function(x){return !privateRef(x.aTable,x.aRef)&&!privateRef(x.bTable,x.bRef);});
   if(me!=='Shana'||!testing)return res;
   // Filter per response, not the shared cache.
   var messages=t.Messages||cacheGetAll_(['tb|Messages'])['tb|Messages']||out_('Messages'),hidden=Object.create(null);
