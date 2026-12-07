@@ -508,7 +508,7 @@ function homaChatResponse_(res,me,b){
   var hideRef=function(table,id){return table==='ai_requests'||table==='Messages'&&!!hidden[id];};
   t.ai_requests=[];
   if(t.Messages)t.Messages=t.Messages.filter(function(m){return !homaChatMessage_(m);});
-  ['Comments','Photos','Reactions','Activity'].forEach(function(k){if(t[k])t[k]=t[k].filter(function(x){return !hideRef(x.table,x.ref);});});
+  ['Comments','Photos','Reactions','Activity'].forEach(function(k){if(t[k])t[k]=t[k].filter(function(x){return !hideRef(x.table,x.ref)&&!(k==='Activity'&&(x.type==='ai'||['Assistant','Homa','AI assistant'].indexOf(x.who)>=0));});});
   if(t.Links)t.Links=t.Links.filter(function(x){return !hideRef(x.aTable,x.aRef)&&!hideRef(x.bTable,x.bRef);});
   return res;
 }
@@ -540,7 +540,7 @@ function doPost(e) {
   try {
     var res = route_(b, me) || {};
     if (res.ok === false) return json_(res);
-    sendLogs_(me, b.notify);
+    if(!(homaChatTesting_()&&(['ai_do','ai_answer','ai_after','homa_enqueue','homa_offer','homa_cancel','homa_bank_change'].indexOf(b.action)>=0||(b.ops||[]).some(function(op){return op.t==='ai_requests'||op.t==='Messages'&&homaChatMessage_(op.row);}))))sendLogs_(me, b.notify);
     res.ok = true; res.me = me; res.tables = res.tables || {}; res.seen = seenAll_();
     Object.keys(_dirty).forEach(function (t) { if (t !== 'NeedsReview' && t !== 'ideas' && !homaInternalTable_(t)) { res.tables[t] = out_(t); cachePut_('tb|' + t, res.tables[t], TB_TTL); } });
     bumpVer_();   // after the cache is fresh: other phones pick this up within seconds
@@ -579,7 +579,7 @@ function boot_(b, me) {
     ensureChangeTrigger_();
     jobs_(false);
     var wx = weather_(b.lat, b.lon, me);   // may remember which house you're at, so it stays inside the lock
-    sendLogs_(me, b.notify);
+    if(!(homaChatTesting_()&&(['ai_do','ai_answer','ai_after','homa_enqueue','homa_offer','homa_cancel','homa_bank_change'].indexOf(b.action)>=0||(b.ops||[]).some(function(op){return op.t==='ai_requests'||op.t==='Messages'&&homaChatMessage_(op.row);}))))sendLogs_(me, b.notify);
     bumpVer_();   // the daily jobs may have changed things
     var ver = verInfo_().n;   // read before the tables, so nothing that changes after is missed
     r = { tables: tablesCached_(), today: today_(), weather: wx, ver: ver };
@@ -918,7 +918,11 @@ function quiet_(p) {
   var n = now_().slice(11, 16);
   return a < b ? (n >= a && n < b) : (n >= a || n < b);
 }
+function homaNotificationHidden_(to,title,body) {
+  return homaChatHidden_(to)&&(/^(?:urgent:\s*)?(?:homa\b|assistant\b|ai assistant\b)/i.test(String(title||''))||/\b(?:open homa|homa chat|homa research)\b/i.test(String(body||'')));
+}
 function notify_(to, title, body, urgent) {
+  if(homaNotificationHidden_(to,title,body))return '';
   try {
     if (!urgent && quiet_(to)) {
       var q = JSON.parse(setting_('queue|' + to, '[]'));
@@ -932,7 +936,8 @@ function notify_(to, title, body, urgent) {
 function flushQueues_() {
   ADULTS.forEach(function (p) {
     if (quiet_(p)) return;
-    var q = JSON.parse(setting_('queue|' + p, '[]'));
+    var q = JSON.parse(setting_('queue|' + p, '[]')).filter(function(x){return !homaNotificationHidden_(p,x[0],x[1]);});
+    if(!q.length){put_('Settings',{id:'queue|'+p,value:'[]'});return;}
     if (!q.length) return;
     put_('Settings', { id: 'queue|' + p, value: '[]' });
     if (q.length === 1) send_(p, q[0][0], q[0][1]);
@@ -940,6 +945,7 @@ function flushQueues_() {
   });
 }
 function send_(name, title, body) {
+  if(homaNotificationHidden_(name,title,body))return '';
   const pushed = pushQueue_.apply(null, arguments); if (pushed) return pushed;
   var p = PropertiesService.getScriptProperties(), N = name.toUpperCase(), url = p.getProperty('APP_URL') || '';
   var token = p.getProperty('PUSHOVER_TOKEN'), key = p.getProperty('PUSHOVER_USER_' + N), email = p.getProperty('NOTIFY_EMAIL_' + N);
@@ -1664,7 +1670,7 @@ function aiPosts_(t, manual) {
 
 // ---------- AI Today card ----------
 /** Who gets the AI Today card: Paul's choice in the app (app|ai.card), Paul only until he adds others. */
-function aiCardFor_() { var v = setting_('app|ai.card', 'Paul'); return v === 'none' ? [] : list_(v); }
+function aiCardFor_() { var v = setting_('app|ai.card', 'Paul'); return v === 'none' ? [] : list_(v).filter(function(p){return !homaChatHidden_(p);}); }
 function briefAll_(d, mode) { var done = [], err = ''; aiCardFor_().forEach(function (p) { try { var b = aiBrief_(p, d, mode); if (b && b.error) err = b.error; else done.push(p); } catch (e) { console.error(e); err = String(e && e.message || e); } }); return { done: done, error: err }; }
 /** Minutes since a timestamp saved in Settings (a big number if it never ran). */
 function minsSince_(key) { var v = setting_(key, ''); if (!v) return 99999;
@@ -1975,7 +1981,7 @@ function aiBrief_(p, d, mode) {
 
 // ---------- The Assistant: checking what Claude returns ----------
 /** Who can use the Assistant button and "Fill it in": Paul's choice (app|ai.use), just Paul until he adds others. */
-function aiUseFor_() { var v = setting_('app|ai.use', 'Paul'); return v === 'none' ? [] : list_(v); }
+function aiUseFor_() { var v = setting_('app|ai.use', 'Paul'); return v === 'none' ? [] : list_(v).filter(function(p){return !homaChatHidden_(p);}); }
 function hm_(v) { return /^\d{2}:\d{2}$/.test(v || '') && Number(v.slice(0, 2)) < 24 && Number(v.slice(3)) < 60 ? v : ''; }
 function one_(v, o) { return o.indexOf(v) >= 0 ? v : ''; }
 function names_(v, o) { return list_(v).filter(function (n) { return o.indexOf(n) >= 0; }).join(', '); }
