@@ -625,6 +625,48 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 .mc-camps button:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 @media(max-width:360px){.mc-camps{padding-inline:8px}.mc-camps .mc-grid-panel{padding:9px}.mc-camps .mc-panel{padding:12px}.mc-camps .mc-metric strong{font-size:24px}}
 @media(prefers-reduced-motion:reduce){.mc-camps .btn:active{transform:none}}
+
+/* Task editor pilot — retain native inputs and existing form/save logic. */
+dialog.mt-task-sheet .mt-editor{display:grid;gap:12px;clear:both}
+dialog.mt-task-sheet .mt-heading{display:flex;align-items:center;gap:11px;padding:0 38px 4px 0}
+dialog.mt-task-sheet .mt-heading-icon{display:grid;place-items:center;width:44px;height:44px;flex:none;border-radius:13px;background:var(--accsoft);color:var(--accent)}
+dialog.mt-task-sheet .mt-kicker{font-size:11px;letter-spacing:.06em;text-transform:uppercase;font-weight:650;color:var(--muted);margin-bottom:2px}
+dialog.mt-task-sheet .mt-heading h2{margin:0;font-size:24px;line-height:1.2;letter-spacing:-.5px}
+dialog.mt-task-sheet .mt-surface,dialog.mt-task-sheet .mt-more{border:1px solid var(--line);border-radius:15px;overflow:hidden;background:var(--card)}
+dialog.mt-task-sheet .mt-field{min-width:0;padding:11px 13px;display:flex;align-items:center;gap:10px}
+dialog.mt-task-sheet .mt-field+.mt-field{border-top:1px solid var(--line)}
+dialog.mt-task-sheet .mt-field-body{min-width:0;flex:1}
+dialog.mt-task-sheet .mt-field label:not(.check-row){margin:0 0 6px;font-size:12px;line-height:1.35;color:var(--muted)}
+dialog.mt-task-sheet .mt-field input:not([type=checkbox]),dialog.mt-task-sheet .mt-field select{min-height:44px;min-width:0}
+dialog.mt-task-sheet .mt-title input{background:transparent;border:0;padding:5px 0;font-size:19px;font-weight:650;min-height:48px}
+dialog.mt-task-sheet .mt-title label{font-size:13px}
+dialog.mt-task-sheet .mt-field-icon{color:var(--muted);flex:none;width:20px;display:grid;place-items:center}
+dialog.mt-task-sheet .mt-inline .mt-field-body{display:flex;align-items:center;justify-content:space-between;gap:8px}
+dialog.mt-task-sheet .mt-inline label:not(.check-row){font-size:13px;color:var(--text);font-weight:600;margin:0;flex:0 1 40%}
+dialog.mt-task-sheet .mt-inline select,dialog.mt-task-sheet .mt-inline input{flex:1;min-width:0;width:0;text-align:right;font-size:16px;background:var(--soft);padding:9px 10px;border-radius:9px}
+dialog.mt-task-sheet .mt-inline select{appearance:auto;-webkit-appearance:menulist}
+dialog.mt-task-sheet .mt-inline input[type=date]{text-align:left;display:block}
+dialog.mt-task-sheet .mt-quickdates{display:flex;flex-wrap:wrap;gap:6px;padding:0 12px 10px 42px}
+dialog.mt-task-sheet .mt-quickdates .chip{min-height:36px;font-size:12px;border-radius:9px;padding:7px 9px}
+dialog.mt-task-sheet .mt-custom-repeat{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line)}
+dialog.mt-task-sheet .mt-custom-repeat .mt-field+.mt-field{border-top:0}
+dialog.mt-task-sheet .mt-specific h3{font-size:15px;margin:12px 13px 0}
+dialog.mt-task-sheet .mt-more summary{display:flex;align-items:center;gap:10px;padding:13px;cursor:pointer;list-style:none;color:var(--text)}
+dialog.mt-task-sheet .mt-more summary::-webkit-details-marker{display:none}
+dialog.mt-task-sheet .mt-more summary>span:not(.mt-chevron),dialog.mt-task-sheet .mt-homa>span{flex:1;min-width:0;text-align:left}
+dialog.mt-task-sheet .mt-more summary b,dialog.mt-task-sheet .mt-homa b{display:block;font-size:14px;font-weight:650}
+dialog.mt-task-sheet .mt-more summary small,dialog.mt-task-sheet .mt-homa small{display:block;font-size:12px;line-height:1.35;color:var(--muted);margin-top:3px}
+dialog.mt-task-sheet .mt-more summary>.ic,dialog.mt-task-sheet .mt-chevron{color:var(--muted);flex:none}
+dialog.mt-task-sheet .mt-more[open] .mt-chevron{transform:rotate(180deg)}
+dialog.mt-task-sheet .mt-more-body{border-top:1px solid var(--line)}
+dialog.mt-task-sheet .mt-more-body .check-row{margin:0;min-height:44px}
+dialog.mt-task-sheet .mt-homa{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:12px;border:0;border-radius:13px;background:var(--soft);color:var(--text);font:inherit}
+dialog.mt-task-sheet .mt-homa>.ic:first-child{color:var(--accent);flex:none}
+dialog.mt-task-sheet .mt-editor .aibox{margin:0}
+dialog.mt-task-sheet .formbar .btn{width:100%;min-height:48px;border-radius:12px;font-size:16px;font-weight:700}
+dialog.mt-task-sheet .err:empty{min-height:0;margin:0}
+dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+@media(max-width:360px){dialog.mt-task-sheet .mt-inline .mt-field-body{flex-wrap:wrap}dialog.mt-task-sheet .mt-inline label:not(.check-row){flex-basis:100%}dialog.mt-task-sheet .mt-inline input,dialog.mt-task-sheet .mt-inline select{width:100%;flex-basis:100%}dialog.mt-task-sheet .mt-quickdates{padding-left:12px}}
 </style>
 </head>
 <body>
@@ -643,7 +685,7 @@ a.alink { color: inherit; text-decoration: underline; text-decoration-color: col
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.33 desktop preview · Dec 6, 2026';
+const APP_VERSION = '17.37 desktop preview · Dec 6, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -1458,15 +1500,42 @@ function fieldHTML(f, v) {
   return `<label>${esc(f.l)}</label><input data-k="${f.k}" type="${f.t === 'num' ? 'number' : f.t}" ${f.t === 'num' ? 'inputmode="decimal" step="any"' : ''} value="${esc(val)}" placeholder="${esc(f.ph || '')}" autocomplete="off">`;
 }
 /** Bottom-sheet form. fields: array or v => array. onSave(v, mode) may throw to show an error, or return false to stay open. */
+
+function taskEditorHTML(title,shown,v,aiBox,opts,expanded) {
+  const fields=new Map(shown.map(f=>[f.k,f])),primary=new Set(['type','title','assignee','due','repeat','_rn','_ru','amount','where','kid','link']);
+  const control=(f,icon='',cls='')=>{
+    if(!f)return '';
+    const id='task-field-'+f.k,html=fieldHTML(f,v).replace('<label>','<label for="'+id+'">').replace('data-k="'+f.k+'"','id="'+id+'" data-k="'+f.k+'"');
+    return `<div class="mt-field ${cls}">${icon?`<span class="mt-field-icon">${ic(icon,18)}</span>`:''}<div class="mt-field-body">${html}</div></div>`;
+  };
+  const row=(key,icon='',cls='')=>control(fields.get(key),icon,cls);
+  const dates=[['Today',TODAY],['Tomorrow',addDays(TODAY,1)],['In a week',addDays(TODAY,7)]];
+  const optional=shown.filter(f=>!primary.has(f.k));
+  const count=optional.filter(f=>Array.isArray(v[f.k])?v[f.k].length:!!v[f.k]).length;
+  const ai=opts.ai?(v._ai?aiBox:`<button type="button" class="mt-homa" data-aiopen>${ic('spark',20)}<span><b>Describe it to Homa</b><small>Fill in the task from your own words</small></span>${ic('chev',16)}</button>`):'';
+  const special=['amount','where','kid','link'].filter(k=>fields.has(k));
+  const isBill=v.type==='bill', heading=v.id?(isBill?'Edit bill':'Edit task'):(isBill?'New bill':'New task');
+  return `<div class="mt-editor"><div class="mt-heading"><span class="mt-heading-icon">${ic(isBill?'receipt':'todo',23)}</span><div><div class="mt-kicker">Tasks</div><h2>${esc(heading)}</h2></div></div>
+    <section class="mt-surface mt-title">${row('title')}</section>
+    <section class="mt-surface mt-core">${row('type','tag','mt-inline')}${row('assignee','users','mt-inline')}${row('due','planner','mt-inline mt-date')}<div class="mt-quickdates" aria-label="Quick due dates">${dates.map(([l,date])=>`<button type="button" class="chip ${v.due===date?'on':''}" data-task-due="${date}" aria-pressed="${v.due===date}">${l}</button>`).join('')}</div>${row('repeat','refresh','mt-inline')}${fields.has('_rn')?`<div class="mt-custom-repeat">${row('_rn')}${row('_ru')}</div>`:''}</section>
+    ${special.length?`<section class="mt-surface mt-specific"><h3>${isBill?'Bill details':'Task details'}</h3>${special.map(k=>row(k)).join('')}</section>`:''}
+    ${optional.length?`<details class="mt-more" ${expanded?'open':''}><summary>${ic('plus',18)}<span><b>More options</b><small>${count?count+' filled in · ':''}Notes, attachments and more</small></span><span class="mt-chevron">${ic('down',15)}</span></summary><div class="mt-more-body">${optional.map(f=>control(f)).join('')}</div></details>`:''}
+    ${ai}</div>`;
+}
+
 function form(title, fields, vals, onSave, buttons, opts) {
   const v = Object.assign({}, vals), d = sheet(''), fs = typeof fields === 'function' ? fields : () => fields;
   d._dirty = false; d._ask = () => askSave(d);
+  const taskUI=!!(opts&&opts.taskUI); if(taskUI)d.classList.add('mt-task-sheet');
+  let taskExpanded=false;
   const draw = () => {
+    if(taskUI){const more=d.querySelector('.mt-more');if(more)taskExpanded=more.open;}
     const shown = fs(v).filter(f => !f.show || f.show(v));
     shown.forEach(f => { if (f.t === 'sel') { const o = (typeof f.o === 'function' ? f.o(v) : f.o).map(x => Array.isArray(x) ? x[0] : x); if (!o.includes(v[f.k] || '')) v[f.k] = o[0] || ''; } });
     const aiBox = !opts || !opts.ai ? '' : !v._ai ? `<button type="button" class="btn gray sm aiopen" data-aiopen aria-label="Describe it to the assistant" title="Describe it to the assistant">${ic('spark', 18)}</button>`
       : `<div class="aibox"><textarea data-aitext rows="3" placeholder="${esc(opts.ph || 'Describe it in your own words')}">${esc(v._aiText || '')}</textarea>
         <div class="row" style="gap:8px;margin-top:8px"><button type="button" class="btn sm" data-aifill>${ic('spark', 16)}Fill it in</button><span class="small muted grow">${v._aiMsg ? esc(v._aiMsg) : 'Check what it fills in, then save.'}</span></div></div>`;
+    if(taskUI){d.innerHTML=XBTN+taskEditorHTML(title,shown,v,aiBox,opts,taskExpanded)+`<div class="err" role="alert"></div><div class="actions formbar"><button class="btn" data-save="">${v.id?'Save changes':v.type==='bill'?'Create bill':'Create task'}</button></div>`;return;}
     d.innerHTML = XBTN + (v._ai ? '' : aiBox) + `<h2>${esc(title)}</h2>` + (v._ai ? aiBox : '') + shown.map(f => fieldHTML(f, v)).join('') + `<div class="err"></div><div class="actions formbar">${(buttons || [['Save', '']]).map(([l, m], i) => `<button class="btn ${i ? 'dark' : ''}" data-save="${m}">${l}</button>`).join('')}</div>`;
   };
   draw();
@@ -1480,9 +1549,11 @@ function form(title, fields, vals, onSave, buttons, opts) {
     if (rowSet(el)) { const r = (v[el.dataset.rk] || [])[+el.dataset.ri], rf = fs(v).find(x => x.k === el.dataset.rk); if (r && !(rf && rf.fixed) && el.dataset.rc === 'start' && r.start && !r.end) r.end = hm(toMin(r.start) + 60); if (r && /^(start|end)$/.test(el.dataset.rc)) draw(); return; }
     if (!k) return; v[k] = el.type === 'checkbox' ? (el.checked ? '1' : '') : el.value; const f = fs(v).find(x => x.k === k); if (f && f.on) f.on(v);
     const endF = f && f.t === 'time' && fs(v).find(x => x.dur === k); if (endF && v[k] && !v[endF.k]) v[endF.k] = hm(toMin(v[k]) + 60);
+    if (taskUI&&k==='due') d.querySelectorAll('[data-task-due]').forEach(b=>{const on=b.dataset.taskDue===v.due;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on));});
     if (f && ((typeof f.re === 'function' ? f.re(v) : f.re) || f.t === 'time')) draw(); });
   d.addEventListener('click', async ev => {
     const t = ev.target, m = t.closest('[data-mk]');
+    const dueQuick=taskUI&&t.closest('[data-task-due]');if(dueQuick){v.due=dueQuick.dataset.taskDue;d._dirty=true;draw();return;}
     if (t.closest('[data-mk], [data-radd], [data-rcopy], [data-rdel], [data-ingadd], [data-ingrm], [data-fpick], [data-frm]')) d._dirty = true;
     if (t.closest('[data-aiopen]')) { v._ai = 1; draw(); const ta = d.querySelector('[data-aitext]'); if (ta) ta.focus(); return; }
     const af = t.closest('[data-aifill]');
@@ -1490,6 +1561,7 @@ function form(title, fields, vals, onSave, buttons, opts) {
       af.disabled = true; af.textContent = 'Thinking…';
       try { const got = await opts.ai(txt, v); Object.keys(got || {}).forEach(k => { if (got[k] !== '' && got[k] != null) v[k] = got[k]; }); d._dirty = true; v._aiMsg = 'Filled in. Check it, then save.'; }
       catch (e) { v._aiMsg = e.message; }
+      if(taskUI&&v._aiReq&&['house','notes','_files','_notify'].some(k=>v[k]&&(Array.isArray(v[k])?v[k].length:true))){const more=d.querySelector('.mt-more');if(more)more.open=true;else taskExpanded=true;}
       draw(); return; }
     if (m) { const a = list(v[m.dataset.mk]), x = m.dataset.mv; v[m.dataset.mk] = (a.includes(x) ? a.filter(y => y !== x) : a.concat(x)).join(', '); m.classList.toggle('on'); const mf = fs(v).find(y => y.k === m.dataset.mk); if (mf && mf.re) draw(); return; }
     const ra = t.closest('[data-radd]');
@@ -1999,7 +2071,7 @@ function editForm(t, row, extra) {
       if (made) { write({ t: 'ai_requests', row: { id: rq, refs: JSON.stringify([[t, made]]) } }); aiConvoSoon(); } }
     return r; };
   if (t === 'Camps') return form(v.kind === 'session' ? (isNew ? 'Book a camp' : 'Edit booking') : (isNew ? 'Add a camp to the directory' : 'Edit camp'), FORMS[t], v, save);
-  return form((isNew ? 'New ' : 'Edit ') + (NAMES[t] || 'item'), FORMS[t], v, save, null, ai);
+  return form((isNew ? 'New ' : 'Edit ') + (NAMES[t] || 'item'), FORMS[t], v, save, null, t==='Todos'?Object.assign({},ai||{},{taskUI:true}):ai);
 }
 // The assistant turns a sentence into an event (title, type, date, times, who, where, rides). Nothing is saved until you tap Save.
 const AI_FILL = { Events: "e.g. Clara's dentist next Tuesday at 3:30 at Brookline Dental, I'll take her", Todos: 'e.g. Eversource bill, $212, due the 5th, every month',

@@ -23,3 +23,6 @@ Review each screen, retain existing actions, test narrow phone widths and deskto
 
 ## Camp scheduler (17.31)
 Dashboard for actual school breaks, attention filters, a side-by-side child grid, daily coverage sheets, open dated reminders and a searchable camp directory. Tentative bookings are visually distinguished; price totals are estimates, not payment balances. Preserve existing booking data and controls.
+
+## Task editor (17.37)
+First editor pilot: title first; type, assignment, due date and repeat grouped; type-specific fields remain visible; notes, house, files and notification controls in expandable More options; Homa fill stays available. Reuses native field and save handlers and preserves blank due-date semantics.
