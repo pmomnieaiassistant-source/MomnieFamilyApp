@@ -86,11 +86,26 @@ function homaJobWorkMode_(text,photos,id){
   if(!photos&&['list','task','event','meal','grocery','task_status'].some(function(k){return homaToolCanEdit_(text,k);})&&/^(?:please\s+|can you\s+|could you\s+|would you\s+)*(?:update|change|move|reschedule|rename|assign|reassign|set|switch|swap|skip|mark|check off|complete|reopen|split|separate|indent|nest|group|organize|reorganize)\b/i.test(text))return 'native_edit';
   return '';
 }
+// Only a short explicit affirmative to the user's latest pending proposal can
+// approve a saved batch. Never treat a historical "yes" as authorization.
+function homaJobConfirmation_(text,me){
+  if(!/^\s*(?:yes|yes please|correct|that's right|that is right|confirm|go ahead|do it|please do)[.!]?\s*$/i.test(text))return null;
+  var latest=rows_('ai_requests').filter(function(q){return q.who===me&&q.source==='Homa';}).sort(function(a,b){return String(b.time).localeCompare(String(a.time))||String(b.id).localeCompare(String(a.id));})[0];
+  if(!latest||latest.status!=='question')return null;
+  var prior=get_('homa_jobs',latest.id);
+  if(!prior||prior.who!==me||prior.status!=='question'||!prior.proposal||Date.now()-Number(prior.createdMs)>7*86400000)return null;
+  if(rows_('homa_jobs').some(function(j){return j.confirmationOf===prior.id&&j.who===me&&['queued','running','done','question'].indexOf(j.status)>=0;}))return null;
+  try{var plan=JSON.parse(prior.proposal);return plan.contactBatch&&plan.confirmFirst?{id:prior.id,plan:plan}:null;}catch(e){return null;}
+}
 function homaJobEnqueue_(b,me,internalMode){
   if(!homaJobAuthorized_(me))return {ok:false,error:'Homa is not enabled for your account.'};
   var text=txt_(b.text,2000),id=String(b.requestId||''),photos=homaJobPhotoInput_(b),workMode=internalMode?'':homaJobWorkMode_(text,photos.length,id);
+  var priorJob=get_('homa_jobs',id);
+  if(priorJob){if(priorJob.who!==me||priorJob.text!==text)return {ok:false,error:'Research request ID conflict.'};homaJobPublish_(priorJob);return {queued:true,requestId:id};}
+  var confirmation=!internalMode&&!photos.length&&/^unified_[a-z0-9]{24}$/.test(id)?homaJobConfirmation_(text,me):null;
+  if(confirmation)workMode='confirm_contact';
   if(photos.length&&!workMode)return {queued:false};
-  if(!internalMode&&!photos.length){var capture=homaCapture_(b,me);if(capture)return capture;}
+  if(!internalMode&&!photos.length&&!confirmation){var capture=homaCapture_(b,me);if(capture)return capture;}
   var explicit=homaManagedMode_(text),mode=internalMode||explicit&&explicit.mode||'';
   // Ordinary web research stays in the household reasoning loop, which delegates
   // only a minimized public query to the isolated public_web_search tool.
@@ -108,7 +123,7 @@ function homaJobEnqueue_(b,me,internalMode){
   if(rows_('homa_jobs').filter(function(j){return j.who===me&&homaJobActive_(j);}).length>=5)return {ok:false,error:'You already have five research requests in progress. Cancel one or wait for an answer.'};
   homaJobEnsureTrigger_();
   var photoIds=photos.length?homaJobPhotoStore_(id,photos):[];
-  var j;try{j=put_('homa_jobs',Object.assign(mode?homaJobPack_({engine:'managed',mode:mode,nextRound:0,calls:0}):{}, {id:id,who:me,text:text,workMode:workMode,photoIds:JSON.stringify(photoIds),status:'queued',created:now_(),createdMs:String(Date.now()),today:today_(),now:now_().slice(11,16),updated:String(Date.now())+'-'+id_(),rounds:'0',calls:'0',failures:'0',nextAt:'0'}));}catch(e){homaJobPhotoCleanup_({id:id,photoIds:JSON.stringify(photoIds)});throw e;}
+  var j;try{j=put_('homa_jobs',Object.assign(mode?homaJobPack_({engine:'managed',mode:mode,nextRound:0,calls:0}):{}, {id:id,who:me,text:text,workMode:workMode,confirmationOf:confirmation?confirmation.id:'',proposal:confirmation?JSON.stringify(confirmation.plan):'',photoIds:JSON.stringify(photoIds),status:'queued',created:now_(),createdMs:String(Date.now()),today:today_(),now:now_().slice(11,16),updated:String(Date.now())+'-'+id_(),rounds:'0',calls:'0',failures:'0',nextAt:'0'}));}catch(e){homaJobPhotoCleanup_({id:id,photoIds:JSON.stringify(photoIds)});throw e;}
   homaJobPublish_(j);return {queued:true,requestId:id};
 }
 function homaJobCancel_(b,me){
@@ -132,7 +147,7 @@ function homaJobClaim_(){
     homaJobFresh_();var now=Date.now(),jobs=rows_('homa_jobs');
     jobs.forEach(function(j){
       if(!homaJobActive_(j)&&jsonList_(j.photoIds).length)j=put_('homa_jobs',{id:j.id,photoIds:homaJobPhotoCleanup_(j)});
-      if(homaJobActive_(j)&&j.commitState==='committed')j=homaJobFinish_(j,'done',j.summary||'Database update verified.','',j.topic);
+      if(homaJobActive_(j)&&j.commitState==='committed')j=homaJobFinish_(j,j.question?'question':'done',j.summary||'Database update verified.',j.question||'',j.topic);
       else if(homaJobActive_(j)&&j.commitState==='committing'&&Number(j.leaseUntil)<=now)j=homaJobFinish_(j,'error','The database update was interrupted during saving. Some changes may already exist. Check the records before retrying.','');
       else if(homaJobActive_(j)&&now-Number(j.createdMs)>HOMA_JOB_MAX_AGE_)j=homaJobFinish_(j,'error','Research expired before it could finish. Please submit it again.','');
       else if(j.status==='running'&&Number(j.leaseUntil)<=now){
@@ -157,12 +172,19 @@ function homaJobSettle_(job,plan){
     var managedCp=null;try{managedCp=homaJobUnpack_(j);}catch(e){plan={error:'Research checkpoint could not be read. Please start a new request.'};}
     if(!homaJobAuthorized_(j.who)||managedCp&&managedCp.engine==='managed'&&!homaManagedModeAllowed_(managedCp.mode,j.who))j=homaJobFinish_(j,'cancelled','','');
     else if(plan&&plan.paused)j=put_('homa_jobs',{id:j.id,status:'queued',lease:'',leaseUntil:'',nextAt:String(Date.now()+15000),updated:String(Date.now())+'-'+id_()});
+    else if(plan&&plan.proposal&&j.workMode==='contact'){
+      var encoded=JSON.stringify(plan.proposal);
+      if(encoded.length>40000)j=homaJobFinish_(j,'error','The proposed update is too large. Please confirm one household at a time.','',plan.topic);
+      else{j=put_('homa_jobs',{id:j.id,proposal:encoded});j=homaJobFinish_(j,'question',plan.summary,plan.question,plan.topic);}
+    }
     else if(plan&&plan.deferred&&j.workMode){
       // Only the authenticated worker can reach here; recheck lease and permissions under lock.
       j=put_('homa_jobs',{id:j.id,commitState:'committing'});SpreadsheetApp.flush();
       try{_cache={};var state={me:j.who,request:j.text,turnId:j.id,pending:plan.deferred};var result=homaToolCommit_(state);if(!result)throw Error('No verified operation.');
-        j=put_('homa_jobs',{id:j.id,refs:JSON.stringify(result.refs||[]),summary:result.summary,topic:plan.topic||'',commitState:'committed'});
-        j=homaJobFinish_(j,'done',result.summary,'',plan.topic);
+        j=put_('homa_jobs',{id:j.id,refs:JSON.stringify(result.refs||[]),summary:result.summary,question:result.question||'',topic:plan.topic||'',commitState:'committed'});
+        j=homaJobFinish_(j,result.question?'question':'done',result.summary,result.question||'',plan.topic);
+        if(j.confirmationOf){var prior=get_('homa_jobs',j.confirmationOf);if(prior&&prior.who===j.who){prior=put_('homa_jobs',{id:prior.id,proposal:'',status:'done',question:'',updated:String(Date.now())+'-'+id_()});homaJobPublish_(prior);}}
+        j=put_('homa_jobs',{id:j.id,proposal:''});
       }catch(e){j=homaJobFinish_(j,'error',String(e.message||'Database update could not be verified.'),'',plan.topic);}
     }
     else if(plan&&plan.readOnly===true&&!plan.error)j=homaJobFinish_(j,plan.question?'question':'done',plan.summary||'Research complete.',plan.question||'',plan.topic);
@@ -186,11 +208,12 @@ function homaJobWorker(){
   var plan;try{
     _cache={};_dirty={};
     var cp=homaJobUnpack_(job);
-    if(cp&&cp.engine==='managed')plan=homaManagedRun_(job,cp);
+    if(job.workMode==='confirm_contact'){var approved=JSON.parse(job.proposal||'null');if(!approved||!approved.contactBatch||!approved.confirmFirst)throw Error('No approved contact proposal.');plan={deferred:approved,topic:approved.mailingTitle||'Contacts'};}
+    else if(cp&&cp.engine==='managed')plan=homaManagedRun_(job,cp);
     else {
       var photos=job.photoIds?homaJobPhotoLoad_(job):[];
-      plan=aiDo_({action:'ai_do',source:'Homa',text:job.text,photos:photos,today:job.today,now:job.now,requestId:job.id,_homaResearch:!job.workMode||job.workMode==='photo_read',_homaJob:{id:job.id,lease:job.lease,checkpoint:cp,writeMode:job.workMode==='contact'||job.workMode==='native_edit'}},job.who);
-      if(job.workMode&&plan&&!plan.error&&!plan.paused&&!plan.deferred&&!plan.readOnly)plan={error:'This assignment requires an operation that is not yet available in background mode. No proposed changes were saved.'};
+      plan=aiDo_({action:'ai_do',source:'Homa',text:job.text,photos:photos,today:job.today,now:job.now,requestId:job.id,_homaResearch:!job.workMode||job.workMode==='photo_read',_homaJob:{id:job.id,lease:job.lease,checkpoint:cp,workMode:job.workMode,writeMode:job.workMode==='contact'||job.workMode==='native_edit'}},job.who);
+      if(job.workMode&&plan&&!plan.error&&!plan.paused&&!plan.deferred&&!plan.proposal&&!plan.readOnly)plan={error:'This assignment requires an operation that is not yet available in background mode. No proposed changes were saved.'};
     }
   }catch(e){plan={error:'Research interrupted. '+homaCell_(String(e.message||e),300)};}
   homaJobSettle_(job,plan);
