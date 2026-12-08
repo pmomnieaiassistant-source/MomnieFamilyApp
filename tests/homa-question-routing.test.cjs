@@ -13,3 +13,27 @@ assert.equal(ans.data.summary,'School ends in June.');assert.equal(ans.data.topi
 const fail=run('system','write',{}, {readOnly:false,pending:{table:'Events'}},()=>({response:{stop_reason:'end_turn',content:[{type:'text',text:'bad JSON'}]}}));
 assert.match(fail.error,/No staged changes were saved/);
 console.log('13 question routing and response-repair assertions passed');
+
+const operations=fs.readFileSync('apps-script/HomaOperations.gs','utf8');
+const fake={Households:[{id:'h1',style:'together',together:'Sample Person',addressee:'Sample Person',street:'',_row:2}],Contacts:[{id:'p1',household:'h1',first:'Sample',last:'Person',role:'adult',_row:2}],Mailings:[{id:'m1',title:'Sample holiday cards',status:'active',included:'',excluded:'h1',_row:2}]};
+const rows=t=>fake[t],get=(t,id)=>rows(t).find(x=>x.id===id),list=v=>String(v||'').split(',').filter(Boolean);
+const api=new Function('rows_','get_','list_','today_',operations+'return {intent:homaContactIntent_,stage:homaContactStage_};')(rows,get,list,()=> '2026-12-07');
+for(const q of ['I want to also add Sample Person to the list','Yes this to add their addresses','Can you update the contact?'])assert.equal(api.intent(q),true,q);
+for(const q of ['What is the address?','Can you find their address?','Do not add anyone'])assert.equal(api.intent(q),false,q);
+const state=(request,photos=0)=>({request,photos,turnId:'mock-request',visible:()=>true,read:{'Mailings:m1':true,'Households:h1':true}});
+const x=state('Add Sample Person to the mailing');
+api.stage(x,{mailing_id:'m1',households:[{household_id:'h1',people:[{first:'Sample',last:'Person'}]}]});
+assert.equal(x.pending.ops.length,1);assert.equal(x.pending.ops[0].table,'Mailings');assert.equal(x.pending.ops[0].patch.included,'h1');assert.equal(x.pending.ops[0].patch.excluded,'');assert.equal(fake.Mailings[0].included,'');
+const y=state('Yes this to add their addresses',1);
+api.stage(y,{mailing_id:'m1',households:[{household_id:'h1',people:[{first:'Sample',last:'Person'},{first:'Other',last:'Person'}],address:{street:'100 Example Lane',city:'Sampletown'},address_source:'user_photo'}]});
+assert.equal(y.pending.ops.length,3);assert.equal(y.pending.ops[0].patch.street,'100 Example Lane');assert.equal(y.pending.ops[0].patch.together,'Sample Person & Other Person');assert.equal(y.pending.ops[1].table,'Contacts');assert.equal(y.pending.ops[2].table,'Mailings');
+assert.throws(()=>api.stage(state('Add Sample Person'),{households:[{household_id:'',people:[{first:'Sample',last:'Person'}]}]}),/Possible existing contact/);
+assert.throws(()=>api.stage(state('Update the address'),{households:[{household_id:'h1',people:[],address:{street:'100 Example Lane'},address_source:'user_photo'}]}),/no photo attached/);
+assert.throws(()=>api.stage(state('Update the address'),{households:[{household_id:'h1',people:[],address:{street:'100 Example Lane'},address_source:'user_text'}]}),/not found in the latest message/);
+assert.throws(()=>api.stage(state('What is the address?'),{households:[{household_id:'h1',people:[]}]}),/Explicitly ask/);
+assert.throws(()=>api.stage({...state('Add Sample Person'),read:{}},{mailing_id:'m1',households:[{household_id:'h1',people:[]}]}),/Read the exact active mailing/);
+let dispatched=0,turn=0;
+const readLoop=new Function('homaToolDefinitions_','homaToolDispatch_',loop+'return homaAgentLoop_;')(()=>[{name:'database_query'}],()=>{dispatched++;return {total:1};});
+const cached=readLoop('system','question',{}, {readOnly:true,pending:null},()=>({response:++turn<=2?{stop_reason:'tool_use',content:[{type:'tool_use',id:'tool'+turn,name:'database_query',input:turn===1?{table:'Contacts',limit:1}:{limit:1,table:'Contacts'}}]}:{stop_reason:'end_turn',content:[{type:'text',text:'{"mode":"answer","summary":"Found a record.","question":"","topic":"Contacts"}'}]}}));
+assert.equal(cached.data.summary,'Found a record.');assert.equal(dispatched,1);
+console.log('Contact/mailing staging, duplicate protection, photo provenance and repeated-read tests passed');
