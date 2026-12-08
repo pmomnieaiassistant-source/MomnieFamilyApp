@@ -60,3 +60,26 @@ gg('Households','h1').city='Changed by another device';
 assert.throws(()=>runBatch.commit(conflict),/record changed/);
 assert.equal(gg('Households','h1').street,'100 Example Lane');
 console.log('End-to-end contact and mailing save plus concurrent edit protection passed');
+
+// Queue routing and checkpoint tests use synthetic inputs only.
+const workMode=jobs.slice(jobs.indexOf('function homaJobWorkMode_'),jobs.indexOf('function homaJobEnqueue_'));
+const photoInput=jobs.slice(jobs.indexOf('function homaJobPhotoInput_'),jobs.indexOf('function homaJobPhotoStore_'));
+const router=new Function('homaReadOnly_','homaToolCanEdit_',workMode+photoInput+'return {mode:homaJobWorkMode_,photo:homaJobPhotoInput_};')(f.read,(q,k)=>k==='contact'&&api.intent(q)||k==='event'&&/^move/i.test(q));
+const unified='unified_1234567890abcdef12345678';
+assert.equal(router.mode('Update the contact',1,unified),'contact');
+assert.equal(router.mode('What does this image say?',1,unified),'photo_read');
+assert.equal(router.mode('Add a new school event',1,unified),'');
+assert.equal(router.mode('Move my meeting',0,unified),'native_edit');
+assert.equal(router.mode('Update the contact',1,'old-request'),'');
+assert.equal(router.photo({photos:['data:image/jpeg;base64,QUJD']})[0],'QUJD');
+assert.throws(()=>router.photo({photos:['data:image/png;base64,QUJD']}),/could not be decoded/);
+let saved,iteration=0;
+const photoLoop=new Function('homaToolDefinitions_','homaJobCheckpoint_','homaToolDispatch_',loop+'return homaAgentLoop_;')(()=>[{name:'database_query'}],(_,cp)=>{saved=JSON.parse(JSON.stringify(cp));},()=>({total:0}));
+const photoContent=[{type:'image',source:{type:'base64',data:'synthetic-image',media_type:'image/jpeg'}},{type:'text',text:'Describe this sample'}];
+const photoState={readOnly:true,photos:1,pending:null,job:{}};
+photoLoop('system',photoContent,{},photoState,p=>({response:++iteration===1?{stop_reason:'tool_use',content:[{type:'tool_use',name:'database_query',id:'lookup',input:{table:'Events'}}]}:{stop_reason:'end_turn',content:[{type:'text',text:'{"mode":"answer","summary":"Sample response","question":"","topic":"Sample"}'}]}}));
+assert.equal(saved.messages[0].content.length,1);
+assert.equal(JSON.stringify(saved).includes('synthetic-image'),false);
+const resumed=photoLoop('system',photoContent,{}, {...photoState,job:{checkpoint:saved}},p=>{assert.equal(p.messages[0].content[0].type,'image');return {response:{stop_reason:'end_turn',content:[{type:'text',text:'{"mode":"answer","summary":"Resumed","question":"","topic":"Sample"}'}]}};});
+assert.equal(resumed.data.summary,'Resumed');
+console.log('Durable queue routing, photo checkpoint exclusion and resume passed');
