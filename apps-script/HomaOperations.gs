@@ -139,3 +139,75 @@ function homaOpsReview_(t,hour){
   var m=homaOpsNudgeCandidate_(homaMemories_(),rows_('Messages'),t,now_(),ADULTS,aiUseFor_());
   if(m&&!get_('Messages',m.id))put_('Messages',m);
 }
+
+// One validated contact assignment may span several people, households and a mailing.
+// Only explicit household changes are supported; no envelope sending or deletion.
+function homaContactIntent_(text){
+  var s=String(text||'').trim().replace(/^\s*@?homa[\s,:]+/i,'');
+  if(/\b(?:do not|don't|without saving|no changes|just report|read.only)\b/i.test(s))return false;
+  s=s.replace(/^(?:(?:ok(?:ay)?|yes)[,\s]+|(?:please|can you|could you|would you|will you|i want to|i'd like to|let's|also)\s+)*/i,'');
+  return /^(?:add|create|update|change|correct|save|put|include|fill in|replace)\b/i.test(s)||/^(?:this|that)\s+to\s+(?:add|update|save)\b/i.test(s);
+}
+function homaContactStage_(state,input){
+  if(state.readOnly||state.pending||!homaContactIntent_(state.request))throw Error('Explicitly ask to save the contacts or add the recipients.');
+  var hs=input.households,mid=String(input.mailing_id||''),m=mid&&get_('Mailings',mid);
+  if(!Array.isArray(hs)||!hs.length||hs.length>12)throw Error('Supply 1–12 households.');
+  if(mid&&(!m||m.status!=='active'||!state.visible('Mailings',m)||!state.read['Mailings:'+mid]))throw Error('Read the exact active mailing before adding recipients.');
+  var ops=[],members=[],used=Object.create(null),seenNames=Object.create(null),labels=[];
+  var norm=function(s){return String(s||'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();};
+  var contacts=rows_('Contacts');
+  function op(t,id,patch,before){if(used[t+':'+id])throw Error('Duplicate record in assignment.');used[t+':'+id]=1;ops.push({table:t,id:id,patch:patch,before:before?Object.assign({},before):null});}
+  hs.forEach(function(x,ix){
+    var hid=String(x.household_id||''),h=hid&&get_('Households',hid),people=x.people||[];
+    if(hid&&(!h||!state.visible('Households',h)||!state.read['Households:'+hid]))throw Error('Read the exact household before changing it.');
+    if(!Array.isArray(people)||people.length>8||!hid&&!people.length)throw Error('A new household needs at least one named person.');
+    var names=people.map(function(p){return {first:homaOpsText_(p.first,60,false),last:homaOpsText_(p.last,60,false)};});
+    var existing=[];
+    names.forEach(function(n){
+      var key=norm(n.first+' '+n.last);
+      if(seenNames[key])throw Error('A person was supplied twice.');seenNames[key]=1;
+      var matches=contacts.filter(function(c){return norm(c.first+' '+c.last)===key;});
+      if(matches.length>1||matches.some(function(c){return c.household!==hid;}))throw Error('Possible existing contact '+n.first+' '+n.last+'. Match the existing household before saving.');
+      existing.push(matches[0]||null);
+    });
+    if(!hid){hid=state.turnId+'-hh-'+ix; if(get_('Households',hid))throw Error('This request was already partly saved; check the address book before retrying.');}
+    var patch={};
+    if(!h){var last=names[0].last,same=names.every(function(n){return n.last===last;}),together=names.map(function(n){return n.first+' '+n.last;}).join(' & ');patch={style:'together',family:same?'The '+last+' Family':'',together:together,addressee:together,updatedOn:today_()};}
+    var address=x.address||{};
+    if(Object.keys(address).length){
+      if(x.address_source!=='user_text'&&x.address_source!=='user_photo')throw Error('Address must be provided by the user.');
+      if(x.address_source==='user_photo'&&!state.photos)throw Error('There is no photo attached to this request.');
+      Object.keys(address).forEach(function(k){if(['street','street2','city','state','zip','country'].indexOf(k)<0)throw Error('Unsupported address field.');var v=homaOpsText_(address[k],k==='street'||k==='street2'?120:60,false);if(x.address_source==='user_text'&&norm(state.request).indexOf(norm(v))<0)throw Error('Address field not found in the latest message: '+k+'. Ask for the address or attach a photo.');if(!h||String(h[k]||'')!==v)patch[k]=v;});
+      if(Object.keys(patch).length)patch.updatedOn=today_();
+    }
+    if(Object.keys(patch).length)op('Households',hid,patch,h);
+    names.forEach(function(n,i){if(!existing[i])op('Contacts',state.turnId+'-person-'+ix+'-'+i,{household:hid,first:n.first,last:n.last,role:'adult'},null);});
+    labels.push(names.length?names.map(function(n){return n.first+' '+n.last;}).join(' & '):h.together||h.family||h.addressee||'Household');
+    members.push(hid);
+  });
+  if(mid){
+    var inc=list_(m.included),exc=list_(m.excluded);
+    members.forEach(function(hid){if(inc.indexOf(hid)<0)inc.push(hid);exc=exc.filter(function(x){return x!==hid;});});
+    var patch={included:inc.join(','),excluded:exc.join(',')};
+    if(patch.included!==String(m.included||'')||patch.excluded!==String(m.excluded||''))op('Mailings',mid,patch,m);
+  }
+  if(!ops.length)throw Error('Those contacts and mailing memberships are already up to date.');
+  var summary=(mid?'Updated address book as needed and added to '+m.title+': ':'Updated address book: ')+labels.join('; ')+'.';
+  state.pending={contactBatch:true,ops:ops,description:summary,mailing:mid,members:members};
+  return {staged:true,committed:false,records:ops.length,summary:summary,note:'No changes yet. Finish mode action to commit this assignment; no envelope status will change.'};
+}
+function homaContactCommit_(state){
+  var p=state.pending,refs=[];
+  // Existing ai_do write lock protects the batch; check every snapshot before any write.
+  p.ops.forEach(function(o){var cur=get_(o.table,o.id),head=rows_(o.table)._head;
+    if(o.before){if(!cur)throw Error('Record no longer exists. No changes saved.');var live=sh_(o.table).getRange(cur._row,1,1,head.length).getValues()[0];if(head.some(function(k,i){return k&&String(norm_(live[i]))!==String(o.before[k]||'');}))throw Error('A record changed during this assignment. No changes saved.');}
+    else if(cur)throw Error('Possible duplicate request. Check the address book before retrying.');
+  });
+  var written=0;
+  try{
+    p.ops.forEach(function(o){var row=put_(o.table,Object.assign({id:o.id},o.patch));written++;SpreadsheetApp.flush();var head=rows_(o.table)._head,after=sh_(o.table).getRange(row._row,1,1,head.length).getValues()[0];if(String(norm_(after[head.indexOf('id')]))!==o.id||Object.keys(o.patch).some(function(k){return String(norm_(after[head.indexOf(k)]))!==String(o.patch[k]);}))throw Error('Verification failed.');refs.push([o.table,o.id]);});
+    if(p.mailing&&p.members.some(function(id){return !mailMember_(get_('Mailings',p.mailing),get_('Households',id));}))throw Error('Mailing verification failed.');
+  }catch(e){throw Error('Contact assignment stopped after '+written+' record writes; some changes may already be saved. Review the address book and mailing before retrying.');}
+  try{p.ops.forEach(function(o){homaOpsAudit_(state,o,'Verified contact assignment update.');});log_('Assistant',{type:'homa_edit',cat:'convo',text:p.description,table:p.mailing?'Mailings':'Households',ref:p.mailing||p.members[0]});}catch(e){}
+  return {summary:p.description,refs:refs};
+}
