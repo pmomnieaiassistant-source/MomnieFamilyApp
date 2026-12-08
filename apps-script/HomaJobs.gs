@@ -21,7 +21,7 @@ function homaJobUnpack_(j){
   return s?JSON.parse(Utilities.ungzip(Utilities.newBlob(Utilities.base64Decode(s),'application/gzip')).getDataAsString('UTF-8')):null;
 }
 function homaJobSummary_(j){
-  return j.status==='queued'?(+j.rounds?'Research saved. Waiting to resume.':'Request saved. You can close the app. Waiting to start.'):j.status==='running'?'Researching your household records…':j.status==='cancelled'?'Research cancelled. No family records were changed.':j.summary||'';
+  return j.status==='queued'?(+j.rounds?'Research saved. Waiting to resume.':'Request saved. You can close the app. Waiting to start.'):j.status==='running'?(j.photoIds&&jsonList_(j.photoIds).length?'Reading your attached photos…':j.workMode?'Working on your request…':'Researching your household records…'):j.status==='cancelled'?'Research cancelled. No family records were changed.':j.summary||'';
 }
 function homaJobPublish_(j){
   var q=get_('ai_requests',j.id);
@@ -132,7 +132,8 @@ function homaJobClaim_(){
     homaJobFresh_();var now=Date.now(),jobs=rows_('homa_jobs');
     jobs.forEach(function(j){
       if(!homaJobActive_(j)&&jsonList_(j.photoIds).length)j=put_('homa_jobs',{id:j.id,photoIds:homaJobPhotoCleanup_(j)});
-      if(homaJobActive_(j)&&j.commitState==='committing'&&Number(j.leaseUntil)<=now)j=homaJobFinish_(j,'error','The database update was interrupted during saving. Some changes may already exist. Check the records before retrying.','');
+      if(homaJobActive_(j)&&j.commitState==='committed')j=homaJobFinish_(j,'done',j.summary||'Database update verified.','',j.topic);
+      else if(homaJobActive_(j)&&j.commitState==='committing'&&Number(j.leaseUntil)<=now)j=homaJobFinish_(j,'error','The database update was interrupted during saving. Some changes may already exist. Check the records before retrying.','');
       else if(homaJobActive_(j)&&now-Number(j.createdMs)>HOMA_JOB_MAX_AGE_)j=homaJobFinish_(j,'error','Research expired before it could finish. Please submit it again.','');
       else if(j.status==='running'&&Number(j.leaseUntil)<=now){
         if(+j.failures>=2)j=homaJobFinish_(j,'error','Research was interrupted repeatedly. Please try again.','');
@@ -160,7 +161,7 @@ function homaJobSettle_(job,plan){
       // Only the authenticated worker can reach here; recheck lease and permissions under lock.
       j=put_('homa_jobs',{id:j.id,commitState:'committing'});SpreadsheetApp.flush();
       try{_cache={};var state={me:j.who,request:j.text,turnId:j.id,pending:plan.deferred};var result=homaToolCommit_(state);if(!result)throw Error('No verified operation.');
-        j=put_('homa_jobs',{id:j.id,refs:JSON.stringify(result.refs||[]),commitState:'committed'});
+        j=put_('homa_jobs',{id:j.id,refs:JSON.stringify(result.refs||[]),summary:result.summary,topic:plan.topic||'',commitState:'committed'});
         j=homaJobFinish_(j,'done',result.summary,'',plan.topic);
       }catch(e){j=homaJobFinish_(j,'error',String(e.message||'Database update could not be verified.'),'',plan.topic);}
     }
