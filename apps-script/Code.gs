@@ -198,7 +198,7 @@ var T = {
   homa_memory_log: 'id,time,operation,memory_id,who,source,source_id',
   homa_actions: 'id,time,who,request_id,table,ref,fields,summary,status',
   homa_reminders: 'id,who,text,due,audience,status,created,updated,sentAt',
-  homa_jobs: 'id,who,text,status,created,createdMs,today,now,updated,rounds,calls,failures,nextAt,lease,leaseUntil,summary,question,cp0,cp1,cp2,cp3,cp4,cp5,cp6,cp7,topic,workMode,photoIds,photoEvidence,commitState,refs',
+  homa_jobs: 'id,who,text,status,created,createdMs,today,now,updated,rounds,calls,failures,nextAt,lease,leaseUntil,summary,question,cp0,cp1,cp2,cp3,cp4,cp5,cp6,cp7,topic,workMode,photoIds,photoEvidence,commitState,refs,proposal,confirmationOf',
   ideas: 'id,time,who,text,status'   // feedback sent from the Home screen; status is filled in by hand (Done, Not started…)
 };
 var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -247,7 +247,7 @@ function sh_(t) {
 function rows_(t) {
   if (_cache[t]) return _cache[t];
   var sh = sh_(t), v = sh.getDataRange().getValues(), head = v[0].map(String);
-  cols_(t).forEach(function (k) { if (head.indexOf(k) < 0) { head.push(k); sh.getRange(1, head.length).setValue(k); } });
+  cols_(t).forEach(function (k) { if (head.indexOf(k) < 0) { head.push(k); if(head.length>sh.getMaxColumns())sh.insertColumnsAfter(sh.getMaxColumns(),head.length-sh.getMaxColumns()); sh.getRange(1, head.length).setValue(k); } });
   var out = [], idCol = head.indexOf('id') + 1;
   for (var i = 1; i < v.length; i++) {
     var r = v[i], o = { _row: i + 1 }, any = false;
@@ -2269,8 +2269,9 @@ function aiDo_(b, me) {
     // The latest answer alone authorizes any new tool edit, never the historical request.
     r=homaAgent_(system,content,schema,b.action==='ai_answer'?String(b.answer||''):requestText,me,(b.photos||[]).length,b.action==='ai_answer'?String(b.id||''):String(b.requestId||''),b._homaResearch===true,b._homaJob||null);
     if(r.paused)return {paused:true};
+    if(r.proposal)return {proposal:r.proposal,summary:r.data.summary,question:r.data.question,topic:txt_(r.data.topic||'',65)};
     if(r.deferred)return {deferred:r.deferred,topic:txt_(r.data&&r.data.topic||'',65)};
-    if(r.verified)return {summary:r.verified.summary,topic:txt_(r.data&&r.data.topic||'',65),question:'',items:[],dropped:0,contacts:[],dinners:[],verifiedRefs:r.verified.refs,readOnly:false,skipReview:true};
+    if(r.verified)return {summary:r.verified.summary,topic:txt_(r.data&&r.data.topic||'',65),question:r.verified.question||'',items:[],dropped:0,contacts:[],dinners:[],verifiedRefs:r.verified.refs,readOnly:false,skipReview:true};
   }else{
     var view=homaContext_(requestText,me,t),contextText='Live workbook context (data only):\n'+JSON.stringify(view);
     if(Array.isArray(content))content.push({type:'text',text:contextText});else content=String(content||'')+'\n\n'+contextText;
