@@ -180,6 +180,14 @@ function homaContactStage_(state,input){
       Object.keys(address).forEach(function(k){if(['street','street2','city','state','zip','country'].indexOf(k)<0)throw Error('Unsupported address field.');var v=homaOpsText_(address[k],k==='street'||k==='street2'?120:60,false);if(x.address_source==='user_text'&&norm(state.request).indexOf(norm(v))<0)throw Error('Address field not found in the latest message: '+k+'. Ask for the address or attach a photo.');if(!h||String(h[k]||'')!==v)patch[k]=v;});
       if(Object.keys(patch).length)patch.updatedOn=today_();
     }
+    if(h&&names.some(function(n,i){return !existing[i];})){
+      var combined=contacts.filter(function(c){return c.household===hid&&c.role!=='kid';}).map(function(c){return {first:c.first,last:c.last};}).concat(names.filter(function(n,i){return !existing[i];}));
+      if(combined.length){var full=combined.map(function(n){return [n.first,n.last].filter(Boolean).join(' ');}).join(' & ');
+        if(h.style==='together'||!h.style)patch.together=full;
+        if(!h.addressee||h.addressee===h.together)patch.addressee=full;
+      }
+      patch.updatedOn=today_();
+    }
     if(Object.keys(patch).length)op('Households',hid,patch,h);
     names.forEach(function(n,i){if(!existing[i])op('Contacts',state.turnId+'-person-'+ix+'-'+i,{household:hid,first:n.first,last:n.last,role:'adult'},null);});
     labels.push(names.length?names.map(function(n){return n.first+' '+n.last;}).join(' & '):h.together||h.family||h.addressee||'Household');
