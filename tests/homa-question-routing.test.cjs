@@ -37,3 +37,26 @@ const readLoop=new Function('homaToolDefinitions_','homaToolDispatch_',loop+'ret
 const cached=readLoop('system','question',{}, {readOnly:true,pending:null},()=>({response:++turn<=2?{stop_reason:'tool_use',content:[{type:'tool_use',id:'tool'+turn,name:'database_query',input:turn===1?{table:'Contacts',limit:1}:{limit:1,table:'Contacts'}}]}:{stop_reason:'end_turn',content:[{type:'text',text:'{"mode":"answer","summary":"Found a record.","question":"","topic":"Contacts"}'}]}}));
 assert.equal(cached.data.summary,'Found a record.');assert.equal(dispatched,1);
 console.log('Contact/mailing staging, duplicate protection, photo provenance and repeated-read tests passed');
+
+// Exercise the complete server-side save with in-memory Sheet doubles.
+const fixture=()=>({
+  Households:[{id:'h1',style:'together',together:'Sample Person',addressee:'Sample Person',street:'',city:'',updatedOn:'',_row:2}],
+  Contacts:[{id:'p1',household:'h1',first:'Sample',last:'Person',role:'adult',_row:2}],
+  Mailings:[{id:'m1',title:'Sample holiday cards',status:'active',included:'',excluded:'h1',_row:2}]
+});
+const db=fixture(),heads={Households:['id','style','together','addressee','street','city','updatedOn','family'],Contacts:['id','household','first','last','role'],Mailings:['id','title','status','included','excluded']};
+const rr=t=>{db[t]._head=heads[t];return db[t]},gg=(t,id)=>rr(t).find(x=>x.id===id);
+const sheet=t=>({getRange:(row)=>({getValues:()=>[heads[t].map(k=>db[t][row-2]?.[k]||'')]})});
+const pp=(t,x)=>{let row=gg(t,x.id);if(!row){row={id:x.id,_row:db[t].length+2};db[t].push(row);}Object.assign(row,x);return row;};
+const member=(m,h)=>!!m&&!!h&&list(m.included).includes(h.id)&&!list(m.excluded).includes(h.id);
+const runBatch=new Function('rows_','get_','list_','today_','sh_','put_','norm_','SpreadsheetApp','mailMember_','id_','now_','log_',operations+'return {stage:homaContactStage_,commit:homaContactCommit_};')(rr,gg,list,()=> '2026-12-07',sheet,pp,x=>String(x||''),{flush(){}},member,()=> 'audit',()=> '2026-12-07T12:00:00',()=>{});
+const st=state('Add Sample Person to the mailing',1);
+runBatch.stage(st,{mailing_id:'m1',households:[{household_id:'h1',people:[{first:'Sample',last:'Person'},{first:'Other',last:'Person'}],address:{street:'100 Example Lane',city:'Sampletown'},address_source:'user_photo'}]});
+const done=runBatch.commit(st);
+assert.equal(gg('Households','h1').street,'100 Example Lane');assert.equal(db.Contacts.length,2);assert.equal(member(gg('Mailings','m1'),gg('Households','h1')),true);assert.equal(done.refs.length,3);
+const conflict=state('Update address 200 Example Road');
+runBatch.stage(conflict,{households:[{household_id:'h1',people:[],address:{street:'200 Example Road'},address_source:'user_text'}]});
+gg('Households','h1').city='Changed by another device';
+assert.throws(()=>runBatch.commit(conflict),/record changed/);
+assert.equal(gg('Households','h1').street,'100 Example Lane');
+console.log('End-to-end contact and mailing save plus concurrent edit protection passed');
