@@ -99,7 +99,9 @@ function homaJobConfirmation_(text,me){
 }
 function homaJobEnqueue_(b,me,internalMode){
   if(!homaJobAuthorized_(me))return {ok:false,error:'Homa is not enabled for your account.'};
-  var text=txt_(b.text,2000),id=String(b.requestId||''),photos=homaJobPhotoInput_(b),workMode=internalMode?'':homaJobWorkMode_(text,photos.length,id);
+  // 3.98: Homa's own triage (made in doPost, HomaBrain.gs) decides the work mode and whether to work in the
+  // background; the word rules below are the fallback when that decision is unavailable.
+  var text=txt_(b.text,2000),id=String(b.requestId||''),photos=homaJobPhotoInput_(b),tri=internalMode?null:homaTriageAi_(b._homaTriage),workMode=internalMode?'':tri?homaTriageWorkMode_(tri,photos.length,id):homaJobWorkMode_(text,photos.length,id);
   var priorJob=get_('homa_jobs',id);
   if(priorJob){if(priorJob.who!==me||priorJob.text!==text)return {ok:false,error:'Research request ID conflict.'};homaJobPublish_(priorJob);return {queued:true,requestId:id};}
   var confirmation=!internalMode&&!photos.length&&/^unified_[a-z0-9]{24}$/.test(id)?homaJobConfirmation_(text,me):null;
@@ -109,12 +111,13 @@ function homaJobEnqueue_(b,me,internalMode){
   var explicit=homaManagedMode_(text),mode=internalMode||explicit&&explicit.mode||'';
   // Ordinary web research stays in the household reasoning loop, which delegates
   // only a minimized public query to the isolated public_web_search tool.
-  var autoWeb=!mode&&/\b(?:web|internet|online|website|look up|search for|public research)\b/i.test(text);
+  var autoWeb=!mode&&(tri?tri.web:/\b(?:web|internet|online|website|look up|search for|public research)\b/i.test(text));
   if(mode==='public'&&!internalMode){mode='';autoWeb=true;}
   if(workMode)mode='';
   if(mode){if(!homaManagedModeAllowed_(mode,me))return {ok:false,error:'Hosted research is not currently enabled.'};if(!internalMode&&(!explicit||!homaJobEligible_(explicit.text)))return {ok:false,error:'Use a clearly read-only research request after the mode label.'};}
-  else if(!workMode&&!homaJobEligible_(text))return {queued:false};
-  else if(!workMode&&!autoWeb&&!homaSoloThread_(id)&&homaManagedModeAllowed_('private',me)&&/\b(?:school|calendar|schedule|planner|class|camp|dinner|grocer(?:y|ies)|household|family plan)\b/i.test(text)&&! /\b(?:internet|web|online|website|public research|mailing|address book|contact)\b/i.test(text))mode='private';
+  // Quick questions are answered right away (ai_do); only long read-only work waits for the background worker.
+  else if(!workMode&&!(tri?homaTriageReadOnly_(tri)&&tri.background:homaJobEligible_(text)))return {queued:false};
+  else if(!workMode&&!autoWeb&&!homaSoloThread_(id)&&homaManagedModeAllowed_('private',me)&&(tri?homaTriageHas_(tri,['calendar','school','meals','groceries','rides'])&&!homaTriageHas_(tri,['contacts','mailings']):/\b(?:school|calendar|schedule|planner|class|camp|dinner|grocer(?:y|ies)|household|family plan)\b/i.test(text)&&! /\b(?:internet|web|online|website|public research|mailing|address book|contact)\b/i.test(text)))mode='private';
   if(!internalMode&&/^homa_managed_/i.test(id))return {ok:false,error:'Reserved research request ID.'};
   if(!/^[a-zA-Z0-9_-]{8,80}$/.test(id))return {ok:false,error:'Invalid research request ID.'};
   var old=get_('homa_jobs',id);
@@ -123,7 +126,7 @@ function homaJobEnqueue_(b,me,internalMode){
   if(rows_('homa_jobs').filter(function(j){return j.who===me&&homaJobActive_(j);}).length>=5)return {ok:false,error:'You already have five research requests in progress. Cancel one or wait for an answer.'};
   homaJobEnsureTrigger_();
   var photoIds=photos.length?homaJobPhotoStore_(id,photos):[];
-  var j;try{j=put_('homa_jobs',Object.assign(mode?homaJobPack_({engine:'managed',mode:mode,nextRound:0,calls:0}):{}, {id:id,who:me,text:text,workMode:workMode,confirmationOf:confirmation?confirmation.id:'',proposal:confirmation?JSON.stringify(confirmation.plan):'',photoIds:JSON.stringify(photoIds),status:'queued',created:now_(),createdMs:String(Date.now()),today:today_(),now:now_().slice(11,16),updated:String(Date.now())+'-'+id_(),rounds:'0',calls:'0',failures:'0',nextAt:'0'}));}catch(e){homaJobPhotoCleanup_({id:id,photoIds:JSON.stringify(photoIds)});throw e;}
+  var j;try{j=put_('homa_jobs',Object.assign(mode?homaJobPack_({engine:'managed',mode:mode,nextRound:0,calls:0}):{}, {id:id,who:me,text:text,workMode:workMode,triage:tri?JSON.stringify(tri):'',confirmationOf:confirmation?confirmation.id:'',proposal:confirmation?JSON.stringify(confirmation.plan):'',photoIds:JSON.stringify(photoIds),status:'queued',created:now_(),createdMs:String(Date.now()),today:today_(),now:now_().slice(11,16),updated:String(Date.now())+'-'+id_(),rounds:'0',calls:'0',failures:'0',nextAt:'0'}));}catch(e){homaJobPhotoCleanup_({id:id,photoIds:JSON.stringify(photoIds)});throw e;}
   homaJobPublish_(j);return {queued:true,requestId:id};
 }
 function homaJobCancel_(b,me){
@@ -170,7 +173,9 @@ function homaJobSettle_(job,plan){
   try{
     homaJobFresh_();var j=get_('homa_jobs',job.id);if(!homaJobOwn_(j,job))return;
     var managedCp=null;try{managedCp=homaJobUnpack_(j);}catch(e){plan={error:'Research checkpoint could not be read. Please start a new request.'};}
-    if(!homaJobAuthorized_(j.who)||managedCp&&managedCp.engine==='managed'&&!homaManagedModeAllowed_(managedCp.mode,j.who))j=homaJobFinish_(j,'cancelled','','');
+    var cancel=!homaJobAuthorized_(j.who)||managedCp&&managedCp.engine==='managed'&&!homaManagedModeAllowed_(managedCp.mode,j.who);
+    if(!cancel&&plan&&!plan.paused&&!plan.error){try{homaLearnFlush_();}catch(e){console.error('Homa memory save skipped');}}   // 3.98: memories Homa learned during the job
+    if(cancel)j=homaJobFinish_(j,'cancelled','','');
     else if(plan&&plan.paused)j=put_('homa_jobs',{id:j.id,status:'queued',lease:'',leaseUntil:'',nextAt:String(Date.now()+15000),updated:String(Date.now())+'-'+id_()});
     else if(plan&&plan.proposal&&j.workMode==='contact'){
       var encoded=JSON.stringify(plan.proposal);
@@ -212,7 +217,7 @@ function homaJobWorker(){
     else if(cp&&cp.engine==='managed')plan=homaManagedRun_(job,cp);
     else {
       var photos=job.photoIds?homaJobPhotoLoad_(job):[];
-      plan=aiDo_({action:'ai_do',source:'Homa',text:job.text,photos:photos,today:job.today,now:job.now,requestId:job.id,_homaResearch:!job.workMode||job.workMode==='photo_read',_homaJob:{id:job.id,lease:job.lease,checkpoint:cp,workMode:job.workMode,writeMode:job.workMode==='contact'||job.workMode==='native_edit'}},job.who);
+      plan=aiDo_({action:'ai_do',source:'Homa',text:job.text,photos:photos,today:job.today,now:job.now,requestId:job.id,_homaResearch:!job.workMode||job.workMode==='photo_read',_homaTriage:homaTriageFromJob_(job),_homaJob:{id:job.id,lease:job.lease,checkpoint:cp,workMode:job.workMode,writeMode:job.workMode==='contact'||job.workMode==='native_edit'}},job.who);
       if(job.workMode&&plan&&!plan.error&&!plan.paused&&!plan.deferred&&!plan.proposal&&!plan.readOnly)plan={error:'This assignment requires an operation that is not yet available in background mode. No proposed changes were saved.'};
     }
   }catch(e){plan={error:'Research interrupted. '+homaCell_(String(e.message||e),300)};}

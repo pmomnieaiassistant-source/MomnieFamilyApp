@@ -15,9 +15,12 @@ assert.match(fail.error,/No staged changes were saved/);
 console.log('13 question routing and response-repair assertions passed');
 
 const operations=fs.readFileSync('apps-script/HomaOperations.gs','utf8');
-const fake={Households:[{id:'h1',style:'together',together:'Sample Person',addressee:'Sample Person',street:'',_row:2}],Contacts:[{id:'p1',household:'h1',first:'Sample',last:'Person',role:'adult',_row:2}],Mailings:[{id:'m1',title:'Sample holiday cards',status:'active',included:'',excluded:'h1',_row:2}]};
+const fake={ai_requests:[],Messages:[],Households:[{id:'h1',style:'together',together:'Sample Person',addressee:'Sample Person',street:'',_row:2}],Contacts:[{id:'p1',household:'h1',first:'Sample',last:'Person',role:'adult',_row:2}],Mailings:[{id:'m1',title:'Sample holiday cards',status:'active',included:'',excluded:'h1',_row:2}]};
 const rows=t=>fake[t],get=(t,id)=>rows(t).find(x=>x.id===id),list=v=>String(v||'').split(',').filter(Boolean);
-const api=new Function('rows_','get_','list_','today_',operations+'return {intent:homaContactIntent_,stage:homaContactStage_};')(rows,get,list,()=> '2026-12-07');
+const gateSrc=tools.slice(tools.indexOf('function homaWriteOk_('),tools.indexOf('function homaViewPhotos_('));
+let gate;const agentCan=(st,k)=>gate.can(st,k),writeOk=q=>gate.ok(q),addDays=(d,n)=>new Date(Date.parse(d+'T00:00:00Z')+n*86400000).toISOString().slice(0,10);
+const api=new Function('rows_','get_','list_','today_','homaAgentCanEdit_','homaWriteOk_','addDays_',operations+'return {intent:homaContactIntent_,stage:homaContactStage_};')(rows,get,list,()=> '2026-12-07',agentCan,writeOk,addDays);
+gate=new Function('homaReadOnly_','homaToolCanEdit_',gateSrc+'return {ok:homaWriteOk_,can:homaAgentCanEdit_};')(f.read,(q,k)=>k==='contact'&&api.intent(q));
 for(const q of ['I want to also add Sample Person to the list','Yes this to add their addresses','Can you update the contact?'])assert.equal(api.intent(q),true,q);
 for(const q of ['What is the address?','Can you find their address?','Do not add anyone'])assert.equal(api.intent(q),false,q);
 const state=(request,photos=0)=>({request,photos,turnId:'mock-request',visible:()=>true,read:{'Mailings:m1':true,'Households:h1':true}});
@@ -29,7 +32,7 @@ api.stage(y,{mailing_id:'m1',households:[{household_id:'h1',people:[{first:'Samp
 assert.equal(y.pending.ops.length,3);assert.equal(y.pending.ops[0].patch.street,'100 Example Lane');assert.equal(y.pending.ops[0].patch.together,'Sample Person & Other Person');assert.equal(y.pending.ops[1].table,'Contacts');assert.equal(y.pending.ops[2].table,'Mailings');
 assert.throws(()=>api.stage(state('Add Sample Person'),{households:[{household_id:'',people:[{first:'Sample',last:'Person'}]}]}),/Possible existing contact/);
 assert.throws(()=>api.stage(state('Update the address'),{households:[{household_id:'h1',people:[],address:{street:'100 Example Lane'},address_source:'user_photo'}]}),/no photo attached/);
-assert.throws(()=>api.stage(state('Update the address'),{households:[{household_id:'h1',people:[],address:{street:'100 Example Lane'},address_source:'user_text'}]}),/not found in the latest message/);
+assert.throws(()=>api.stage(state('Update the address'),{households:[{household_id:'h1',people:[],address:{street:'100 Example Lane'},address_source:'user_text'}]}),/not found in the user's own recent messages/);
 assert.throws(()=>api.stage(state('What is the address?'),{households:[{household_id:'h1',people:[]}]}),/Explicitly ask/);
 assert.throws(()=>api.stage({...state('Add Sample Person'),read:{}},{mailing_id:'m1',households:[{household_id:'h1',people:[]}]}),/Read the exact active mailing/);
 let dispatched=0,turn=0;
@@ -40,16 +43,17 @@ console.log('Contact/mailing staging, duplicate protection, photo provenance and
 
 // Exercise the complete server-side save with in-memory Sheet doubles.
 const fixture=()=>({
+  ai_requests:[],Messages:[],
   Households:[{id:'h1',style:'together',together:'Sample Person',addressee:'Sample Person',street:'',city:'',updatedOn:'',_row:2}],
   Contacts:[{id:'p1',household:'h1',first:'Sample',last:'Person',role:'adult',_row:2}],
   Mailings:[{id:'m1',title:'Sample holiday cards',status:'active',included:'',excluded:'h1',_row:2}]
 });
-const db=fixture(),heads={Households:['id','style','together','addressee','street','city','updatedOn','family'],Contacts:['id','household','first','last','role'],Mailings:['id','title','status','included','excluded']};
+const db=fixture(),heads={ai_requests:['id','time','who','text','answer'],Messages:['id','time','from','text'],Households:['id','style','together','addressee','street','city','updatedOn','family'],Contacts:['id','household','first','last','role'],Mailings:['id','title','status','included','excluded']};
 const rr=t=>{db[t]._head=heads[t];return db[t]},gg=(t,id)=>rr(t).find(x=>x.id===id);
 const sheet=t=>({getRange:(row)=>({getValues:()=>[heads[t].map(k=>db[t][row-2]?.[k]||'')]})});
 const pp=(t,x)=>{let row=gg(t,x.id);if(!row){row={id:x.id,_row:db[t].length+2};db[t].push(row);}Object.assign(row,x);return row;};
 const member=(m,h)=>!!m&&!!h&&list(m.included).includes(h.id)&&!list(m.excluded).includes(h.id);
-const runBatch=new Function('rows_','get_','list_','today_','sh_','put_','norm_','SpreadsheetApp','mailMember_','id_','now_','log_',operations+'return {stage:homaContactStage_,commit:homaContactCommit_};')(rr,gg,list,()=> '2026-12-07',sheet,pp,x=>String(x||''),{flush(){}},member,()=> 'audit',()=> '2026-12-07T12:00:00',()=>{});
+const runBatch=new Function('homaAgentCanEdit_','homaWriteOk_','addDays_','rows_','get_','list_','today_','sh_','put_','norm_','SpreadsheetApp','mailMember_','id_','now_','log_',operations+'return {stage:homaContactStage_,commit:homaContactCommit_};')(agentCan,writeOk,addDays,rr,gg,list,()=> '2026-12-07',sheet,pp,x=>String(x||''),{flush(){}},member,()=> 'audit',()=> '2026-12-07T12:00:00',()=>{});
 const st=state('Add Sample Person to the mailing',1);
 runBatch.stage(st,{mailing_id:'m1',households:[{household_id:'h1',people:[{first:'Sample',last:'Person'},{first:'Other',last:'Person'}],address:{street:'100 Example Lane',city:'Sampletown'},address_source:'user_photo'}]});
 const done=runBatch.commit(st);
