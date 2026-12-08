@@ -715,7 +715,7 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.55 · Dec 7, 2026';
+const APP_VERSION = '17.56 · Dec 7, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Notepad', 'NoteEdits', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -4019,19 +4019,20 @@ async function homaUnifiedRecover(){
     if(HOMA_UNIFIED_ACTIVE.has(p.id))continue;
     if(byId('ai_requests',p.id)){homaUnifiedReceipt(p,true);continue;}
     HOMA_UNIFIED_ACTIVE.add(p.id);
-    try{const job=await api('homa_enqueue',{text:p.text,requestId:p.id});if(job.queued){homaUnifiedReceipt(p,true);refresh();}else{homaUnifiedReceipt(p,true);toast('An unfinished Homa message was not queued. Please resend it if needed.');}}
+    try{if(p.photoCount){const receipt=await api('homa_job_receipt',{requestId:p.id});if(receipt.accepted){homaUnifiedReceipt(p,true);refresh();}else if(Date.now()-(p.sentAt||0)>120000){homaUnifiedReceipt(p,true);toast('A photo upload was not confirmed. Please attach the photo again.');}continue;}
+      const job=await api('homa_enqueue',{text:p.text,requestId:p.id});if(job.queued){homaUnifiedReceipt(p,true);refresh();}else{homaUnifiedReceipt(p,true);toast('An unfinished Homa message was not queued. Please resend it if needed.');}}
     catch(e){if(e.serverRejected){homaUnifiedReceipt(p,true);toast(e.message);}}
     finally{HOMA_UNIFIED_ACTIVE.delete(p.id);}
   }
 }
 A.homaUnifiedSend=async(text,pics)=>{
-  const owner=ME,requestId='unified_'+nid()+nid()+nid(),p={who:owner,text,id:requestId};
+  const owner=ME,existing=homaUnifiedReceipts().find(x=>x.text===text&&Number(x.photoCount||0)===pics.length&&!HOMA_UNIFIED_ACTIVE.has(x.id)),requestId=existing?.id||'unified_'+nid()+nid()+nid(),p={who:owner,text,id:requestId,photoCount:pics.length,sentAt:Date.now()};
   HOMA_UNIFIED_ACTIVE.add(requestId);
   try{
-    if(!pics.length){
+    {
       homaUnifiedReceipt(p);
       let job;
-      try{job=await api('homa_enqueue',{text,requestId});}catch(e){if(e.serverRejected)homaUnifiedReceipt(p,true);throw e;}
+      try{job=await api('homa_enqueue',{text,requestId,photos:pics});}catch(e){if(e.serverRejected)homaUnifiedReceipt(p,true);throw e;}
       homaUnifiedReceipt(p,true);
       if(job.queued)return {ok:true,queued:!job.captured,captured:!!job.captured};
     }
