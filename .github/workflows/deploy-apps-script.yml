@@ -43,6 +43,7 @@ jobs:
           node tests/homa-managed.test.cjs
           node tests/homa-reminders.test.cjs
           node tests/homa-question-routing.test.cjs
+          node tests/homa-repository.test.cjs
 
       - name: Check setup
         id: check
@@ -82,6 +83,12 @@ jobs:
           umask 077
           printf '%s' "$CLASP_RC_B64" | base64 -d > "$HOME/.clasprc.json"
           printf '{"scriptId":"%s","rootDir":"."}\n' "$SCRIPT_ID" > apps-script/.clasp.json
+
+      - name: Pin Homa's application reference to this exact deployment
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          printf "function homaDeployedRepoRevision_(){return '%s';}\n" "$GITHUB_SHA" > apps-script/HomaRepoRevision.gs
 
       - name: Push code to Apps Script
         if: steps.check.outputs.ready == 'true'
