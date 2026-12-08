@@ -27,27 +27,79 @@ function homaJobPublish_(j){
   var q=get_('ai_requests',j.id);
   if(q&&q.jobUpdated===j.updated&&q.job==='1')return;
   if(q&&(q.who!==j.who||q.job!=='1'))throw Error('Research request ID conflict.');
-  put_('ai_requests',{id:j.id,time:j.created,who:j.who,text:j.text,source:'Homa',job:'1',jobUpdated:j.updated,jobRounds:j.rounds||'0',jobCalls:j.calls||'0',status:j.status,topic:j.topic||'',summary:homaJobSummary_(j),question:j.question||'',answer:'',refs:'[]'});
+  put_('ai_requests',{id:j.id,time:j.created,who:j.who,text:j.text,source:'Homa',job:'1',jobUpdated:j.updated,jobRounds:j.rounds||'0',jobCalls:j.calls||'0',status:j.status,topic:j.topic||'',summary:homaJobSummary_(j),question:j.question||'',answer:'',refs:j.refs||'[]'});
 }
 function homaJobFlush_(){
-  ['ai_requests','Settings'].forEach(function(t){if(_dirty[t])cachePut_('tb|'+t,out_(t),TB_TTL);});bumpVer_();
+  Object.keys(_dirty).forEach(function(t){if(t!=='NeedsReview'&&t!=='ideas'&&!homaInternalTable_(t))cachePut_('tb|'+t,out_(t),TB_TTL);});bumpVer_();
 }
 function homaJobFinish_(j,status,summary,question,topic){
   var blank=homaJobBlank_();try{var cp=homaJobUnpack_(j);if(cp&&cp.engine==='managed'&&cp.sid)blank=homaJobPack_({engine:'managed',sid:cp.sid});}catch(e){}
-  return put_('homa_jobs',Object.assign(blank,{id:j.id,status:status,summary:txt_(summary,12000),topic:txt_(topic||j.topic||'',65),question:txt_(question,300),lease:'',leaseUntil:'',nextAt:'',updated:String(Date.now())+'-'+id_()}));
+  return put_('homa_jobs',Object.assign(blank,{id:j.id,status:status,summary:txt_(summary,12000),topic:txt_(topic||j.topic||'',65),question:txt_(question,300),photoIds:j.photoIds?homaJobPhotoCleanup_(j):'',lease:'',leaseUntil:'',nextAt:'',updated:String(Date.now())+'-'+id_()}));
+}
+
+// Uploaded images are temporary private Drive files, never publicly shared
+// attachments and never part of the browser-facing tables or model checkpoints.
+function homaJobPhotoInput_(b){
+  var a=b.photos||[];
+  if(!Array.isArray(a)||a.length>3)throw Error('Attach up to three photos.');
+  return a.map(function(x){
+    var m=String(x||'').match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/);
+    if(!m||m[1].length>8000000)throw Error('A photo could not be decoded or is too large.');
+    return m[1];
+  });
+}
+function homaJobPhotoStore_(id,photos){
+  var ids=[];
+  try{
+    photos.forEach(function(p,i){
+      var blob=Utilities.newBlob(Utilities.base64Decode(p),'image/jpeg','Homa-input-'+id+'-'+i+'.jpg'),f=DriveApp.createFile(blob);
+      ids.push(f.getId());
+      f.setSharing(DriveApp.Access.PRIVATE,DriveApp.Permission.NONE);
+      if(f.getSharingAccess()!==DriveApp.Access.PRIVATE)throw Error('Private attachment storage could not be verified.');
+    });
+    return ids;
+  }catch(e){ids.forEach(function(id){try{DriveApp.getFileById(id).setTrashed(true);}catch(_){} });throw Error('Homa could not securely save the photos. Please retry.');}
+}
+function homaJobPhotoLoad_(j){
+  return jsonList_(j.photoIds).map(function(id){
+    var f=DriveApp.getFileById(id);
+    if(f.isTrashed()||f.getSharingAccess()!==DriveApp.Access.PRIVATE||f.getName().indexOf('Homa-input-'+j.id+'-')!==0)throw Error('The private photo is unavailable. Please attach it again.');
+    return 'data:image/jpeg;base64,'+Utilities.base64Encode(f.getBlob().getBytes());
+  });
+}
+function homaJobPhotoCleanup_(j){
+  var remain=[];
+  jsonList_(j.photoIds).forEach(function(id){
+    try{var f=DriveApp.getFileById(id);if(f.getName().indexOf('Homa-input-'+j.id+'-')!==0)throw Error('Attachment mismatch.');if(!f.isTrashed())f.setTrashed(true);}
+    catch(e){remain.push(id);}
+  });
+  return JSON.stringify(remain);
+}
+// Keep the first rollout deliberately narrow: native verified operations and
+// photo-related contact work. Other legacy creation previews stay on their old path.
+function homaJobWorkMode_(text,photos,id){
+  if(!/^unified_[a-z0-9]{24}$/.test(id))return '';
+  var contactTopic=/\b(?:address(?:es)?|address book|contacts?|mailing(?: list)?|christmas cards?|holiday cards?|recipients?|envelopes?)\b/i.test(text);
+  if(photos&&contactTopic)return 'contact';
+  if(contactTopic&&homaToolCanEdit_(text,'contact'))return 'contact';
+  if(photos&&homaReadOnly_(text))return 'photo_read';
+  if(!photos&&['list','task','event','meal','grocery','task_status'].some(function(k){return homaToolCanEdit_(text,k);})&&/^(?:please\s+|can you\s+|could you\s+|would you\s+)*(?:update|change|move|reschedule|rename|assign|reassign|set|switch|swap|skip|mark|check off|complete|reopen|split|separate|indent|nest|group|organize|reorganize)\b/i.test(text))return 'native_edit';
+  return '';
 }
 function homaJobEnqueue_(b,me,internalMode){
   if(!homaJobAuthorized_(me))return {ok:false,error:'Homa is not enabled for your account.'};
-  if(!internalMode){var capture=homaCapture_(b,me);if(capture)return capture;}
-  var text=txt_(b.text,2000),id=String(b.requestId||'');
+  var text=txt_(b.text,2000),id=String(b.requestId||''),photos=homaJobPhotoInput_(b),workMode=internalMode?'':homaJobWorkMode_(text,photos.length,id);
+  if(photos.length&&!workMode)return {queued:false};
+  if(!internalMode&&!photos.length){var capture=homaCapture_(b,me);if(capture)return capture;}
   var explicit=homaManagedMode_(text),mode=internalMode||explicit&&explicit.mode||'';
   // Ordinary web research stays in the household reasoning loop, which delegates
   // only a minimized public query to the isolated public_web_search tool.
   var autoWeb=!mode&&/\b(?:web|internet|online|website|look up|search for|public research)\b/i.test(text);
   if(mode==='public'&&!internalMode){mode='';autoWeb=true;}
+  if(workMode)mode='';
   if(mode){if(!homaManagedModeAllowed_(mode,me))return {ok:false,error:'Hosted research is not currently enabled.'};if(!internalMode&&(!explicit||!homaJobEligible_(explicit.text)))return {ok:false,error:'Use a clearly read-only research request after the mode label.'};}
-  else if(!homaJobEligible_(text))return {queued:false};
-  else if(!autoWeb&&!homaSoloThread_(id)&&homaManagedModeAllowed_('private',me)&&/\b(?:school|calendar|schedule|planner|class|camp|dinner|grocer(?:y|ies)|household|family plan)\b/i.test(text)&&! /\b(?:internet|web|online|website|public research|mailing|address book|contact)\b/i.test(text))mode='private';
+  else if(!workMode&&!homaJobEligible_(text))return {queued:false};
+  else if(!workMode&&!autoWeb&&!homaSoloThread_(id)&&homaManagedModeAllowed_('private',me)&&/\b(?:school|calendar|schedule|planner|class|camp|dinner|grocer(?:y|ies)|household|family plan)\b/i.test(text)&&! /\b(?:internet|web|online|website|public research|mailing|address book|contact)\b/i.test(text))mode='private';
   if(!internalMode&&/^homa_managed_/i.test(id))return {ok:false,error:'Reserved research request ID.'};
   if(!/^[a-zA-Z0-9_-]{8,80}$/.test(id))return {ok:false,error:'Invalid research request ID.'};
   var old=get_('homa_jobs',id);
@@ -55,7 +107,8 @@ function homaJobEnqueue_(b,me,internalMode){
   if(get_('ai_requests',id))return {ok:false,error:'Research request ID conflict.'};
   if(rows_('homa_jobs').filter(function(j){return j.who===me&&homaJobActive_(j);}).length>=5)return {ok:false,error:'You already have five research requests in progress. Cancel one or wait for an answer.'};
   homaJobEnsureTrigger_();
-  var j=put_('homa_jobs',Object.assign(mode?homaJobPack_({engine:'managed',mode:mode,nextRound:0,calls:0}):{}, {id:id,who:me,text:text,status:'queued',created:now_(),createdMs:String(Date.now()),today:today_(),now:now_().slice(11,16),updated:String(Date.now())+'-'+id_(),rounds:'0',calls:'0',failures:'0',nextAt:'0'}));
+  var photoIds=photos.length?homaJobPhotoStore_(id,photos):[];
+  var j;try{j=put_('homa_jobs',Object.assign(mode?homaJobPack_({engine:'managed',mode:mode,nextRound:0,calls:0}):{}, {id:id,who:me,text:text,workMode:workMode,photoIds:JSON.stringify(photoIds),status:'queued',created:now_(),createdMs:String(Date.now()),today:today_(),now:now_().slice(11,16),updated:String(Date.now())+'-'+id_(),rounds:'0',calls:'0',failures:'0',nextAt:'0'}));}catch(e){homaJobPhotoCleanup_({id:id,photoIds:JSON.stringify(photoIds)});throw e;}
   homaJobPublish_(j);return {queued:true,requestId:id};
 }
 function homaJobCancel_(b,me){
@@ -78,7 +131,9 @@ function homaJobClaim_(){
   try{
     homaJobFresh_();var now=Date.now(),jobs=rows_('homa_jobs');
     jobs.forEach(function(j){
-      if(homaJobActive_(j)&&now-Number(j.createdMs)>HOMA_JOB_MAX_AGE_)j=homaJobFinish_(j,'error','Research expired before it could finish. Please submit it again.','');
+      if(!homaJobActive_(j)&&jsonList_(j.photoIds).length)j=put_('homa_jobs',{id:j.id,photoIds:homaJobPhotoCleanup_(j)});
+      if(homaJobActive_(j)&&j.commitState==='committing'&&Number(j.leaseUntil)<=now)j=homaJobFinish_(j,'error','The database update was interrupted during saving. Some changes may already exist. Check the records before retrying.','');
+      else if(homaJobActive_(j)&&now-Number(j.createdMs)>HOMA_JOB_MAX_AGE_)j=homaJobFinish_(j,'error','Research expired before it could finish. Please submit it again.','');
       else if(j.status==='running'&&Number(j.leaseUntil)<=now){
         if(+j.failures>=2)j=homaJobFinish_(j,'error','Research was interrupted repeatedly. Please try again.','');
         else j=put_('homa_jobs',{id:j.id,status:'queued',failures:String((+j.failures||0)+1),lease:'',leaseUntil:'',nextAt:String(now),updated:String(now)+'-'+id_()});
@@ -101,6 +156,14 @@ function homaJobSettle_(job,plan){
     var managedCp=null;try{managedCp=homaJobUnpack_(j);}catch(e){plan={error:'Research checkpoint could not be read. Please start a new request.'};}
     if(!homaJobAuthorized_(j.who)||managedCp&&managedCp.engine==='managed'&&!homaManagedModeAllowed_(managedCp.mode,j.who))j=homaJobFinish_(j,'cancelled','','');
     else if(plan&&plan.paused)j=put_('homa_jobs',{id:j.id,status:'queued',lease:'',leaseUntil:'',nextAt:String(Date.now()+15000),updated:String(Date.now())+'-'+id_()});
+    else if(plan&&plan.deferred&&j.workMode){
+      // Only the authenticated worker can reach here; recheck lease and permissions under lock.
+      j=put_('homa_jobs',{id:j.id,commitState:'committing'});SpreadsheetApp.flush();
+      try{_cache={};var state={me:j.who,request:j.text,turnId:j.id,pending:plan.deferred};var result=homaToolCommit_(state);if(!result)throw Error('No verified operation.');
+        j=put_('homa_jobs',{id:j.id,refs:JSON.stringify(result.refs||[]),commitState:'committed'});
+        j=homaJobFinish_(j,'done',result.summary,'',plan.topic);
+      }catch(e){j=homaJobFinish_(j,'error',String(e.message||'Database update could not be verified.'),'',plan.topic);}
+    }
     else if(plan&&plan.readOnly===true&&!plan.error)j=homaJobFinish_(j,plan.question?'question':'done',plan.summary||'Research complete.',plan.question||'',plan.topic);
     else {
       var error=String(plan&&plan.error||'Research could not finish.');
@@ -123,7 +186,11 @@ function homaJobWorker(){
     _cache={};_dirty={};
     var cp=homaJobUnpack_(job);
     if(cp&&cp.engine==='managed')plan=homaManagedRun_(job,cp);
-    else plan=aiDo_({action:'ai_do',source:'Homa',text:job.text,today:job.today,now:job.now,requestId:job.id,_homaResearch:true,_homaJob:{id:job.id,lease:job.lease,checkpoint:cp}},job.who);
+    else {
+      var photos=job.photoIds?homaJobPhotoLoad_(job):[];
+      plan=aiDo_({action:'ai_do',source:'Homa',text:job.text,photos:photos,today:job.today,now:job.now,requestId:job.id,_homaResearch:!job.workMode||job.workMode==='photo_read',_homaJob:{id:job.id,lease:job.lease,checkpoint:cp,writeMode:job.workMode==='contact'||job.workMode==='native_edit'}},job.who);
+      if(job.workMode&&plan&&!plan.error&&!plan.paused&&!plan.deferred&&!plan.readOnly)plan={error:'This assignment requires an operation that is not yet available in background mode. No proposed changes were saved.'};
+    }
   }catch(e){plan={error:'Research interrupted. '+homaCell_(String(e.message||e),300)};}
   homaJobSettle_(job,plan);
 }
