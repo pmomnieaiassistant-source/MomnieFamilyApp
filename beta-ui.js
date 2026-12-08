@@ -371,7 +371,7 @@
   // Today and Feed share the existing bottom navigation tab; preserve the native
   // activity stream, source posts, school stacks, filters and swipe actions.
   const todayFeedTabs=()=>'<div class="b2-seg" role="group" aria-label="Today and Feed" style="margin:10px 14px 12px">'+[['today','Today'],['feed','Feed']].map(([k,l])=>'<button type="button" class="'+((B.todayMode||'today')===k?'on':'')+'" aria-pressed="'+((B.todayMode||'today')===k)+'" data-a="todayFeedMode" data-v="'+k+'">'+l+'</button>').join('')+'</div>';
-  A.todayFeedMode=k=>{if(!['today','feed'].includes(k))return;B.todayMode=k;FMENU=false;FABON=false;if(view!=='feed')A.nav('feed');else{render();scrollToY(0);}};
+  A.todayFeedMode=k=>{if(!['today','feed'].includes(k))return;B.todayMode=k;FMENU=false;FABON=false;if(view!=='feed')navigateTab('feed',k);else{render();scrollToY(0);}};
   vFeed=()=>{
     const f=parseHTML(original.feed()),hero=f.querySelector('.hero'),fab=f.querySelector('.fabwrap');
     if(B.todayMode==='feed'){hero?.remove();return todayFeedTabs()+outer(f);}
@@ -672,7 +672,8 @@
   };
   // Tab navigation is independent of the general click dispatcher and swipe suppression.
   const tabNames=new Set(['feed','planner','todo','meals','home']);
-  function navigateTab(v){
+  function navigateTab(v,todayMode){
+    if(v==='feed'){B.todayMode=todayMode==='feed'?'feed':'today';FMENU=false;}
     if(v==='messages'){if(!ME){toast('Open your personal family login link first.');return;}chatPinned=true;return A.betaMessages();}
     if(!tabNames.has(v))return original.nav(v);
     const input=document.activeElement;if(input?.matches('#betaDraft,[data-askdraft],[data-askans]'))input.blur();
