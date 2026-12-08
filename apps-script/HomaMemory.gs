@@ -162,6 +162,15 @@ function homaMemoryReview_(){
   if(setting_('app|ai.on','')!=='1'||setting_('app|ai.convo','1')!=='1')return 0;
   if(!ADULTS.some(function(p){return setting_(p+'|homa.memorySince','')!=='off';}))return 0;
   var existing=rows_('homa_memory'),known=Object.create(null),n=0,cursor=setting_('job|homa.memoryCursor',''),last=cursor;
+  // 3.98: Homa reads new family messages and shared Homa chats itself and keeps the lasting preferences and
+  // decisions it finds (HomaBrain.gs). The literal-habit patterns below run only when app|homa.adaptive is 0.
+  if(homaAdaptiveOn_()){
+    var items=homaMemoryLearnItems_(cursor);if(!items.length)return 0;
+    var learned=homaMemoryLearnAi_(items,existing);
+    if(learned===null)return 0;   // the review was unavailable: the cursor stays put and it tries again next hour
+    put_('Settings',{id:'job|homa.memoryCursor',value:items[items.length-1].key});
+    return learned;
+  }
   existing.forEach(function(x){known[x.id]=true;});
   var ms=rows_('Messages').filter(function(m){return String(m.time||'')>=HOMA_MEMORY_START_;}).map(function(x){return {m:x,key:String(x.time)+'|'+x.id};}).filter(function(x){return x.key>cursor;}).sort(function(a,b){return a.key.localeCompare(b.key);}).slice(0,100);
   for(var i=0;i<ms.length&&n<4;i++){

@@ -9,7 +9,8 @@ const mockFetch={fetch:(url,opts)=>{fetched.push({url,opts});return {getResponse
 const code=fs.readFileSync('apps-script/Code.gs','utf8'),readOnly=new Function(code.slice(code.indexOf('function homaReadOnly_(q)'),code.indexOf('/** What the Assistant should create',code.indexOf('function homaReadOnly_(q)')))+'return homaReadOnly_;')();
 const gateSrc=tools.slice(tools.indexOf('function homaWriteOk_('),tools.indexOf('function homaViewPhotos_('));
 let canMock;const gate=new Function('homaReadOnly_','homaToolCanEdit_',gateSrc+'return homaAgentCanEdit_;')(readOnly,(q,k)=>canMock(q,k));
-const run=new Function('homaAgentCanEdit_','UrlFetchApp','homaDeployedRepoRevision_','HOMA_READ_FIELDS_','HOMA_MEMORY_AREAS_','homaMemoryIntent_','homaToolCanEdit_',source+defs+'return {catalog:homaRepoCatalog_,search:homaRepoSearch_,read:homaRepoRead_,capabilities:homaCapabilities_,definitions:homaToolDefinitions_};')(gate,mockFetch,()=>rev,{Households:'id',Contacts:'id'},['family'],()=>false,(q,k)=>q==='add a card'&&k==='contact');
+const brain=fs.readFileSync('apps-script/HomaBrain.gs','utf8'),toolList=name=>JSON.parse(brain.match(new RegExp('var '+name+'=(\\[[^\\]]*\\]);'))[1].replace(/'/g,'"'));
+const run=new Function('homaAgentCanEdit_','UrlFetchApp','homaDeployedRepoRevision_','HOMA_READ_FIELDS_','HOMA_MEMORY_AREAS_','homaMemoryIntent_','homaToolCanEdit_','homaLearnAvailable_','HOMA_READ_TOOLS_','HOMA_CONTACT_TOOLS_',source+defs+'return {catalog:homaRepoCatalog_,search:homaRepoSearch_,read:homaRepoRead_,capabilities:homaCapabilities_,definitions:homaToolDefinitions_};')(gate,mockFetch,()=>rev,{Households:'id',Contacts:'id'},['family'],()=>false,(q,k)=>q==='add a card'&&k==='contact',()=>true,toolList('HOMA_READ_TOOLS_'),toolList('HOMA_CONTACT_TOOLS_'));
 canMock=(q,k)=>q==='add a card'&&k==='contact';
 const state={readOnly:true,request:'how do mailings work'};
 assert.equal(run.catalog().revision,rev);

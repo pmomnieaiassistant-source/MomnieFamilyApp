@@ -9,6 +9,7 @@ var HOMA_REPO_FILES_={
   'apps-script/HomaJobs.gs':'Durable assignments, execution and confirmation',
   'apps-script/HomaRepository.gs':'Capability and source inspection contracts',
   'apps-script/HomaMemory.gs':'Conversation context and durable memory',
+  'apps-script/HomaBrain.gs':'How Homa decides on its own: triage, thinking levels, think_harder and learning',
   'apps-script/HomaReminders.gs':'Reminders and memory capture',
   'index.html':'Mobile application features and interface handlers',
   'beta-ui.js':'Today, Homa, Family and app navigation',
@@ -67,7 +68,7 @@ function homaRepoRead_(state,input){
   return {revision:homaRepoRevisionSafe_(),path:path,total_lines:lines.length,lines:output,next_line:output.length&&start+output.length<=lines.length?start+output.length:null};
 }
 function homaCapabilities_(state){
-  var live=homaToolDefinitions_(state);if(state.nativeContact)live=live.filter(function(t){return ['database_catalog','database_query','mailing_history','memory_search','save_contacts_and_mailing','public_web_search','app_capabilities','app_source_catalog','app_source_search','app_source_read'].indexOf(t.name)>=0;});var available=live.map(function(t){return t.name;});
+  var live=homaToolDefinitions_(state);if(state.nativeContact)live=live.filter(function(t){return HOMA_CONTACT_TOOLS_.indexOf(t.name)>=0;});var available=live.map(function(t){return t.name;});
   var all=homaToolDefinitions_(state,true);
   return {app:'Momnie Family',access:state.readOnly?'read-only':'validated operations',operations:all.map(function(t){return {name:t.name,description:t.description,input_schema:t.input_schema,available_now:available.indexOf(t.name)>=0};}),data_domains:[
     {feature:'Contacts and Christmas cards',tables:['Households','Contacts','Mailings','MailItems'],relationship:'Contacts.household -> Households.id; mailing membership uses tags and explicit included/excluded household IDs; envelope status is separate from mailing membership.'},

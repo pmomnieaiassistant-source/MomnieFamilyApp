@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.97 (2026-12-08)
+ * Version 3.98 (2026-12-08)
+ *   3.98: Homa decides for itself how to handle each message (HomaBrain.gs): a fast triage picks question/change/research, how much thinking it needs (quick to deep, which picks the model and effort), background or not, and web or not; the word rules are the fallback. Homa can raise its own level mid-task (think_harder), open specific web pages (web fetch), learns lasting preferences and decisions on its own (learn_preference and an AI hourly review), and no longer edits its instructions mid-task.
  *   3.97: Homa works better: edit tools are offered for any request that is not a question (the old word patterns hid them), Homa can open photos saved on cards (view_photos), an address typed in a recent message can be saved after "yes", prompt caching in Homa's tool loop, and no more empty replies.
  *   3.96: Family Notepad (Notepad + NoteEdits tabs). Homa can save research, brainstorms and notes there (ai_do notes) and reads it.
  *   3.95: Private mode (PrivateMessages: Paul and Shana only, never readable by Homa). Tagging a parent no longer keeps Homa out. Homa settings sliders: jump in (app|homa.jumpIn 0-3) and initiative (app|homa.initiative 0-2); Homa may comment (say) or act directly.
@@ -199,7 +200,7 @@ var T = {
   homa_memory_log: 'id,time,operation,memory_id,who,source,source_id',
   homa_actions: 'id,time,who,request_id,table,ref,fields,summary,status',
   homa_reminders: 'id,who,text,due,audience,status,created,updated,sentAt',
-  homa_jobs: 'id,who,text,status,created,createdMs,today,now,updated,rounds,calls,failures,nextAt,lease,leaseUntil,summary,question,cp0,cp1,cp2,cp3,cp4,cp5,cp6,cp7,topic,workMode,photoIds,photoEvidence,commitState,refs,proposal,confirmationOf',
+  homa_jobs: 'id,who,text,status,created,createdMs,today,now,updated,rounds,calls,failures,nextAt,lease,leaseUntil,summary,question,cp0,cp1,cp2,cp3,cp4,cp5,cp6,cp7,topic,workMode,photoIds,photoEvidence,commitState,refs,proposal,confirmationOf,triage',
   ideas: 'id,time,who,text,status'   // feedback sent from the Home screen; status is filled in by hand (Done, Not started…)
 };
 var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -529,7 +530,7 @@ function doPost(e) {
   homaManagedIdsOnce_();
   if (b.action === 'homa_managed_test') return json_(homaManagedConnectionTest_(me));
   if ((b.action==='boot'||b.action==='sync')&&me==='Paul'&&!PropertiesService.getScriptProperties().getProperty('HOMA_MANAGED_AUTOTEST_STARTED')){homaManagedKick_(me);if(get_('homa_jobs',HOMA_PUBLIC_TEST_))PropertiesService.getScriptProperties().setProperty('HOMA_MANAGED_AUTOTEST_STARTED','1');}
-  delete b._homaJob; delete b._homaPhotoEvidence; // Only the worker can supply a checkpoint, lease or verified image extraction.
+  delete b._homaJob; delete b._homaPhotoEvidence; delete b._homaTriage; // Only the worker can supply a checkpoint, lease or verified image extraction.
   seenMark_(me);
   if (b.action === 'ping') return json_({ ok: true, me: me, tables: {}, seen: seenAll_() });
   if (b.action === 'cal') return json_({ ok: true, me: me, tables: {}, seen: seenAll_(), cal: calCached_(b.start, b.days), calStart: b.start });
@@ -545,8 +546,10 @@ function doPost(e) {
   if (b.action === 'beta_conversation') { var bc; try { bc = betaConvo_(b, me); } catch (err) { console.error(err); bc = { ok: false, error: 'Conversation review could not be completed.' }; } if (bc.ok !== false) bc.ok = true; return json_(bc); }   // reads only; the beta app saves the results
   if (b.action === 'fb_token') { var ft; try { ft = fbChatToken_(me); } catch (err) { console.error(err); ft = { ok: false, error: 'Live chat sign-in failed: ' + String(err && err.message || err) }; } if (ft.ok !== false) ft.ok = true; return json_(ft); }   // live chat (Firebase) sign-in; no Sheet writes
   if (b.action === 'addr_check') { var ac; try { ac = addrCheck_(b); } catch (err) { ac = { ok: false, error: String(err && err.message || err) }; } if (ac.ok !== false) ac.ok = true; return json_(ac); }   // reads only; the Claude call can take a while, so it runs outside the lock
-  // Only clearly read-only Homa requests may run outside the shared write lock.
-  b._homaResearch=b.action==='ai_do'&&b.source==='Homa'&&homaReadOnly_(String(b.text||'').replace(/^\s*@?homa[\s,:]+/i,''))&&!homaMemoryIntent_(b.text)&&!['list','task','event','meal','grocery','task_status','contact'].some(function(k){return homaToolCanEdit_(b.text,k);});
+  // 3.98: Homa decides how to handle the message (HomaBrain.gs), outside the lock; the word rules are the fallback.
+  if((b.action==='homa_enqueue'||b.action==='ai_do'&&b.source==='Homa')&&homaJobAuthorized_(me))b._homaTriage=homaTriage_(b,me);
+  // Only read-only Homa requests may run outside the shared write lock.
+  b._homaResearch=b.action==='ai_do'&&b.source==='Homa'&&(homaTriageAi_(b._homaTriage)?homaTriageReadOnly_(b._homaTriage):homaReadOnly_(String(b.text||'').replace(/^\s*@?homa[\s,:]+/i,''))&&!homaMemoryIntent_(b.text)&&!['list','task','event','meal','grocery','task_status','contact'].some(function(k){return homaToolCanEdit_(b.text,k);}));
   if(b._homaResearch){try{var ans=route_(b,me)||{};if(ans.ok===false)return json_(ans);ans=homaSaveResearch_(b,me,ans);ans.ok=true;ans.me=me;return json_(homaChatResponse_(ans,me,b));}catch(err){return json_({ok:false,error:String(err&&err.message||err)});}}
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);
@@ -599,6 +602,7 @@ function homaSaveResearch_(b,me,ans){
   try{
     // Never write using an ai_requests snapshot taken before a long AI call.
     delete _cache.ai_requests;
+    try{homaLearnFlush_();}catch(e){console.error('Homa memory save skipped');}   // 3.98: memories Homa learned while answering
     var existing=get_('ai_requests',requestId),text=txt_(b.text,2000);
     if(existing&&(existing.who!==me||existing.source!=='Homa'||existing.text!==text))throw Error('Request ID conflict.');
     if(!existing)put_('ai_requests',{id:requestId,time:now_(),who:me,text:text||'(sent a photo)',source:'Homa',status:plan.question?'question':'done',summary:plan.summary||'',question:plan.question||'',topic:txt_(plan.topic||'',65),answer:'',refs:'[]'});
@@ -669,13 +673,16 @@ function route_(b, me) {
         var requestId=String(b.requestId||''),valid=/^[a-zA-Z0-9_-]{8,80}$/.test(requestId),existing=valid&&get_('ai_requests',requestId);
         if(existing){if(existing.who!==me||existing.source!=='Homa'||existing.text!==(txt_(b.text,2000)||'(sent a photo)'))throw Error('Request ID conflict.');return {plan:{summary:existing.summary,question:existing.question,readOnly:true,skipReview:true,savedRequestId:requestId,items:[],contacts:[],dinners:[],notes:[],verifiedRefs:jsonList_(existing.refs)}};}
         var plan=aiDo_(b,me);
+        if(plan&&!plan.error){try{homaLearnFlush_();}catch(e){console.error('Homa memory save skipped');}}   // 3.98
         if(valid&&plan&&!plan.error&&(Array.isArray(plan.verifiedRefs)||plan.readOnly===true&&!(plan.notes||[]).length)){
           put_('ai_requests',{id:requestId,time:now_(),who:me,text:txt_(b.text,2000)||'(sent a photo)',source:'Homa',status:plan.question?'question':'done',summary:plan.summary||'',question:plan.question||'',topic:txt_(plan.topic||'',65),refs:JSON.stringify(plan.verifiedRefs||[]),answer:''});
           plan.savedRequestId=requestId;
         }
         return {plan:plan};
       }
-      return { plan: aiDo_(b, me) };
+      var done = aiDo_(b, me);
+      if (!b._homaResearch && done && !done.error) { try { homaLearnFlush_(); } catch (e) { console.error('Homa memory save skipped'); } }   // 3.98: inside the lock (read-only answers save theirs in homaSaveResearch_)
+      return { plan: done };
     case 'ai_after':   // the app calls this once a request has been saved: a quick review while things are fresh
       return { after: aiAfter_(isDate_(b.today) ? b.today : today_()) };
     case 'homa_offer': // Yes / No on one of Homa's offers in the family chat
@@ -2268,7 +2275,9 @@ function aiDo_(b, me) {
     if(b.action!=='ai_answer'&&(b.photos||[]).length&&(!pics||pics.length!==(b.photos||[]).length))return {error:'One or more photos could not be decoded or were too large. Please attach the image again; no changes were saved.'};
     system+='\nFor Homa, native verified tools override the legacy creation-preview instructions. Never describe a contact as entered when it is only a proposed preview. If a user supplies a photo, first read and report the relevant visible information; do not search the database repeatedly to interpret an image. If the user is only supplying details without an explicit save request, retain the extracted facts in the answer and ask whether to save. If the image cannot be read, say exactly what is missing.';
     // The latest answer alone authorizes any new tool edit, never the historical request.
-    r=homaAgent_(system,content,schema,b.action==='ai_answer'?String(b.answer||''):requestText,me,(b.photos||[]).length,b.action==='ai_answer'?String(b.id||''):String(b.requestId||''),b._homaResearch===true,b._homaJob||null);
+    // 3.98: Homa's own triage picks the thinking level (an answer to Homa's question gets its own, uncached triage).
+    if(!b._homaTriage&&!b._homaJob)b._homaTriage=homaTriage_({text:b.action==='ai_answer'?String(b.answer||''):requestText,photos:b.photos||[],requestId:b.action==='ai_answer'?'':String(b.requestId||'')},me);
+    r=homaAgent_(system,content,schema,b.action==='ai_answer'?String(b.answer||''):requestText,me,(b.photos||[]).length,b.action==='ai_answer'?String(b.id||''):String(b.requestId||''),b._homaResearch===true,b._homaJob||null,b._homaTriage||null);
     if(r.paused)return {paused:true};
     if(r.proposal)return {proposal:r.proposal,summary:r.data.summary,question:r.data.question,topic:txt_(r.data.topic||'',65)};
     if(r.deferred)return {deferred:r.deferred,topic:txt_(r.data&&r.data.topic||'',65)};
@@ -2284,7 +2293,7 @@ function aiDo_(b, me) {
   // 3.97: never save an empty Homa reply ("done" with no words looks like Homa ignored the message).
   if(isHoma&&!String(d.summary||'').trim()&&!String(d.question||'').trim()){var some=['events','todos','activities','caretaker','schooldays','housecards','contacts','dinners','notes'].some(function(k){return (d[k]||[]).length;});
     d.summary=some?((d.contacts||[]).length?'Found contact details for you to check.':'Done.'):'I am not sure what to do with that yet, so nothing was changed. Could you tell me a bit more?';}
-  if(b._homaResearch||d.mode!=='action'||(b.action!=='ai_answer'&&homaReadOnly_(b.text)))return {summary:txt_(d.summary,b._homaJob?12000:1500),topic:isHoma?txt_(d.topic||'',65):'',question:txt_(d.question,300),items:[],dropped:0,contacts:[],dinners:[],notes:noteClean_(d.notes,t),readOnly:true};
+  if(b._homaResearch||d.mode!=='action'||(b.action!=='ai_answer'&&(isHoma&&homaTriageAi_(b._homaTriage)?homaTriageReadOnly_(b._homaTriage):homaReadOnly_(b.text))))return {summary:txt_(d.summary,b._homaJob?12000:1500),topic:isHoma?txt_(d.topic||'',65):'',question:txt_(d.question,300),items:[],dropped:0,contacts:[],dinners:[],notes:noteClean_(d.notes,t),readOnly:true};
   if (b.action === 'ai_answer') jsonList_(get_('ai_requests', String(b.id)).refs).forEach(function (x) { allowed[x[0] + ':' + x[1]] = 1; });
   Object.keys(AI_KINDS_).forEach(function (k) {
     (d[k] || []).forEach(function (x) {

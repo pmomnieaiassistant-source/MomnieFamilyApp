@@ -69,10 +69,12 @@ const UrlFetchApp={fetch:(url,o)=>{const b=JSON.parse(o.payload);bodies.push(b);
   return {getResponseCode:()=>200,getContentText:()=>JSON.stringify({stop_reason:first?'tool_use':'end_turn',usage:{input_tokens:100,cache_creation_input_tokens:first?900:0,cache_read_input_tokens:first?0:900,output_tokens:20},
     content:first?[{type:'tool_use',id:'q1',name:'database_query',input:{table:'Events'}}]:[{type:'text',text:'{"mode":"answer","summary":"Two events.","question":"","topic":"Events"}'}]})};}};
 const settings=[];
-const mk=()=>new Function('PropertiesService','UrlFetchApp','homaContactIntent_','homaToolPolicy_','homaMemoryContext_','homaAgentLoop_','homaToolCommit_','id_','now_','put_',agent+'return homaAgent_;')(
-  {getScriptProperties:()=>({getProperty:k=>k==='ANTHROPIC_API_KEY'?'test-key':null})},UrlFetchApp,()=>false,()=>()=>true,()=>({}),
+const props={getScriptProperties:()=>({getProperty:k=>k==='ANTHROPIC_API_KEY'?'test-key':null})};
+const brain=new Function('PropertiesService','setting_',fs.readFileSync('apps-script/HomaBrain.gs','utf8')+'return {homaTriageAi_,homaTriageHas_,homaTierFor_,homaTierTokens_};')(props,(k,d)=>d);
+const mk=()=>new Function('PropertiesService','UrlFetchApp','homaContactIntent_','homaToolPolicy_','homaMemoryContext_','homaAgentLoop_','homaToolCommit_','id_','now_','put_','homaTriageAi_','homaTriageHas_','homaTierFor_','homaTierTokens_','_homaLearned',agent+'return homaAgent_;')(
+  props,UrlFetchApp,()=>false,()=>()=>true,()=>({}),
   new Function('homaToolDefinitions_','homaJobCheckpoint_','homaToolDispatch_',loop+'return homaAgentLoop_;')(()=>[{name:'database_query'}],()=>{},()=>({total:2})),
-  ()=>null,()=> 'id1',()=> '2026-12-08T09:00:00',(t,x)=>settings.push(x));
+  ()=>null,()=> 'id1',()=> '2026-12-08T09:00:00',(t,x)=>settings.push(x),brain.homaTriageAi_,brain.homaTriageHas_,brain.homaTierFor_,brain.homaTierTokens_,[]);
 const schema={type:'object',properties:{mode:{},summary:{},question:{}},required:['mode','summary','question']};
 const res=mk()('system','How many events?',schema,'How many events this week',  'Paul',0,'unified_aaaaaaaaaaaaaaaaaaaaaaaa',false,null);
 ok(res.data.summary==='Two events.','agent answers');
