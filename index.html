@@ -715,7 +715,7 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.53 · Dec 7, 2026';
+const APP_VERSION = '17.54 · Dec 7, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Notepad', 'NoteEdits', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -3560,7 +3560,15 @@ function vFeed() {
   const tidyOn = aiWho().includes(ME) && st('f.moot', '0') !== '1';
   const latestSub = new Map(); S.Activity.forEach(a => { if (!a.subject) return; const pr = latestSub.get(a.subject); if (!pr || (a.time || '') >= (pr.time || '')) latestSub.set(a.subject, a); });
   // Chat exchanges belong in Homa; independent source posts and real household changes remain in Feed.
-  const isHomaChatPost = m => !!m && (['Assistant','Homa','AI assistant'].includes(m.from) || String(m.ref||'').startsWith('homa-followup|') || /(?:^|[^\w@])@homa\b|^\s*homa(?:[\s,:]+|$)/i.test(m.text||''));
+  // Ordinary chat belongs in Homa, including untagged legacy prompts. Preserve
+  // deliberately pinned/urgent/structured family announcements and external sources.
+  const chatText = t => String(t||'').replace(/(?:^|[^\w@])@homa\b[,:]?\s*/ig,' ').replace(/^\s*homa(?:[\s,:]+|$)/i,'').replace(/\s+/g,' ').trim().toLowerCase();
+  const aiPromptKeys = new Set(S.ai_requests.filter(q=>q.text).map(q=>q.who+'|'+chatText(q.text)));
+  const isHomaChatPost = m => {
+    if(!m)return false;
+    if(['Assistant','Homa','AI assistant'].includes(m.from)||/^(?:homa-followup|homa-chat)\|/.test(String(m.ref||''))||/(?:^|[^\w@])@homa\b|^\s*homa(?:[\s,:]+|$)/i.test(m.text||'')||aiPromptKeys.has(m.from+'|'+chatText(m.text)))return true;
+    return ADULTS.includes(m.from)&&!m.kind&&!m.stack&&!m.ref&&!pinnedNow(m)&&!['1','true','urgent'].includes(String(m.urgent||'').toLowerCase());
+  };
   const stream = S.Activity.filter(a => a.table !== 'ai_requests' && !(a.table === 'Messages' && isHomaChatPost(byId('Messages', a.ref))) && a.type !== 'message' && a.state !== 'cleared' && !(a.state === 'moot' && tidyOn) && (a.type !== 'source' || !a.audience || list(a.audience).includes(ME)) && (!a.subject || latestSub.get(a.subject) === a) && (a.type !== 'ai' || aiNoteFor(a).includes(ME)) && (a.type !== 'list' || byId('Lists', a.ref)) && !kindHidden(a) && !gone.has('A:' + a.id)).map(a => ({ time: a.time, a })).concat(S.Messages.filter(mm => fOn('messages') && !isHomaChatPost(mm) && !gone.has('M:' + mm.id)).map(mm => ({ time: mm.time, m: mm, pin: pinnedNow(mm) && mm.resolved !== '1' })))
     .sort((x, y) => (y.pin ? 1 : 0) - (x.pin ? 1 : 0) || y.time.localeCompare(x.time)).slice(0, 70);
   // Bundle bursts: several changes by the same person within a few minutes become one post.
