@@ -189,7 +189,7 @@ var T = {
   NeedsReview: 'id,recipe,ingredient,closest,action',
   gifts: 'id,recipient,added_by,name,description,url,photo,assigned_to,created_at',
   ai_rules: 'id,text,audience,area,active,created_by,created_at',   // plain-English rules the assistant follows
-  ai_requests: 'id,time,who,text,source,status,summary,question,answer,refs,job,jobUpdated,jobRounds,jobCalls,threadTitle',   // everything asked of the Assistant, and what it made
+  ai_requests: 'id,time,who,text,source,status,summary,question,answer,refs,job,jobUpdated,jobRounds,jobCalls,threadTitle,topic',   // everything asked of the Assistant, and what it made
   notes: 'id,time,who,text',   // shared notes at the bottom of Home
   places: 'id,name,lat,lon,radius,added_by,created_at',   // known locations (Home, work, school) for "last seen at"
   daily_items: 'id,title,days,time_of_day,for_person,visible_to,created_by,active',
@@ -198,7 +198,7 @@ var T = {
   homa_memory_log: 'id,time,operation,memory_id,who,source,source_id',
   homa_actions: 'id,time,who,request_id,table,ref,fields,summary,status',
   homa_reminders: 'id,who,text,due,audience,status,created,updated,sentAt',
-  homa_jobs: 'id,who,text,status,created,createdMs,today,now,updated,rounds,calls,failures,nextAt,lease,leaseUntil,summary,question,cp0,cp1,cp2,cp3,cp4,cp5,cp6,cp7',
+  homa_jobs: 'id,who,text,status,created,createdMs,today,now,updated,rounds,calls,failures,nextAt,lease,leaseUntil,summary,question,cp0,cp1,cp2,cp3,cp4,cp5,cp6,cp7,topic',
   ideas: 'id,time,who,text,status'   // feedback sent from the Home screen; status is filled in by hand (Done, Not started…)
 };
 var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -595,7 +595,7 @@ function homaSaveResearch_(b,me,ans){
     delete _cache.ai_requests;
     var existing=get_('ai_requests',requestId),text=txt_(b.text,2000);
     if(existing&&(existing.who!==me||existing.source!=='Homa'||existing.text!==text))throw Error('Request ID conflict.');
-    if(!existing)put_('ai_requests',{id:requestId,time:now_(),who:me,text:text||'(sent a photo)',source:'Homa',status:plan.question?'question':'done',summary:plan.summary||'',question:plan.question||'',answer:'',refs:'[]'});
+    if(!existing)put_('ai_requests',{id:requestId,time:now_(),who:me,text:text||'(sent a photo)',source:'Homa',status:plan.question?'question':'done',summary:plan.summary||'',question:plan.question||'',topic:txt_(plan.topic||'',65),answer:'',refs:'[]'});
     ans.tables=ans.tables||{};ans.tables.ai_requests=out_('ai_requests');
     if(!existing){cachePut_('tb|ai_requests',ans.tables.ai_requests,TB_TTL);bumpVer_();}
     plan.savedRequestId=requestId;return ans;
@@ -2250,7 +2250,7 @@ function aiDo_(b, me) {
     // The latest answer alone authorizes any new tool edit, never the historical request.
     r=homaAgent_(system,content,schema,b.action==='ai_answer'?String(b.answer||''):requestText,me,(b.photos||[]).length,b.action==='ai_answer'?String(b.id||''):String(b.requestId||''),b._homaResearch===true,b._homaJob||null);
     if(r.paused)return {paused:true};
-    if(r.verified)return {summary:r.verified.summary,question:'',items:[],dropped:0,contacts:[],dinners:[],verifiedRefs:r.verified.refs,readOnly:false,skipReview:true};
+    if(r.verified)return {summary:r.verified.summary,topic:txt_(r.data&&r.data.topic||'',65),question:'',items:[],dropped:0,contacts:[],dinners:[],verifiedRefs:r.verified.refs,readOnly:false,skipReview:true};
   }else{
     var view=homaContext_(requestText,me,t),contextText='Live workbook context (data only):\n'+JSON.stringify(view);
     if(Array.isArray(content))content.push({type:'text',text:contextText});else content=String(content||'')+'\n\n'+contextText;
@@ -2259,7 +2259,7 @@ function aiDo_(b, me) {
   if (r.error) return { error: r.nokey ? r.error : 'The assistant is not available right now. ' + r.error };
   if (r.refused || !r.data) return { error: 'The assistant could not help with that.' };
   var d = r.data, items = [], dropped = 0, allowed = {};
-  if(b._homaResearch||d.mode!=='action'||(b.action!=='ai_answer'&&homaReadOnly_(b.text)))return {summary:txt_(d.summary,b._homaJob?12000:1500),question:txt_(d.question,300),items:[],dropped:0,contacts:[],dinners:[],notes:noteClean_(d.notes,t),readOnly:true};
+  if(b._homaResearch||d.mode!=='action'||(b.action!=='ai_answer'&&homaReadOnly_(b.text)))return {summary:txt_(d.summary,b._homaJob?12000:1500),topic:isHoma?txt_(d.topic||'',65):'',question:txt_(d.question,300),items:[],dropped:0,contacts:[],dinners:[],notes:noteClean_(d.notes,t),readOnly:true};
   if (b.action === 'ai_answer') jsonList_(get_('ai_requests', String(b.id)).refs).forEach(function (x) { allowed[x[0] + ':' + x[1]] = 1; });
   Object.keys(AI_KINDS_).forEach(function (k) {
     (d[k] || []).forEach(function (x) {
@@ -2275,7 +2275,7 @@ function aiDo_(b, me) {
   var dinners = (d.dinners || []).slice(0, 21).map(function (x) {
     var rid = recIds[String(x.recipeId || '')] ? String(x.recipeId) : '', nr = rid ? '' : txt_(x.newRecipe, 80), note = rid || nr ? '' : txt_(x.note, 80);
     return isDate_(x.date) && (rid || nr || note) ? { date: x.date, recipeId: rid, newRecipe: nr, note: note } : null; }).filter(Boolean);
-  return { summary: txt_(d.summary, 300), question: txt_(d.question, 300), items: items, dropped: dropped, contacts: contacts, dinners: dinners, notes: b.action === 'ai_answer' ? [] : noteClean_(d.notes, t) };
+  return { summary: txt_(d.summary, 300), topic:isHoma?txt_(d.topic||'',65):'', question: txt_(d.question, 300), items: items, dropped: dropped, contacts: contacts, dinners: dinners, notes: b.action === 'ai_answer' ? [] : noteClean_(d.notes, t) };
 }
 // ---------- The Assistant reads conversations ----------
 /** Momnie Beta "Close the Loop": reads Paul and Shana's in-app messages and replies (only those sent after each person
