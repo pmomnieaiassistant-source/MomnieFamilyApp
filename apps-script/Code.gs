@@ -534,6 +534,11 @@ function doPost(e) {
   if (b.action === 'cal') return json_({ ok: true, me: me, tables: {}, seen: seenAll_(), cal: calCached_(b.start, b.days), calStart: b.start });
   if (b.action === 'boot') return json_(homaChatResponse_(boot_(b, me),me,b));
   if (b.action === 'sync') { try { return json_(homaChatResponse_(syncRoute_(b, me),me,b)); } catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); } }   // read only, no lock: runs every few seconds
+  if(b.action==='homa_job_receipt'){
+    if(!homaJobAuthorized_(me))return json_({ok:false,error:'Homa is unavailable.'});
+    var receiptId=String(b.requestId||''),receipt=/^unified_[a-z0-9]{24}$/.test(receiptId)&&(get_('homa_jobs',receiptId)||get_('ai_requests',receiptId));
+    return json_({ok:true,accepted:!!receipt&&receipt.who===me});
+  }
   if (b.action === 'homa_thread_title') {try{return json_(homaThreadTitle_(b,me));}catch(err){return json_({ok:false,error:'Could not generate title.'});}}
   if (b.action === 'contact_parse') { var cp; try { cp = contactParse_(b); } catch (err) { cp = { ok: false, error: String(err && err.message || err) }; } if (cp.ok !== false) cp.ok = true; return json_(cp); }   // reads only (the app matches and saves)
   if (b.action === 'beta_conversation') { var bc; try { bc = betaConvo_(b, me); } catch (err) { console.error(err); bc = { ok: false, error: 'Conversation review could not be completed.' }; } if (bc.ok !== false) bc.ok = true; return json_(bc); }   // reads only; the beta app saves the results
