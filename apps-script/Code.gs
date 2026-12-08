@@ -657,6 +657,18 @@ function route_(b, me) {
     case 'ai_answer':  // an answer to the Assistant's question: works out what to change
       if (setting_('app|ai.on', '') !== '1') return { ok: false, error: 'The assistant is off.' };
       if (aiUseFor_().indexOf(me) < 0) return { ok: false, error: 'The assistant is not turned on for you.' };
+      // Direct Homa turns already run inside the write lock (read-only turns
+      // are persisted by homaSaveResearch_ outside this route).
+      if(b.action==='ai_do'&&b.source==='Homa'&&!b._homaResearch){
+        var requestId=String(b.requestId||''),valid=/^[a-zA-Z0-9_-]{8,80}$/.test(requestId),existing=valid&&get_('ai_requests',requestId);
+        if(existing){if(existing.who!==me||existing.source!=='Homa'||existing.text!==(txt_(b.text,2000)||'(sent a photo)'))throw Error('Request ID conflict.');return {plan:{summary:existing.summary,question:existing.question,readOnly:true,skipReview:true,savedRequestId:requestId,items:[],contacts:[],dinners:[],notes:[],verifiedRefs:jsonList_(existing.refs)}};}
+        var plan=aiDo_(b,me);
+        if(valid&&plan&&!plan.error&&(Array.isArray(plan.verifiedRefs)||plan.readOnly===true&&!(plan.notes||[]).length)){
+          put_('ai_requests',{id:requestId,time:now_(),who:me,text:txt_(b.text,2000)||'(sent a photo)',source:'Homa',status:plan.question?'question':'done',summary:plan.summary||'',question:plan.question||'',topic:txt_(plan.topic||'',65),refs:JSON.stringify(plan.verifiedRefs||[]),answer:''});
+          plan.savedRequestId=requestId;
+        }
+        return {plan:plan};
+      }
       return { plan: aiDo_(b, me) };
     case 'ai_after':   // the app calls this once a request has been saved: a quick review while things are fresh
       return { after: aiAfter_(isDate_(b.today) ? b.today : today_()) };
@@ -2247,6 +2259,8 @@ function aiDo_(b, me) {
   }
   var isHoma=b.source==='Homa'||(b.action==='ai_answer'&&req&&req.source==='Homa'),r;
   if(isHoma){
+    if(b.action!=='ai_answer'&&(b.photos||[]).length&&(!pics||pics.length!==(b.photos||[]).length))return {error:'One or more photos could not be decoded or were too large. Please attach the image again; no changes were saved.'};
+    system+='\nFor Homa, native verified tools override the legacy creation-preview instructions. Never describe a contact as entered when it is only a proposed preview. If a user supplies a photo, first read and report the relevant visible information; do not search the database repeatedly to interpret an image. If the user is only supplying details without an explicit save request, retain the extracted facts in the answer and ask whether to save. If the image cannot be read, say exactly what is missing.';
     // The latest answer alone authorizes any new tool edit, never the historical request.
     r=homaAgent_(system,content,schema,b.action==='ai_answer'?String(b.answer||''):requestText,me,(b.photos||[]).length,b.action==='ai_answer'?String(b.id||''):String(b.requestId||''),b._homaResearch===true,b._homaJob||null);
     if(r.paused)return {paused:true};
