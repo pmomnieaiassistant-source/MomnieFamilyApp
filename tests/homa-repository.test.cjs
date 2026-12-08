@@ -6,7 +6,11 @@ const rev='1234567890abcdef1234567890abcdef12345678';
 let fetched=[];
 const fixture=['function mailMember_(m,h) {','  return list_(m.included).indexOf(h.id)>=0;','var API_KEY = "example-placeholder";','const endpoint = "https://script.google.com/example";','// actual implementation','}'].join('\n');
 const mockFetch={fetch:(url,opts)=>{fetched.push({url,opts});return {getResponseCode:()=>200,getContentText:()=>fixture};}};
-const run=new Function('UrlFetchApp','homaDeployedRepoRevision_','HOMA_READ_FIELDS_','HOMA_MEMORY_AREAS_','homaMemoryIntent_','homaToolCanEdit_',source+defs+'return {catalog:homaRepoCatalog_,search:homaRepoSearch_,read:homaRepoRead_,capabilities:homaCapabilities_,definitions:homaToolDefinitions_};')(mockFetch,()=>rev,{Households:'id',Contacts:'id'},['family'],()=>false,(q,k)=>q==='add a card'&&k==='contact');
+const code=fs.readFileSync('apps-script/Code.gs','utf8'),readOnly=new Function(code.slice(code.indexOf('function homaReadOnly_(q)'),code.indexOf('/** What the Assistant should create',code.indexOf('function homaReadOnly_(q)')))+'return homaReadOnly_;')();
+const gateSrc=tools.slice(tools.indexOf('function homaWriteOk_('),tools.indexOf('function homaViewPhotos_('));
+let canMock;const gate=new Function('homaReadOnly_','homaToolCanEdit_',gateSrc+'return homaAgentCanEdit_;')(readOnly,(q,k)=>canMock(q,k));
+const run=new Function('homaAgentCanEdit_','UrlFetchApp','homaDeployedRepoRevision_','HOMA_READ_FIELDS_','HOMA_MEMORY_AREAS_','homaMemoryIntent_','homaToolCanEdit_',source+defs+'return {catalog:homaRepoCatalog_,search:homaRepoSearch_,read:homaRepoRead_,capabilities:homaCapabilities_,definitions:homaToolDefinitions_};')(gate,mockFetch,()=>rev,{Households:'id',Contacts:'id'},['family'],()=>false,(q,k)=>q==='add a card'&&k==='contact');
+canMock=(q,k)=>q==='add a card'&&k==='contact';
 const state={readOnly:true,request:'how do mailings work'};
 assert.equal(run.catalog().revision,rev);
 assert.equal(run.catalog().files.some(f=>f.path==='config.js'),false);
@@ -25,7 +29,9 @@ assert.equal(cap.operations.find(x=>x.name==='app_source_search').available_now,
 assert.equal(run.definitions(state).some(x=>x.name==='save_contacts_and_mailing'),false);
 const write=run.capabilities({readOnly:false,request:'add a card'});
 assert.equal(write.operations.find(x=>x.name==='save_contacts_and_mailing').available_now,true);
-assert.equal(write.operations.find(x=>x.name==='edit_event').available_now,false);
+// 3.97: any request that is not a question may use every edit tool; the model and the server still decide.
+assert.equal(write.operations.find(x=>x.name==='edit_event').available_now,true);
+assert.equal(run.capabilities({readOnly:false,request:'when is the next swim lesson?'}).operations.find(x=>x.name==='edit_event').available_now,false);
 assert.equal(run.definitions({readOnly:false,request:'how does it work'}).some(x=>x.name==='save_contacts_and_mailing'),false);
 const unavailable=new Function('homaDeployedRepoRevision_',source+'return homaRepoCatalog_;')(()=> 'main');
 assert.throws(()=>unavailable(),/not available/);

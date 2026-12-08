@@ -7,3 +7,13 @@ Read-only Homa research: up to 30 tool rounds, 100 calls and a soft 240-second b
 
 ## 17.40
 For authenticated read-only Homa research, the server saves the completed answer using the existing client request ID, under a short write lock after research. The mobile client consumes the saved record instead of writing a duplicate. In-app navigation does not cancel the promise; completed answers sync through the existing version mechanism. No durable queue or automatic replay if iOS terminates a request.
+
+## 17.57 (script 3.97)
+- **Edit tools for ordinary phrasing.** Inside the Homa agent, the edit and contact tools are offered for any message that is not a question and does not say to leave things alone (`homaWriteOk_`, `homaAgentCanEdit_`). The old word patterns hid them for real messages such as "Ok so I want to also add Paige to that list", "Move swim to 5pm" or "Yes", and Homa then said it could not do things it can. Routing (read-only research, job modes) still uses `homaToolCanEdit_` unchanged. Every edit is still staged, validated, committed only on mode action and verified; no deletion.
+- **Short approvals.** A "yes", "do it" or "go ahead" right after Homa offered a specific change authorizes exactly that change.
+- **Saved photos (`view_photos`).** Homa can open up to three images saved on a record (Photos table, same visibility rules; nothing from private mode), e.g. the envelope on a household card. Images go to the model only; checkpoints replace them with a note. An address read from a saved photo may be saved with `address_source: user_photo`.
+- **Address provenance.** `user_text` addresses may come from the person's own messages in the last two days (Homa requests, answers and family-chat posts), so "Yes, add it" works. Never from search results, other people's messages or guesses.
+- **Prompt caching.** One `cache_control` marker on the newest block of each request in the tool loop, so later rounds read the earlier prefix from cache. A 400 that mentions caching retries once without it. `app|homa.lastTools` now also records token totals (requests, input, cacheWrite, cacheRead, output).
+- **No empty replies.** A Homa answer with no summary and no question gets a short fallback instead of an empty "done". The time-limit message is now plain: "I ran out of time before I could finish, so nothing was changed."
+- Tests: `node tests/homa-improvements.test.cjs` (synthetic data only).
+

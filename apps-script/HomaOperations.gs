@@ -68,9 +68,9 @@ function homaOpsMeal_(state,input){
 }
 function homaOpsGrocery_(state,input){
   if(input.operation==='add'){
-    if(!homaToolCanEdit_(state.request,'grocery')||state.pending)throw Error('This request does not authorize a new grocery item.');
+    if(!homaAgentCanEdit_(state,'grocery')||state.pending)throw Error('This request does not authorize a new grocery item.');
     var name=homaOpsText_(input.name,100,false),key=normName_(name);
-    if(!/^add\b/i.test(String(state.request).replace(/^(?:(?:please|can you|could you|would you|will you)\s+)*/i,'')))throw Error('Explicitly ask to add an item.');
+    if(!homaWriteOk_(state.request)&&!/^add\b/i.test(String(state.request).replace(/^(?:(?:please|can you|could you|would you|will you)\s+)*/i,'')))throw Error('Explicitly ask to add an item.');
     if(rows_('GroceryList').some(function(x){return x.status==='open'&&normName_(x.name)===key;}))throw Error('That item is already on the shopping list.');
     var card=rows_('Groceries').find(function(x){return normName_(x.name)===key||list_(x.altNames).some(function(y){return normName_(y)===key;});});
     var patch={name:card?card.name:name,groceryId:card?card.id:'',status:'open',source:'manual',house:card?card.house||'':'',addedBy:state.me};
@@ -140,6 +140,14 @@ function homaOpsReview_(t,hour){
   if(m&&!get_('Messages',m.id))put_('Messages',m);
 }
 
+// 3.97: an address the person typed in one of their own recent messages (the last two days) may be saved after a
+// follow-up such as "Yes, add it". Still never from search results, someone else's messages or a guess.
+function homaOwnWords_(state){
+  if(state.ownWords==null){var since=addDays_(today_(),-2),me=state.me;
+    state.ownWords=[String(state.request||'')].concat(rows_('ai_requests').filter(function(q){return q.who===me&&String(q.time)>=since;}).map(function(q){return String(q.text||'')+' '+String(q.answer||'');}),
+      rows_('Messages').filter(function(m){return m.from===me&&String(m.time)>=since;}).map(function(m){return String(m.text||'');})).join('\n');}
+  return state.ownWords;
+}
 // One validated contact assignment may span several people, households and a mailing.
 // Only explicit household changes are supported; no envelope sending or deletion.
 function homaContactIntent_(text){
@@ -149,7 +157,7 @@ function homaContactIntent_(text){
   return /^(?:add|create|update|change|correct|save|put|include|fill in|replace)\b/i.test(s)||/^(?:this|that)\s+to\s+(?:add|update|save)\b/i.test(s)||/^(?:send|mail|address|write)\s+(?:a\s+|some\s+)?(?:christmas|holiday|seasonal|new year'?s?)\s+cards?\s+to\b/i.test(s);
 }
 function homaContactStage_(state,input){
-  if(state.readOnly||state.pending||!homaContactIntent_(state.request))throw Error('Explicitly ask to save the contacts or add the recipients.');
+  if(state.readOnly||state.pending||!homaAgentCanEdit_(state,'contact'))throw Error('Explicitly ask to save the contacts or add the recipients.');
   var hs=input.households,mid=String(input.mailing_id||''),m=mid&&get_('Mailings',mid);
   if(!Array.isArray(hs)||!hs.length||hs.length>12)throw Error('Supply 1–12 households.');
   if(mid&&(!m||m.status!=='active'||!state.visible('Mailings',m)||!state.read['Mailings:'+mid]))throw Error('Read the exact active mailing before adding recipients.');
@@ -176,8 +184,8 @@ function homaContactStage_(state,input){
     var address=x.address||{};
     if(Object.keys(address).length){
       if(x.address_source!=='user_text'&&x.address_source!=='user_photo')throw Error('Address must be provided by the user.');
-      if(x.address_source==='user_photo'&&!state.photos)throw Error('There is no photo attached to this request.');
-      Object.keys(address).forEach(function(k){if(['street','street2','city','state','zip','country'].indexOf(k)<0)throw Error('Unsupported address field.');var v=homaOpsText_(address[k],k==='street'||k==='street2'?120:60,false);if(x.address_source==='user_text'&&norm(state.request).indexOf(norm(v))<0)throw Error('Address field not found in the latest message: '+k+'. Ask for the address or attach a photo.');if(!h||String(h[k]||'')!==v)patch[k]=v;});
+      if(x.address_source==='user_photo'&&!state.photos&&!state.viewedPhotos)throw Error('There is no photo attached to this request. Open the photo saved on the card with view_photos first.');
+      Object.keys(address).forEach(function(k){if(['street','street2','city','state','zip','country'].indexOf(k)<0)throw Error('Unsupported address field.');var v=homaOpsText_(address[k],k==='street'||k==='street2'?120:60,false);if(x.address_source==='user_text'&&norm(homaOwnWords_(state)).indexOf(norm(v))<0)throw Error('Address field not found in the user\'s own recent messages: '+k+'. Ask for the address or attach a photo.');if(!h||String(h[k]||'')!==v)patch[k]=v;});
       if(Object.keys(patch).length)patch.updatedOn=today_();
     }
     if(h&&names.some(function(n,i){return !existing[i];})){

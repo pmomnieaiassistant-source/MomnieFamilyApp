@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.96 (2026-12-07)
+ * Version 3.97 (2026-12-08)
+ *   3.97: Homa works better: edit tools are offered for any request that is not a question (the old word patterns hid them), Homa can open photos saved on cards (view_photos), an address typed in a recent message can be saved after "yes", prompt caching in Homa's tool loop, and no more empty replies.
  *   3.96: Family Notepad (Notepad + NoteEdits tabs). Homa can save research, brainstorms and notes there (ai_do notes) and reads it.
  *   3.95: Private mode (PrivateMessages: Paul and Shana only, never readable by Homa). Tagging a parent no longer keeps Homa out. Homa settings sliders: jump in (app|homa.jumpIn 0-3) and initiative (app|homa.initiative 0-2); Homa may comment (say) or act directly.
  *   3.94: Queue conversational questions, simplify read-only answers and recover interrupted submissions.
@@ -2280,6 +2281,9 @@ function aiDo_(b, me) {
   if (r.error) return { error: r.nokey ? r.error : 'The assistant is not available right now. ' + r.error };
   if (r.refused || !r.data) return { error: 'The assistant could not help with that.' };
   var d = r.data, items = [], dropped = 0, allowed = {};
+  // 3.97: never save an empty Homa reply ("done" with no words looks like Homa ignored the message).
+  if(isHoma&&!String(d.summary||'').trim()&&!String(d.question||'').trim()){var some=['events','todos','activities','caretaker','schooldays','housecards','contacts','dinners','notes'].some(function(k){return (d[k]||[]).length;});
+    d.summary=some?((d.contacts||[]).length?'Found contact details for you to check.':'Done.'):'I am not sure what to do with that yet, so nothing was changed. Could you tell me a bit more?';}
   if(b._homaResearch||d.mode!=='action'||(b.action!=='ai_answer'&&homaReadOnly_(b.text)))return {summary:txt_(d.summary,b._homaJob?12000:1500),topic:isHoma?txt_(d.topic||'',65):'',question:txt_(d.question,300),items:[],dropped:0,contacts:[],dinners:[],notes:noteClean_(d.notes,t),readOnly:true};
   if (b.action === 'ai_answer') jsonList_(get_('ai_requests', String(b.id)).refs).forEach(function (x) { allowed[x[0] + ':' + x[1]] = 1; });
   Object.keys(AI_KINDS_).forEach(function (k) {
