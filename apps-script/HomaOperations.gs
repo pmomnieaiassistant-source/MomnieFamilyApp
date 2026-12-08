@@ -203,7 +203,9 @@ function homaContactStage_(state,input){
   var summary=(mid?'Updated address book as needed and added to '+m.title+': ':'Updated address book: ')+labels.join('; ')+'.';
   var missing=mid?members.filter(function(hid){var h=get_('Households',hid),change=ops.find(function(o){return o.table==='Households'&&o.id===hid;});var merged=Object.assign({},h||{},change?change.patch:{});return !merged.street||!merged.city;}).length:0;
   if(!ops.length)summary='The requested households are already on '+m.title+'.';
-  state.pending={contactBatch:true,ops:ops,description:summary,mailing:mid,members:members,missingAddress:missing};
+  var confirmFirst=input.confirm_first===true&&state.job&&state.job.writeMode;
+  var preview=members.map(function(hid,ix){var h=get_('Households',hid),change=ops.find(function(o){return o.table==='Households'&&o.id===hid;});var merged=Object.assign({},h||{},change?change.patch:{});return labels[ix]+(merged.street?' — '+[merged.street,merged.street2,merged.city,merged.state,merged.zip].filter(Boolean).join(', '):' — address still missing');}).join('; ');
+  state.pending={contactBatch:true,ops:ops,description:summary,mailing:mid,members:members,missingAddress:missing,confirmFirst:!!confirmFirst,preview:preview.slice(0,1200),mailingTitle:m?m.title:''};
   return {staged:true,committed:false,records:ops.length,summary:summary,note:'No changes yet. Finish mode action to commit this assignment; no envelope status will change.'};
 }
 function homaContactCommit_(state){
