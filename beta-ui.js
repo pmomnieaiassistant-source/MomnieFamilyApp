@@ -37,13 +37,13 @@
   document.addEventListener('input',e=>{if(e.target.id!=='homaHistorySearch')return;const term=e.target.value.toLowerCase();document.querySelectorAll('[data-homa-history]').forEach(el=>{const id=el.dataset.homaHistory;el.hidden=!(soloTitle(id)+' '+threadRows(id).map(q=>[q.text,q.summary,q.question,q.answer].join(' ')).join(' ')).toLowerCase().includes(term);});});
   const soloPicker=()=>{if(!aiCanUse())return '';const ids=threadIds();if(B.solo&&!ids.includes(B.solo))ids.unshift(B.solo);const opts=xs=>xs.map(id=>'<option value="'+esc(id)+'" '+(B.solo===id?'selected':'')+'>'+esc(soloTitle(id))+'</option>').join('');const active=ids.filter(id=>!threadArchived(id)),archived=ids.filter(threadArchived);maybeThreadTitle(B.solo);return '<div class="row" style="gap:8px;padding:8px"><select id="homaThreadPicker" aria-label="Conversation" style="flex:1;min-width:0"><option value="family" '+(!B.solo?'selected':'')+'>Family chat</option>'+opts(active)+(archived.length?'<optgroup label="Archived">'+opts(archived)+'</optgroup>':'')+'</select><button class="btn sm" data-a="homaThread" data-v="new">+ New chat</button><button class="btn gray sm" data-a="homaHistory" aria-label="Search chat history">'+ic('search',18)+'</button></div>';};
   document.addEventListener('change',e=>{if(e.target.id==='homaThreadPicker')A.homaThread(e.target.value);});
-  const homaTimeline=()=> (B.solo?soloRows().filter(q=>soloId(q)===B.solo).map(q=>({id:'a:'+q.id+':'+q.status,ref:q.id,who:'Homa',time:q.time,text:[q.text,q.summary,q.question].filter(Boolean).join(' '),q})):homaTimeline0().concat(privRows())).sort((a,b)=>String(a.time||'').localeCompare(String(b.time||''))||a.id.localeCompare(b.id));
+  const homaTimeline=()=> homaTimeline0().concat(privRows()).sort((a,b)=>String(a.time||'').localeCompare(String(b.time||''))||a.id.localeCompare(b.id));
   const homaTimeline0=()=>!aiCanUse()?timeline():timeline().concat(
     S.Messages.filter(m=>m.from==='Assistant'&&m.text).flatMap(m=>[
       {id:'h:'+m.id,ref:m.id,who:'Homa',time:m.time,text:m.text,m,homaMessage:true},
       ...commentRows(m).map(c=>({id:'hc:'+c.id,ref:m.id,who:c.who,time:c.time,text:c.system==='answer'?qShow(m,c.text):c.text,c,m,homaAnswer:true}))
     ]),
-    S.ai_requests.filter(q=>!soloId(q)&&q.status&&q.text).map(q=>({id:'a:'+q.id+':'+q.status,ref:q.id,who:'Homa',time:q.time,text:[q.source==='Conversation'?'':q.text,q.summary,q.question,q.answer].filter(Boolean).join(' '),q}))
+    S.ai_requests.filter(q=>(!soloId(q)||q.who===ME)&&q.status&&q.text).map(q=>({id:'a:'+q.id+':'+q.status,ref:q.id,who:'Homa',time:q.time,text:[q.source==='Conversation'?'':q.text,q.summary,q.question,q.answer].filter(Boolean).join(' '),q}))
   ).sort((a,b)=>String(a.time||'').localeCompare(String(b.time||''))||a.id.localeCompare(b.id));
   const seen = () => new Set(get('homa.seen',get('seen',[])));
   const unseen = () => { const s=seen(); return homaTimeline().filter(x=>x.who!==ME&&!s.has(x.id)); };
@@ -101,6 +101,8 @@
   function homaRequestHTML(q){
     const f=parseHTML(askChat(q,q.source==='Conversation'));const ai=f.querySelector('.bub.ai'),said=f.querySelector('.bub.me');
     if(said&&q.who!==ME)said.classList.add('homa-other-request');
+    if(said&&soloId(q))said.prepend(node('div','small muted','Private conversation history · only you'));
+    if(ai&&q.topic)ai.prepend(node('div','small muted',esc(q.topic)));
     if(ai){
       ai.querySelectorAll('textarea,button[data-a="askAnswer"]').forEach(e=>e.remove());
       for(const e of [...ai.querySelectorAll(':scope > .small.muted')])if(e.textContent.startsWith('Waiting on '))e.remove();
@@ -110,7 +112,7 @@
         for(const n of [...ai.childNodes])if(n.nodeType===3||n.nodeName==='B')n.remove();
         const body=node('div','beta-message',esc(q.summary||q.question)+(q.summary&&!q.summary.includes(q.question)&&!q.summary.trim().endsWith('?')?'<div>'+esc(q.question)+'</div>':''));
         if(author)author.after(body);else ai.prepend(body);
-        if(aiCanUse()&&!B.priv&&homaOpenQuestion()?.id===q.id&&homaBinary(q))ai.append(node('div','b3-offer','<button class="btn gray sm" data-a="homaQuickReply" data-v="Yes">Yes</button><button class="btn gray sm" data-a="homaQuickReply" data-v="No">No</button>'));
+        if(aiCanUse()&&!B.priv&&q.who===ME&&homaOpenQuestion()?.id===q.id&&homaBinary(q))ai.append(node('div','b3-offer','<button class="btn gray sm" data-a="homaQuickReply" data-v="Yes">Yes</button><button class="btn gray sm" data-a="homaQuickReply" data-v="No">No</button>'));
       }
     }
     return '<article class="b36-assist-turn homa-request" id="homa-request-'+esc(q.id)+'">'+outer(f)+'</article>';
@@ -188,7 +190,7 @@
         '</article>';
     }
     const reply=B.reply&&timeline().find(x=>x.id===B.reply);
-    return '<div class="beta-chathead b3-chathead">'+soloPicker()+(B.solo?'<div class="homa-chat-header"><div><b>'+esc(soloTitle(B.solo))+'</b><small>Only you and Homa</small></div><button class="b3-chat-icon" data-a="betaChatMenu" aria-label="Conversation options">'+ic('menu',20)+'</button></div>':messageTabs())+
+    return '<div class="beta-chathead b3-chathead">'+messageTabs()+
       (B.tab==='activity'?'<div class="b3-activityback">'+btn('betaTab','‹ Back to conversation','data-v="chat"')+'</div>':(B.help&&aiCanUse()&&B.tab==='chat'?helpBubble():'')+(B.search?'<div class="beta-searchrow"><span>Search: '+esc(B.search)+'</span>'+btn('betaClearSearch','Clear')+'</div>':''))+'</div>'+
       (B.tab==='activity'?activityHTML():'<div class="beta-thread">'+(rows.length<all.length?btn('betaOlder','Load older messages'):'')+(html||'<div class="empty">No messages yet. Start the conversation.</div>')+homaThinkingHTML()+(B.solo?'':contactsWaitHTML()+typingHTML())+'</div><div class="beta-composer b3-composer'+(B.priv?' b3-privcomp':'')+'">'+(reply?'<div class="b3-replypreview"><span class="grow"><b>Replying to '+esc(reply.who)+'</b><small>'+esc(reply.text.slice(0,140))+'</small></span>'+btn('betaUnreply','×','aria-label="Cancel reply"')+'</div>':'')+''+picsHTML()+'<div class="b3-inputrow"><button type="button" class="b3-attach" data-a="betaPhoto" aria-label="Add a photo">'+ic('camera',21)+'</button><textarea id="betaDraft" rows="1" aria-label="Message" placeholder="'+(B.solo?'Message Homa…':B.priv?'Private message to '+esc(other())+'…':'Message the family…')+'">'+esc(B.draft)+'</textarea><button class="b3-send" data-a="betaSend" aria-label="Send message" '+(!canSend()||B.busy?'disabled':'')+'><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20V4M5 11l7-7 7 7"/></svg></button></div>'+(B.busy?'<div class="homa-working" role="status">Sending…</div>':(aiCanUse()?hintHTML():''))+'</div>');
   }
@@ -239,6 +241,7 @@
     const pref=thread?null:homaPreference(command),rule=thread?null:command.match(/^remember to remind (me|us) (.+)$/i);
     if(pref){await write([{t:'Settings',row:{id:ME+'|beta.today.'+pref.key,value:pref.value}},{t:'ai_requests',row:{id:nid(),time:stamp(),who:ME,text:full,source:'Homa',status:'done',summary:(pref.value==='0'?'Turned off ':'Turned on ')+pref.label+' on your Today Card. The other parent’s preferences are unchanged.',refs:'[]'}}]);return true;}
     if(rule&&rule[2].trim().length>=8&&/\b(?:every|each)\s+(?:day|week|month|year|morning|evening|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/i.test(rule[2])){const audience=rule[1].toLowerCase()==='me'?ME:ADULTS.join(', '),text='Remind '+(rule[1].toLowerCase()==='me'?ME:'both parents')+' '+rule[2].trim();const existing=S.ai_rules.find(x=>x.text===text&&x.audience===audience&&x.active!=='0');const ops=existing?[]:[{t:'ai_rules',row:{id:nid(),text,audience,area:'general',active:'1'}}];ops.push({t:'ai_requests',row:{id:nid(),time:stamp(),who:ME,text:full,source:'Homa',status:'done',summary:existing?'That standing reminder rule is already active.':'Saved a standing reminder rule for Homa’s periodic review. You can inspect or change it in Homa settings.',refs:'[]'}});await write(ops);return true;}
+    if(typeof A.homaUnifiedSend==='function'){const result=await A.homaUnifiedSend(command,pics);if(!result?.ok)throw Error(result?.error||'Homa did not complete this request.');return true;}
     if(thread){const result=await A.homaSoloSend(thread,command,pics);if(!result?.ok)throw Error(result?.error||'Homa did not complete the request.');return true;}
     if(ASK_BUSY)throw Error('Homa is already working on a request.');
     const previous=ASK_DRAFT,previousPics=ASK_PICS;ASK_DRAFT=command;ASK_PICS=pics.slice();
@@ -265,7 +268,7 @@
   const originalMessageSave=SAVE.Messages;
   const chatScroll=()=>$('view').querySelector('.beta-thread');
   const chatBottom=()=>{const t=chatScroll();if(!t)return;t.scrollTop=t.scrollHeight;requestAnimationFrame(()=>{const u=chatScroll();if(u&&chatPinned)u.scrollTop=u.scrollHeight;});};
-  A.betaSend=async()=>{const t=B.draft.trim(),files=B.files.slice();if((!t&&!files.length)||B.busy)return;const follow=!B.priv&&!B.reply&&aiCanUse()&&homaOpenQuestion()&&(!t||!/^(?:@(?!homa\b)|(?:new topic|unrelated)\b)/i.test(t)),command=homaCommand(t)||(B.solo?(t||'Please read the attached photos.'): '')||(follow?(t||'Please read the attached photos in the context of my latest request.'):(!B.priv&&!B.reply&&aiCanUse()&&HOMA_CHAT_TESTING&&files.length&&!t?'Please read these attached photos.':'')),tagged=!!follow||!!command||/^\s*@?homa\s*[,:]?\s*$/i.test(t)||/(?:^|[^\w@])@homa\b/i.test(t);if(tagged&&!aiCanUse())return toast('Homa requests are not enabled for your account.');
+  A.betaSend=async()=>{const t=B.draft.trim(),files=B.files.slice();if((!t&&!files.length)||B.busy)return;const follow=!B.priv&&!B.reply&&aiCanUse()&&homaOpenQuestion()&&(!t||!/^@(?!homa\b)/i.test(t)),command=homaCommand(t)||(!B.priv&&!B.reply&&aiCanUse()&&(HOMA_CHAT_TESTING||/^(?:new topic|unrelated)\b/i.test(t))?(t||'Please read the attached photos.'): '')||(follow?(t||'Please read the attached photos in the context of my latest request.'):(!B.priv&&!B.reply&&aiCanUse()&&HOMA_CHAT_TESTING&&files.length&&!t?'Please read these attached photos.':'')),tagged=!!follow||!!command||/^\s*@?homa\s*[,:]?\s*$/i.test(t)||/(?:^|[^\w@])@homa\b/i.test(t);if(tagged&&!aiCanUse())return toast('Homa requests are not enabled for your account.');
     if(B.priv){if(files.length)return toast('Photos can’t be sent privately yet. Remove the photo or turn off private mode.');if(tagged)return toast('Private messages don’t go to Homa. Turn off private mode (the lock) to ask Homa.');
       const id=nid(),when=stamp();B.draft='';B.reply='';chatPinned=true;noteSend(when);chatLiveSend({id,kind:'p',from:ME,text:t,time:when});
       try{await write([{t:'PrivateMessages',row:{id,time:when,from:ME,text:t},log:L('message','sent you a private message','convo',{table:'PrivateMessages',ref:id})}],{notify:'on'});}catch(e){B.draft=t;toast(e.message||'Could not send');}
@@ -276,9 +279,9 @@
     const oldDraft=B.draft,oldReply=B.reply;B.homaError='';B.draft='';B.reply='';chatPinned=true;render();
     try {
       if(tagged&&!reply){if(!command&&!files.length){if(!B.draft)B.draft=oldDraft;toast('Tell Homa what you need.');return;}
-        if(B.pending.some(p=>(p.thread||'')===(B.solo||''))){if(!B.draft)B.draft=oldDraft;toast('Homa is still accepting your last message.');return;}
+        
         // Show the message right away; Homa works on it in the background while the chat stays usable.
-        const p={thread:B.solo||'',id:nid(),text:t||'(sent a photo)',time:when,urls:files.map(f=>f.url)};B.pending.push(p);if(!B.solo&&!HOMA_CHAT_TESTING)chatLiveSend({id:p.id,kind:'h',from:ME,text:p.text,time:when});B.files=[];chatPinned=true;render();requestAnimationFrame(chatBottom);
+        const p={thread:'',id:nid(),text:t||'(sent a photo)',time:when,urls:files.map(f=>f.url)};B.pending.push(p);if(!B.solo&&!HOMA_CHAT_TESTING)chatLiveSend({id:p.id,kind:'h',from:ME,text:p.text,time:when});B.files=[];chatPinned=true;render();requestAnimationFrame(chatBottom);
         (async()=>{let ok=false,error='';try{const pics=[];for(const f of files){pics.push(await shrinkPhoto(f.file));}ok=await homaDirect(command,t||'(sent a photo)',pics,p.thread);}catch(e){error=String(e.message||'Homa could not complete this request.').slice(0,500);}
           finally{B.pending=B.pending.filter(x=>x!==p);if(ok)files.forEach(x=>URL.revokeObjectURL(x.url));else{const same=(B.solo||'')===p.thread,restored=same&&!B.draft;if(restored)B.draft=oldDraft;if(same&&!B.files.length)B.files=files;else if(same)files.forEach(x=>URL.revokeObjectURL(x.url));const msg=(error||'Homa could not complete this request.')+(restored?' Your message is back in the box.':'');if(same)B.homaError=msg;else{const saved=threadDrafts.get(p.thread)||{};if(saved.files?.length)files.forEach(x=>URL.revokeObjectURL(x.url));threadDrafts.set(p.thread,{...saved,draft:saved.draft||oldDraft,files:saved.files?.length?saved.files:files,error:msg});}toast(msg);}chatPinned=true;render();requestAnimationFrame(chatBottom);}})();
         return;}
