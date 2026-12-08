@@ -8,8 +8,8 @@ for(const q of ['Add a school event','Can you add a school event?','Where are th
 const loop=tools.slice(tools.indexOf('function homaAgentLoop_'),tools.indexOf('function homaAgent_'));
 let seen=[],checkpoints=[];
 const run=new Function('homaToolDefinitions_','homaJobCheckpoint_',loop+'return homaAgentLoop_;')(()=>[],(_,cp)=>checkpoints.push(JSON.parse(JSON.stringify(cp))));
-const ans=run('system','question',{}, {readOnly:true,job:{},pending:null},p=>{seen.push(p);assert.deepEqual(p.schema.required,['mode','summary','question']);return {response:{stop_reason:'end_turn',content:[{type:'text',text:seen.length===1?'not JSON':'{"mode":"answer","summary":"School ends in June.","question":""}'}]}};});
-assert.equal(ans.data.summary,'School ends in June.');assert.equal(seen.length,2);assert.equal(checkpoints.length,1);
+const ans=run('system','question',{}, {readOnly:true,job:{},pending:null},p=>{seen.push(p);assert.deepEqual(p.schema.required,['mode','summary','question','topic']);return {response:{stop_reason:'end_turn',content:[{type:'text',text:seen.length===1?'not JSON':'{"mode":"answer","summary":"School ends in June.","question":"","topic":"School calendar"}'}]}};});
+assert.equal(ans.data.summary,'School ends in June.');assert.equal(ans.data.topic,'School calendar');assert.equal(seen.length,2);assert.equal(checkpoints.length,1);
 const fail=run('system','write',{}, {readOnly:false,pending:{table:'Events'}},()=>({response:{stop_reason:'end_turn',content:[{type:'text',text:'bad JSON'}]}}));
 assert.match(fail.error,/No staged changes were saved/);
 console.log('13 question routing and response-repair assertions passed');
