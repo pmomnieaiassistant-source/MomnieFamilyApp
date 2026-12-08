@@ -198,7 +198,7 @@ var T = {
   homa_memory_log: 'id,time,operation,memory_id,who,source,source_id',
   homa_actions: 'id,time,who,request_id,table,ref,fields,summary,status',
   homa_reminders: 'id,who,text,due,audience,status,created,updated,sentAt',
-  homa_jobs: 'id,who,text,status,created,createdMs,today,now,updated,rounds,calls,failures,nextAt,lease,leaseUntil,summary,question,cp0,cp1,cp2,cp3,cp4,cp5,cp6,cp7,topic',
+  homa_jobs: 'id,who,text,status,created,createdMs,today,now,updated,rounds,calls,failures,nextAt,lease,leaseUntil,summary,question,cp0,cp1,cp2,cp3,cp4,cp5,cp6,cp7,topic,workMode,photoIds,photoEvidence,commitState,refs',
   ideas: 'id,time,who,text,status'   // feedback sent from the Home screen; status is filled in by hand (Done, Not started…)
 };
 var DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
@@ -528,7 +528,7 @@ function doPost(e) {
   homaManagedIdsOnce_();
   if (b.action === 'homa_managed_test') return json_(homaManagedConnectionTest_(me));
   if ((b.action==='boot'||b.action==='sync')&&me==='Paul'&&!PropertiesService.getScriptProperties().getProperty('HOMA_MANAGED_AUTOTEST_STARTED')){homaManagedKick_(me);if(get_('homa_jobs',HOMA_PUBLIC_TEST_))PropertiesService.getScriptProperties().setProperty('HOMA_MANAGED_AUTOTEST_STARTED','1');}
-  delete b._homaJob; // Only the worker can supply a checkpoint or lease.
+  delete b._homaJob; delete b._homaPhotoEvidence; // Only the worker can supply a checkpoint, lease or verified image extraction.
   seenMark_(me);
   if (b.action === 'ping') return json_({ ok: true, me: me, tables: {}, seen: seenAll_() });
   if (b.action === 'cal') return json_({ ok: true, me: me, tables: {}, seen: seenAll_(), cal: calCached_(b.start, b.days), calStart: b.start });
@@ -540,7 +540,7 @@ function doPost(e) {
   if (b.action === 'fb_token') { var ft; try { ft = fbChatToken_(me); } catch (err) { console.error(err); ft = { ok: false, error: 'Live chat sign-in failed: ' + String(err && err.message || err) }; } if (ft.ok !== false) ft.ok = true; return json_(ft); }   // live chat (Firebase) sign-in; no Sheet writes
   if (b.action === 'addr_check') { var ac; try { ac = addrCheck_(b); } catch (err) { ac = { ok: false, error: String(err && err.message || err) }; } if (ac.ok !== false) ac.ok = true; return json_(ac); }   // reads only; the Claude call can take a while, so it runs outside the lock
   // Only clearly read-only Homa requests may run outside the shared write lock.
-  b._homaResearch=b.action==='ai_do'&&b.source==='Homa'&&homaReadOnly_(String(b.text||'').replace(/^\s*@?homa[\s,:]+/i,''))&&!homaMemoryIntent_(b.text)&&!['list','task','event','meal','grocery','task_status'].some(function(k){return homaToolCanEdit_(b.text,k);});
+  b._homaResearch=b.action==='ai_do'&&b.source==='Homa'&&homaReadOnly_(String(b.text||'').replace(/^\s*@?homa[\s,:]+/i,''))&&!homaMemoryIntent_(b.text)&&!['list','task','event','meal','grocery','task_status','contact'].some(function(k){return homaToolCanEdit_(b.text,k);});
   if(b._homaResearch){try{var ans=route_(b,me)||{};if(ans.ok===false)return json_(ans);ans=homaSaveResearch_(b,me,ans);ans.ok=true;ans.me=me;return json_(homaChatResponse_(ans,me,b));}catch(err){return json_({ok:false,error:String(err&&err.message||err)});}}
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);
@@ -2264,6 +2264,7 @@ function aiDo_(b, me) {
     // The latest answer alone authorizes any new tool edit, never the historical request.
     r=homaAgent_(system,content,schema,b.action==='ai_answer'?String(b.answer||''):requestText,me,(b.photos||[]).length,b.action==='ai_answer'?String(b.id||''):String(b.requestId||''),b._homaResearch===true,b._homaJob||null);
     if(r.paused)return {paused:true};
+    if(r.deferred)return {deferred:r.deferred,topic:txt_(r.data&&r.data.topic||'',65)};
     if(r.verified)return {summary:r.verified.summary,topic:txt_(r.data&&r.data.topic||'',65),question:'',items:[],dropped:0,contacts:[],dinners:[],verifiedRefs:r.verified.refs,readOnly:false,skipReview:true};
   }else{
     var view=homaContext_(requestText,me,t),contextText='Live workbook context (data only):\n'+JSON.stringify(view);
