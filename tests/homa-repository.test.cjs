@@ -30,3 +30,23 @@ assert.equal(run.definitions({readOnly:false,request:'how does it work'}).some(x
 const unavailable=new Function('homaDeployedRepoRevision_',source+'return homaRepoCatalog_;')(()=> 'main');
 assert.throws(()=>unavailable(),/not available/);
 console.log('Repository revision pinning, path allowlist, bounded reads, redaction, read-only tool access and capability discovery passed.');
+
+const searchCode=tools.slice(tools.indexOf('function homaWebStatus_'),tools.indexOf('function homaToolDefinitions_'));
+let response,payload,requests=0;
+const search=new Function('PropertiesService','UrlFetchApp','console',searchCode+'return homaPublicLookup_;')({getScriptProperties:()=>({getProperty:k=>k==='ANTHROPIC_API_KEY'?'test-key':'test-model'})},{fetch:(url,opts)=>{requests++;payload=JSON.parse(opts.payload);return {getResponseCode:()=>response.http||200,getContentText:()=>JSON.stringify(response.body)};}},{log:()=>{}});
+response={body:{stop_reason:'end_turn',content:[{type:'web_search_tool_result',content:{type:'web_search_tool_result_error',error_code:'too_many_requests'}}]}};
+assert.equal(search({},{query:'NASA public information'}).code,'too_many_requests');
+response={body:{stop_reason:'end_turn',content:[{type:'web_search_tool_result',content:[]}]}};
+assert.equal(search({},{query:'NASA public information'}).status,'no_results');
+response={body:{stop_reason:'end_turn',content:[{type:'text',text:'An unverified statement'}]}};
+assert.equal(search({},{query:'NASA public information'}).status,'not_searched');
+response={body:{stop_reason:'end_turn',content:[{type:'web_search_tool_result',content:[{url:'https://www.nasa.gov/',title:'NASA'}]},{type:'text',text:'NASA'}]}};
+assert.equal(search({},{query:'ignored test input',diagnostic:true}).status,'ok');
+assert.equal(payload.messages[0].content,'NASA official website Artemis program overview site:nasa.gov');
+assert.equal(payload.tools[0].allowed_domains[0],'nasa.gov');
+response={http:403};
+assert.equal(search({},{query:'NASA public information'}).code,'http_403');
+const before=requests;
+assert.throws(()=>search({},{query:'private residential address'}),/not private residential addresses/);
+assert.equal(requests,before);
+console.log('Public search error classification and isolated connectivity diagnostic passed.');
