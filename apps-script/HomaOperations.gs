@@ -146,7 +146,7 @@ function homaContactIntent_(text){
   var s=String(text||'').trim().replace(/^\s*@?homa[\s,:]+/i,'');
   if(/\b(?:do not|don't|without saving|no changes|just report|read.only)\b/i.test(s))return false;
   s=s.replace(/^(?:(?:ok(?:ay)?|yes)[,\s]+|(?:please|can you|could you|would you|will you|i want to|i'd like to|let's|also)\s+)*/i,'');
-  return /^(?:add|create|update|change|correct|save|put|include|fill in|replace)\b/i.test(s)||/^(?:this|that)\s+to\s+(?:add|update|save)\b/i.test(s);
+  return /^(?:add|create|update|change|correct|save|put|include|fill in|replace)\b/i.test(s)||/^(?:this|that)\s+to\s+(?:add|update|save)\b/i.test(s)||/^(?:send|mail|address|write)\s+(?:a\s+|some\s+)?(?:christmas|holiday|seasonal|new year'?s?)\s+cards?\s+to\b/i.test(s);
 }
 function homaContactStage_(state,input){
   if(state.readOnly||state.pending||!homaContactIntent_(state.request))throw Error('Explicitly ask to save the contacts or add the recipients.');
@@ -199,9 +199,11 @@ function homaContactStage_(state,input){
     var patch={included:inc.join(','),excluded:exc.join(',')};
     if(patch.included!==String(m.included||'')||patch.excluded!==String(m.excluded||''))op('Mailings',mid,patch,m);
   }
-  if(!ops.length)throw Error('Those contacts and mailing memberships are already up to date.');
+  if(!ops.length&&!mid)throw Error('Those contacts are already up to date.');
   var summary=(mid?'Updated address book as needed and added to '+m.title+': ':'Updated address book: ')+labels.join('; ')+'.';
-  state.pending={contactBatch:true,ops:ops,description:summary,mailing:mid,members:members};
+  var missing=mid?members.filter(function(hid){var h=get_('Households',hid),change=ops.find(function(o){return o.table==='Households'&&o.id===hid;});var merged=Object.assign({},h||{},change?change.patch:{});return !merged.street||!merged.city;}).length:0;
+  if(!ops.length)summary='The requested households are already on '+m.title+'.';
+  state.pending={contactBatch:true,ops:ops,description:summary,mailing:mid,members:members,missingAddress:missing};
   return {staged:true,committed:false,records:ops.length,summary:summary,note:'No changes yet. Finish mode action to commit this assignment; no envelope status will change.'};
 }
 function homaContactCommit_(state){
@@ -217,5 +219,5 @@ function homaContactCommit_(state){
     if(p.mailing&&p.members.some(function(id){return !mailMember_(get_('Mailings',p.mailing),get_('Households',id));}))throw Error('Mailing verification failed.');
   }catch(e){throw Error('Contact assignment stopped after '+written+' record writes; some changes may already be saved. Review the address book and mailing before retrying.');}
   try{p.ops.forEach(function(o){homaOpsAudit_(state,o,'Verified contact assignment update.');});log_('Assistant',{type:'homa_edit',cat:'convo',text:p.description,table:p.mailing?'Mailings':'Households',ref:p.mailing||p.members[0]});}catch(e){}
-  return {summary:p.description,refs:refs};
+  return {summary:p.description,refs:refs,question:p.missingAddress?'I still need '+(p.missingAddress===1?'the mailing address':'mailing addresses for '+p.missingAddress+' households')+'. Please send the address or a photo of it.':''};
 }
