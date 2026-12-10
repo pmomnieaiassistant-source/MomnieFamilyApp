@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 4.05 (2026-12-10)
+ * Version 4.06 (2026-12-10)
+ *   4.06: Shared family chat with Homa (HomaGateway.gs), off until Settings app|homa2.family names the parents. Homa answers in the family chat as a third person; each message is answered once, the sender stays the requester (saving still needs app|homa2.write), private mode never reaches Homa, and the earlier Homa's chat paths pause while it is on.
  *   4.01: Close the Loop's AI review is retired (beta_conversation returns nothing); questions are still tracked in the app.
  *   4.00: Homa 2.0 gateway (HomaGateway.gs), off until Settings app|homa2.on names Paul. A Claude Managed Agent reached through the Vercel bridge reads household data and proposes changes through signed read and dry-run operations; a write guard makes the Sheet helpers refuse while it runs. While it is on for Paul, the earlier Homa's chat actions, hourly review and background jobs pause for him. See docs/HOMA-2.md.
  *   3.98: Homa decides for itself how to handle each message (HomaBrain.gs): a fast triage picks question/change/research, how much thinking it needs (quick to deep, which picks the model and effort), background or not, and web or not; the word rules are the fallback. Homa can raise its own level mid-task (think_harder), open specific web pages (web fetch), learns lasting preferences and decisions on its own (learn_preference and an AI hourly review), and no longer edits its instructions mid-task.
@@ -497,7 +498,9 @@ function homaChatTestToggle_(b,me){
   PropertiesService.getScriptProperties().setProperty('HOMA_CHAT_TESTING',b.enabled?'1':'0');
   return {homaTesting:b.enabled};
 }
-function homaChatMessage_(m){return m&&['Assistant','Homa','AI assistant'].indexOf(m.from)>=0;}
+function homaChatMessage_(m){return m&&['Assistant','Homa','AI assistant'].indexOf(m.from)>=0&&!homaFamilyRow_(m);}
+// Homa's replies in the shared family chat (4.06): rows from Homa with kind homa and an h2f id. Only the gateway writes them.
+function homaFamilyRow_(m){return !!m&&m.from==='Homa'&&m.kind==='homa'&&/^h2f[A-Za-z0-9]+$/.test(String(m.id||''));}
 function homaSoloThread_(id){var m=String(id||'').match(/^solo_([a-zA-Z0-9]{12})_/);return m?m[1]:'';}
 function homaChatResponse_(res,me,b){
   if(!res||res.ok===false)return res;
@@ -793,6 +796,8 @@ function write_(b, me) {
   mailDateRows_(b.ops);
   (b.ops || []).forEach(function (op) {
     if (!T[op.t] || homaInternalTable_(op.t)) throw new Error('Unknown or restricted table ' + op.t);
+    // Only Homa writes Homa's messages (the gateway, HomaGateway.gs): the app cannot post or edit as Homa (4.06).
+    if (op.t === 'Messages' && ((op.row && (op.row.from === 'Homa' || op.row.kind === 'homa')) || (op.row && homaFamilyRow_(get_('Messages', op.row.id))))) throw new Error('Only Homa can post as Homa.');
     if(homaChatHidden_(me)&&(op.t==='ai_requests'||op.t==='Messages'&&(homaChatMessage_(op.row)||homaChatMessage_(get_('Messages',op.del||(op.row||{}).id)))))throw Error('Homa chat is temporarily unavailable.');
     if(op.t==='ai_requests'){var prior=get_('ai_requests',op.del||(op.row||{}).id);if(homaSoloThread_(op.del||(op.row||{}).id)&&((prior&&prior.who!==me)||(op.row&&op.row.who&&op.row.who!==me)))throw Error('Private conversation.');if(prior&&prior.job==='1'&&['queued','running'].indexOf(prior.status)>=0)throw Error('Use Homa Activity to manage an active research request.');if(op.row&&['job','jobUpdated','jobRounds','jobCalls'].some(function(k){return Object.prototype.hasOwnProperty.call(op.row,k);}))throw Error('Research metadata is managed by the server.');}
     var r;
@@ -986,7 +991,7 @@ function quiet_(p) {
   return a < b ? (n >= a && n < b) : (n >= a || n < b);
 }
 function homaNotificationHidden_(to,title,body) {
-  return homaChatHidden_(to)&&(/^(?:urgent:\s*)?(?:homa\b|assistant\b|ai assistant\b)/i.test(String(title||''))||/\b(?:open homa|homa chat|homa research)\b/i.test(String(body||'')));
+  return homaChatHidden_(to)&&!homa2FamilyOn_(to)&&(/^(?:urgent:\s*)?(?:homa\b|assistant\b|ai assistant\b)/i.test(String(title||''))||/\b(?:open homa|homa chat|homa research)\b/i.test(String(body||'')));
 }
 // Tag-only notifications (Paul's call, Dec 10 2026): people named in Settings app|notify.tagOnly (now Shana) get a
 // notification only when someone tags them in a message or comment, or sends them a private message. Everything else
@@ -1771,7 +1776,7 @@ function aiReview_(t, hour) {
   if (hour >= 2 && hour < 5) return;   // quiet from 2 AM to 5 AM; the window is fixed, there is no setting for it
   if (minsSince_('job|ai_review_at') >= gap) { stamp_('job|ai_review_at'); aiSafe_(t); aiCardsSafe_(t, hour); }
   aiTradSafe_(t, false);   // adds a tradition the moment a yes has been given (no Claude call)
-  if (setting_('app|ai.convo', '1') === '1' && !homa2On_('Paul')) { aiConvoSafe_(t, false); try { homaMemoryReview_(); homaFollowUp_(t, hour); homaOpsReview_(t,hour); } catch (e) { console.error(e); } }   // hourly conversation review; quiet follow-ups
+  if (setting_('app|ai.convo', '1') === '1' && !homa2On_('Paul') && !homa2FamilyOn_()) { aiConvoSafe_(t, false); try { homaMemoryReview_(); homaFollowUp_(t, hour); homaOpsReview_(t,hour); } catch (e) { console.error(e); } }   // hourly conversation review; quiet follow-ups
   if (minsSince_('job|ai_tidy_at') >= gap) { stamp_('job|ai_tidy_at'); aiTidySafe_(t); }
   if (minsSince_('job|ai_feed_at') >= gap) { stamp_('job|ai_feed_at'); aiFeedSafe_(t); }
   if (minsSince_('job|ai_trad_at') >= gap) { stamp_('job|ai_trad_at'); aiTradSafe_(t, true); }

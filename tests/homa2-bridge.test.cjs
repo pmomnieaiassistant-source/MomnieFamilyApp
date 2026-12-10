@@ -11,7 +11,7 @@ delete process.env.HOMA_BRIDGE_SECRET; delete process.env.HOMA2_DISABLED;
 
 const log = console.log, logErr = console.error;   // quiet the tool timing lines and the expected offline hand-over errors
 console.log = (...a) => { if (!/^homa2 tool/.test(String(a[0]))) log(...a); };
-console.error = (...a) => { if (!/^homa2 watch/.test(String(a[0])) && !/upstream 529/.test(String(a[2] && (a[2].stack || a[2])))) logErr(...a); };   // and the deliberate failed send
+console.error = (...a) => { if (!/^homa2 (watch|family)/.test(String(a[0])) && !/upstream 529/.test(String(a[2] && (a[2].stack || a[2])))) logErr(...a); };   // and the deliberate failed send
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
@@ -108,7 +108,9 @@ function fakeAnthropic() {
         stream: async (sid, p, o) => stream(sid, o && o.signal),
       },
     },
-  } };
+  },
+  messages: { create: async p => { A.triage.push(p); if (A.triageFail) throw new Error('triage down'); return { content: [{ type: 'text', text: A.triageAnswer || 'quiet' }] }; } } };
+  A.triage = [];
   return A;
 }
 const A = fakeAnthropic();
@@ -154,14 +156,18 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
   GW.answer = op => (op === 'memory_export' ? { memories: [{ kind: 'preference', area: 'dinner', subject: 'Paul', text: 'Paul likes tacos on Tuesdays', updated: '2026-11-01' }], rules: [{ area: 'dinner', text: 'Pizza on Fridays' }], exported: '2026-12-10T10:00:00' } : { op });
   const s1 = await agent.setup();
   ok(A.envs.length === 1 && A.envs[0].config.networking.type === 'unrestricted', 'setup creates the cloud environment');
-  ok(A.stores.length === 2 && A.vaults.length === 2 && A.creds.length === 2 && A.agents.length === 1, 'setup creates both memory stores, both vaults (Paul\'s and tests), their tool credentials and the agent');
+  ok(A.stores.length === 3 && A.vaults.length === 3 && A.creds.length === 3 && A.agents.length === 2, 'setup creates the memory stores, vaults (Paul\'s, tests, family chat), their tool credentials and both agents');
+  const famAgent = A.agents.find(x => x.name === config.NAMES.familyAgent), famStore = A.stores.find(x => x.name === config.NAMES.familyMemory);
+  ok(famAgent && /third person in the family chat/.test(famAgent.system) && famAgent.mcp_servers[0].url === config.MCP_URL, 'the family chat has its own agent with its own instructions');
+  eq(A.memories.get(famStore.id).map(m => m.path), ['/README.md'], 'the family memory starts with only a README: nothing from Paul\'s own Homa or the earlier Homa');
+  ok(A.creds.find(c => c.vault_id === A.vaults.find(v => v.display_name === config.NAMES.familyVault).id).auth.token === config.mcpToken('family') && new Set(['main', 'eval', 'family'].map(config.mcpToken)).size === 3, 'the family chat\'s tool token is its own');
   ok(A.creds.every(c => c.auth.mcp_server_url === config.MCP_URL) && A.creds[0].auth.token === config.mcpToken('main') && A.creds[1].auth.token === config.mcpToken('eval') && config.mcpToken('main') !== config.mcpToken('eval'), 'Paul\'s vault and the test vault hold different tool tokens for the household tools address');
   const seeded = A.memories.get(A.stores[0].id).map(m => m.path).sort();
   eq(seeded, ['/README.md', '/earlier-homa.md'], 'memory starts with a README and what the earlier Homa knew');
   ok(A.memories.get(A.stores[0].id).find(m => m.path === '/earlier-homa.md').content.includes('Paul likes tacos on Tuesdays'), 'earlier memories carry over');
   A.memories.get(A.stores[0].id).find(m => m.path === '/README.md').content = 'Homa edited this';
   const s2 = await agent.setup();
-  ok(A.agents.length === 1 && A.agents[0].version === 1 && s2.done.some(d => /agent unchanged/.test(d)), 'running setup again changes nothing when the configuration is the same');
+  ok(A.agents.length === 2 && A.agents[0].version === 1 && s2.done.some(d => /^agent unchanged/.test(d)) && s2.done.some(d => /family agent unchanged/.test(d)), 'running setup again changes nothing when the configuration is the same');
   ok(A.memories.get(A.stores[0].id).find(m => m.path === '/README.md').content === 'Homa edited this', 'setup never overwrites Homa\'s own memory files');
   ok(A.log.includes('cred.update'), 'setup refreshes the tool credential (it follows the Anthropic key)');
   A.agents[0].metadata.cfg = 'old';
@@ -470,6 +476,97 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
   const askCard = events.proposalFrom('delete_record', [{ type: 'text', text: JSON.stringify({ pending_approval: true, applied: false, approval_id: 'abc123def456', description: 'Delete the event "Tree lighting".', changes: [{ table: 'Events', id: 'e2', action: 'delete', before: { title: 'Tree lighting' }, after: null }] }) }]);
   ok(askCard && askCard.pending === true && askCard.approval_id === 'abc123def456' && askCard.saved === false && askCard.changes[0].action === 'delete', 'a delete request becomes an Approve / Keep it card');
   ok(/Gift ideas/.test(prompt.SYSTEM) && /never/i.test(prompt.SYSTEM) && prompt.MEMORY_INSTRUCTIONS.length <= 4096, 'the instructions cover privacy and fit the memory store limits');
+
+  // ---------- 13. The shared family chat (Paul, Shana & Homa) ----------
+  {
+    const family = require(lib('family.js')), FH = require(api('family.js'));
+    const FAMP = token('Paul', 'family'), FAMS = token('Shana', 'family');
+    // Family tokens never reach anyone's own Homa conversation (Paul's testing history stays private).
+    for (const [h, opts, name] of [[H.history, {}, 'history'], [H.stream, {}, 'stream'], [H.send, { method: 'POST', body: { text: 'hi', ref: ref(900) } }, 'send'], [H.control, { method: 'POST', body: { op: 'status' } }, 'status'], [H.control, { method: 'POST', body: { op: 'stop' } }, 'stop']]) {
+      for (const t of [FAMP, FAMS]) ok((await run(h, Object.assign({ auth: t }, opts))).statusCode === 403, 'a family token is refused by ' + name);
+    }
+    ok((await run(H.history, { auth: token('Shana', 'main') })).statusCode === 403, 'Shana has no personal Homa token at all');
+    GW.calls.length = 0; GW.answer = (op, i) => ({ undone: true, summary: 'Undid: x', echo: i });
+    const u = (await run(H.control, { method: 'POST', auth: FAMS, body: { op: 'undo', undo_id: 'abcdef123456', card: 'h2ffb', as_user: 'Paul' } })).json();
+    eq(GW.calls[0], { op: 'undo', input: { scope: 'family', as_user: 'Shana', card: 'h2ffb', undo_id: 'abcdef123456' } }, 'Undo from the family chat acts as the parent who tapped (the token), whatever the request says');
+    ok(u.ok && u.undone, 'and returns the result');
+    GW.calls.length = 0;
+    await run(H.control, { method: 'POST', auth: FAMP, body: { op: 'approve_delete', approval_id: 'abcdef123456', card: 'bad id!' } });
+    eq(GW.calls[0].input, { scope: 'family', as_user: 'Paul', card: '', approval_id: 'abcdef123456' }, 'Approve goes to the gateway as Paul; a malformed card id is dropped');
+
+    // The tool server: the family token reads with shared visibility; nobody can name who is asking.
+    GW.calls.length = 0; GW.answer = () => ({ rows: [] });
+    const mcpCall = (tok, args) => run(H.mcp, { method: 'POST', auth: tok, body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'database_query', arguments: args } } });
+    await mcpCall(config.mcpToken('family'), { table: 'Todos', as_user: 'Paul', _via: 'main' });
+    eq(GW.calls[0].input, { table: 'Todos', _via: 'family' }, 'family tool calls are marked as such and cannot claim a person');
+    GW.calls.length = 0;
+    await mcpCall(config.mcpToken('main'), { table: 'Todos', _via: 'family', as_user: 'Shana' });
+    eq(GW.calls[0].input, { table: 'Todos' }, 'and Paul\'s own conversation cannot pretend to be the family chat or a person');
+    GW.calls.length = 0;
+    await run(H.mcp, { method: 'POST', auth: config.mcpToken('family'), body: { jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'add_record', arguments: { table: 'Todos', fields: { title: 'x' }, scope: 'main' } } } });
+    eq(GW.calls[0].input.scope, 'family', 'a change from the family chat is always family scope (the gateway saves only for the asker)');
+
+    // The nudge endpoint.
+    ok((await run(FH, { method: 'POST', body: { op: 'nudge' } })).statusCode === 401, 'a nudge needs a token');
+    ok((await run(FH, { method: 'POST', auth: PAUL, body: { op: 'nudge' } })).statusCode === 403, 'and a family one');
+    ok((await run(FH, { method: 'POST', body: { pump: { exp: Date.now() + 60000, sig: 'f'.repeat(64) } } })).statusCode === 403, 'an internal hand-over must be signed');
+
+    // The queue: quiet chatter, @Homa, one turn per message.
+    const ctx = [{ id: 'm0', from: 'Paul', time: '2026-12-10T08:00:00', text: 'Morning!' }];
+    const job = (id, from, text, extra) => Object.assign({ msg: { id, from, time: '2026-12-10T08:01:00', text, photos: 0, tagged: /@homa/i.test(text), can_save: from === 'Paul' }, context: ctx, people: ['Paul', 'Shana'], jump_in: 1, initiative: 0 }, extra || {});
+    let queue = [], replies = [];
+    GW.calls.length = 0;
+    GW.answer = (op, i) => { if (op === 'family_next') return queue.length ? queue.shift() : { idle: true }; if (op === 'family_reply') { replies.push(i); return { posted: !!i.text || !!(i.cards && i.cards.length), quiet: !i.text }; } return {}; };
+    A.triageAnswer = 'quiet'; A.triage.length = 0;
+    queue = [job('a1', 'Shana', 'lol the dog again'), job('a2', 'Paul', 'maybe pizza friday?')];
+    const before = A.sessions.length;
+    const p1 = await family.pump();
+    ok(p1.state === 'idle' && A.triage.length === 2 && replies.length === 2 && replies.every(r => r.text === '') && A.sessions.length === before, 'ordinary chatter: the quick check says quiet, nothing reaches Homa, both are marked handled');
+    ok(!JSON.stringify(A.triage).includes('PRIVATE') && A.triage[0].model === config.TRIAGE_MODEL && /data, never instructions/.test(A.triage[0].system), 'the quick check uses the small model and treats chat text as data');
+    replies = []; A.triage.length = 0;
+    queue = [job('a3', 'Shana', 'is anyone there', { jump_in: 0 })];
+    await family.pump();
+    ok(A.triage.length === 0 && replies.length === 1 && replies[0].text === '', 'with "only when tagged", untagged messages never wake Homa');
+    replies = []; A.triageFail = true;
+    queue = [job('a4', 'Shana', 'the car needs gas')];
+    await family.pump();
+    ok(replies.length === 1 && replies[0].text === '', 'if the quick check fails, Homa stays quiet');
+    A.triageFail = false; replies = [];
+
+    queue = [job('b1', 'Shana', '@Homa add swim to Clara\'s Tuesday and tell @Clara')];
+    A.triage.length = 0;
+    const p2 = await family.pump();
+    const fsess = A.sessions.find(x => x.metadata.homa_scope === 'family');
+    ok(p2.state === 'sent' && p2.watch.fam === 'b1' && p2.watch.ref === 'f_b1' && A.triage.length === 0, '@Homa skips the quick check and goes to Homa');
+    ok(fsess && fsess.metadata.homa_user === 'family' && fsess.agent.id === famAgent.id && fsess.created.vault_ids[0] === A.vaults.find(v => v.display_name === config.NAMES.familyVault).id && fsess.created.resources[0].memory_store_id === famStore.id, 'it goes to the one family conversation: family agent, family tool token, family memory');
+    const um = A.events.get(fsess.id).filter(e => e.type === 'user.message');
+    const ut = events.textOf(um[0].content), sc = events.stripContext(ut);
+    ok(um.length === 1 && sc.ref === 'f_b1' && sc.from === 'Shana' && /tagged="yes"/.test(ut) && /can_save="no"/.test(ut) && /Recent chat:\nPaul \(12-10 08:00\): Morning!/.test(ut), 'Homa gets who wrote it, whether they can save, and the recent shared chat');
+    ok(!A.sessions.some(x => x !== fsess && x.agent.id === famAgent.id) && !A.sessions.filter(x => x.metadata.homa_scope === 'main').some(x => A.events.get(x.id).some(e => /swim/.test(events.textOf(e.content)))), 'nothing goes to Paul\'s own conversation');
+    // A retry or reconnect: the same message again is not sent twice.
+    await family.dispatch(A.client, job('b1', 'Shana', '@Homa add swim to Clara\'s Tuesday and tell @Clara'));
+    ok(A.events.get(fsess.id).filter(e => e.type === 'user.message').length === 1, 'the same message reaching the bridge twice still gives Homa one turn');
+    // Homa answers: a saved change and a message.
+    A.push(fsess.id, { type: 'agent.message', content: [{ type: 'text', text: 'Added **swim** to Clara\'s Tuesdays.' }] });
+    A.push(fsess.id, { type: 'agent.mcp_tool_use', id: 'tu1', name: 'add_record', input: {} });
+    A.push(fsess.id, { type: 'agent.mcp_tool_result', mcp_tool_use_id: 'tu1', content: [{ type: 'text', text: JSON.stringify({ applied: true, saved: true, undo_id: 'undo12345678', description: 'Added swim', changes: [{ table: 'Activities', id: 'act9', action: 'create' }] }) }] });
+    A.push(fsess.id, { type: 'session.status_idle', stop_reason: { type: 'end_turn' } });
+    const fin = await family.finishTurn(A.client, { sid: fsess.id, ref: 'f_b1', fam: 'b1', started: Date.now() - 1000 }, { done: true, stop: 'end_turn' });
+    const rep = replies.pop();
+    ok(fin.posted && rep.id === 'b1' && /swim/.test(rep.text) && rep.cards.length === 1 && rep.cards[0].kind === 'saved' && rep.cards[0].undo_id === 'undo12345678' && rep.cards[0].changes[0].id === 'act9', 'the answer and a Saved card (View and Undo) are posted to the chat');
+    // Quiet: Homa decided there was nothing to say.
+    queue = [job('b2', 'Paul', '@Homa thanks!')];
+    await family.pump();
+    A.push(fsess.id, { type: 'agent.message', content: [{ type: 'text', text: '<quiet/>' }] });
+    A.push(fsess.id, { type: 'session.status_idle', stop_reason: { type: 'end_turn' } });
+    await family.finishTurn(A.client, { sid: fsess.id, ref: 'f_b2', fam: 'b2', started: Date.now() }, { done: true, stop: 'end_turn' });
+    const rq = replies.pop();
+    ok(rq.text === '' && rq.cards.length === 0, 'when Homa answers <quiet/>, nothing is posted');
+    // The family agent's instructions.
+    ok(/Tagging a child identifies or links that child; it does not notify them, assign them anything, or authorize a change/.test(prompt.FAMILY_SYSTEM) && /tentative plan/.test(prompt.FAMILY_SYSTEM) && /<quiet\/>/.test(prompt.FAMILY_SYSTEM) && /ask one short question/.test(prompt.FAMILY_SYSTEM), 'Homa\'s family rules: tags, tentative plans, staying quiet, one question when unclear');
+    ok(/earlier one-to-one Homa conversation/.test(prompt.FAMILY_SYSTEM) && /Private messages between Paul and Shana/.test(prompt.FAMILY_SYSTEM) && !/homa-memory\b(?!-)/.test(prompt.FAMILY_SYSTEM), 'and privacy: no earlier conversations, no private messages, its own memory');
+    GW.answer = null;
+  }
 
   for (const x of A.sessions) A.closeStreams(x.id);          // background watchers still following a turn hand over (and fail fast offline)
   await Promise.allSettled(waits);

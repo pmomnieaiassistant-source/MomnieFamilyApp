@@ -207,7 +207,7 @@ function homaJobSettle_(job,plan){
 }
 function homaJobWorker(){
   _cache={};_dirty={};
-  if(typeof homa2On_==='function'&&homa2On_('Paul'))return;   // Homa 2.0 testing: the earlier Homa's background jobs and pilot tests are paused (HomaGateway.gs)
+  if(typeof homa2On_==='function'&&(homa2On_('Paul')||homa2FamilyOn_()))return;   // Homa 2.0 testing: the earlier Homa's background jobs and pilot tests are paused (HomaGateway.gs)
   try{homaManagedCleanup_();}catch(e){console.error('Managed cleanup deferred.');}
   // Run the second synthetic test automatically after the first succeeds; no household data.
   var lock=LockService.getScriptLock();if(lock.tryLock(100)){try{homaJobFresh_();if(!get_('homa_jobs',HOMA_PUBLIC_TEST_)||homaManagedTestDone_(HOMA_PUBLIC_TEST_)&&!get_('homa_jobs',HOMA_PRIVATE_TEST_))homaManagedStartTests_('Paul',false);homaManagedDailyBrief_();if(_dirty.ai_requests||_dirty.Settings)homaJobFlush_();}catch(e){console.error('Managed scheduling deferred.');}finally{lock.releaseLock();}}

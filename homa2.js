@@ -17,14 +17,46 @@
 
   // ---------- configuration (sent by Apps Script with boot and sync) ----------
   function config(c) {
+    // The shared family chat (17.71): a family token replaces this person's own Homa conversation. The personal token and
+    // the copy of that conversation kept on this phone are dropped; the conversation itself stays private on the server.
+    if (c && c.on && c.family && c.url && c.token) {
+      const had = !!H.fam;
+      H.fam = { url: String(c.url).replace(/\/+$/, ''), token: c.token, exp: c.exp || 0, since: String(c.since || ''), write: !!c.write };
+      save(famKey(), H.fam);
+      H.cfg = null; H.items = []; H.loaded = false;
+      try { localStorage.removeItem(cfgKey()); localStorage.removeItem(cacheKey()); } catch (_) {}
+      if (H.live) H.live.abort();
+      if (!had && typeof view !== 'undefined' && view === 'messages' && typeof render === 'function') render();
+      return;
+    }
+    if (H.fam) { H.fam = null; try { localStorage.removeItem(famKey()); } catch (_) {} if (typeof view !== 'undefined' && view === 'messages' && typeof render === 'function') render(); }
     const next = c && c.on && c.url && c.token ? { url: String(c.url).replace(/\/+$/, ''), token: c.token, exp: c.exp || 0 } : null;
     const was = !!H.cfg;
     H.cfg = next;
     if (next) save(cfgKey(), next); else { try { localStorage.removeItem(cfgKey()); } catch (_) {} if (H.live) H.live.abort(); }
     if (was !== !!next && typeof view !== 'undefined' && view === 'messages' && typeof render === 'function') render();
   }
-  function restore() { if (!H.cfg && typeof ME === 'string' && ME) { const c = load(cfgKey()); if (c && c.url && c.token) H.cfg = c; } }
-  const on = () => { restore(); return !!H.cfg; };
+  const famKey = () => 'homa2.fam.' + ME;
+  function restore() {
+    if (typeof ME !== 'string' || !ME) return;
+    if (!H.fam) { const f = load(famKey()); if (f && f.url && f.token) H.fam = f; }
+    if (!H.cfg && !H.fam) { const c = load(cfgKey()); if (c && c.url && c.token) H.cfg = c; }
+  }
+  const family = () => { restore(); return H.fam || null; };
+  // Family chat calls: only "there may be new messages" and the Undo / Approve / Keep it buttons. The bridge refuses
+  // family tokens for any personal Homa conversation.
+  async function famCall(path, body, retried) {
+    const f = family(); if (!f) throw new Error('The family chat with Homa is off.');
+    const r = await fetch(f.url + '/api/homa/' + path, { method: 'POST', cache: 'no-store', headers: { Authorization: 'Bearer ' + f.token, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+    let j = {}; try { j = await r.json(); } catch (_) {}
+    if (r.status === 401 && !retried && await refreshToken()) return famCall(path, body, true);
+    if (!r.ok || j.ok === false) { const e = new Error(j.error || 'Homa is unavailable right now. Please try again.'); e.status = r.status; throw e; }
+    return j;
+  }
+  let nudgedAt = 0;
+  function nudge(force) { if (!family() || (!force && Date.now() - nudgedAt < 1500)) return; nudgedAt = Date.now(); famCall('family', { op: 'nudge' }).catch(() => {}); }
+  const famControl = (op, body) => famCall('control', Object.assign({ op }, body || {}));
+  const on = () => { restore(); return !!H.cfg && !H.fam; };
   const active = () => on() && H.mode === 'homa';
 
   // ---------- talking to the bridge ----------
@@ -40,9 +72,10 @@
     return j;
   }
   async function refreshToken() {
-    const before = H.cfg && H.cfg.token;
+    const before = (H.cfg && H.cfg.token) || (H.fam && H.fam.token);
     try { if (typeof api === 'function') { const j = await api('sync', { since: typeof VER !== 'undefined' ? VER : null }); if (j && 'homa2' in j) config(j.homa2); } } catch (_) {}
-    return !!(H.cfg && H.cfg.token && H.cfg.token !== before);
+    const now = (H.cfg && H.cfg.token) || (H.fam && H.fam.token);
+    return !!(now && now !== before);
   }
 
   // ---------- the live stream ----------
@@ -430,5 +463,5 @@
     send();
   }
 
-  window.HOMA2 = { config, on, active, paint: paintInto, sendFrom, md, _state: H };
+  window.HOMA2 = { config, on, active, paint: paintInto, sendFrom, md, family, nudge, famControl, _state: H };
 })();
