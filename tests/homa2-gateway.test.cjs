@@ -556,6 +556,19 @@ const fails = async (op, input, re, m) => { let e = null; try { await call(op, i
     ok(threw && /Only Homa/.test(threw.message), 'the app cannot post as Homa');
     threw = null; try { S.ctx.write_({ ops: [{ t: 'Messages', row: { id: 'h2ffb', text: 'edited' } }] }, 'Shana'); } catch (e) { threw = e; }
     ok(threw && rowOf('Messages', 'h2ffb').text.startsWith('Added'), 'or edit Homa\'s answers');
+    // 4.09: Homa acts as the sender, so the sender must be the person signed in.
+    threw = null; try { S.ctx.write_({ ops: [{ t: 'Messages', row: { id: 'spoof2', from: 'Paul', text: '@Homa add pears' } }] }, 'Shana'); } catch (e) { threw = e; }
+    ok(threw && /as yourself/.test(threw.message) && !rowOf('Messages', 'spoof2'), 'Shana cannot post a message as Paul');
+    S.ctx.write_({ ops: [{ t: 'Messages', row: { id: 'own1', text: 'mine' } }] }, 'Shana');
+    ok(rowOf('Messages', 'own1').from === 'Shana', 'a new message gets the signed-in sender');
+    threw = null; try { S.ctx.write_({ ops: [{ t: 'Messages', row: { id: 'own1', text: 'changed by Paul' } }] }, 'Paul'); } catch (e) { threw = e; }
+    ok(threw && rowOf('Messages', 'own1').text === 'mine', 'Paul cannot change the text of Shana\'s message');
+    threw = null; try { S.ctx.write_({ ops: [{ t: 'Messages', row: { id: 'own1', from: 'Paul' } }] }, 'Paul'); } catch (e) { threw = e; }
+    ok(threw && rowOf('Messages', 'own1').from === 'Shana', 'or take it over');
+    S.ctx.write_({ ops: [{ t: 'Messages', row: { id: 'own1', resolved: '1', resolvedBy: 'Paul' } }] }, 'Paul');
+    ok(rowOf('Messages', 'own1').resolved === '1', 'Paul can still mark it resolved');
+    S.ctx.write_({ ops: [{ t: 'Messages', row: { id: 'own1', text: 'mine, edited' } }] }, 'Shana');
+    ok(rowOf('Messages', 'own1').text === 'mine, edited', 'Shana can edit her own message');
     S.reset();
     const res = S.ctx.homaChatResponse_({ ok: true, tables: { Messages: [rowOf('Messages', 'h2ffb'), { id: 'old1', from: 'Assistant', text: 'OLD-ASSISTANT' }], ai_requests: [{ id: 'q1', who: 'Paul', text: 'OLD-REQUEST' }] } }, 'Shana', { action: 'sync', homaTesting: true });
     ok(res.tables.Messages.length === 1 && res.tables.Messages[0].id === 'h2ffb' && res.tables.ai_requests.length === 0, 'Shana gets Homa\'s new answers, never the earlier assistant\'s records');
