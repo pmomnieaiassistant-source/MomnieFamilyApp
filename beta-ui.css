@@ -641,3 +641,6 @@ input.homa-slider{width:100%!important;height:28px!important;margin:6px 0 0!impo
 .b3-starters{display:flex;gap:8px;flex-wrap:wrap;padding:0 4px 8px}
 .b3-starter{border:1px solid var(--b2-line,#e2e8f0);background:var(--b2-surface,#fff);color:var(--b2-ink);border-radius:999px;padding:8px 12px;font:500 14px/1.2 inherit}
 .homa-avatars .homa-avatar{background:#294679!important;display:inline-flex}
+
+/* Shared Homa live progress: small status pill, without a separate activity screen. */
+.b3-fam-progress{max-width:100%;padding:0}.b3-fam-progress .h2-tool{width:fit-content;border-radius:999px;padding:7px 11px;background:#e8eef9;color:#254b8a;font-weight:600}.b3-fam-progress .b3-progress-reviewing{background:#f0eafa;color:#6444a0}.b3-progress-reviewing .h2-dot{background:#8056cb}.b3-fam-progress .b3-progress-updating{background:#e1f3e9;color:#166545}.b3-progress-updating .h2-dot{background:#24965d}.b3-fam-progress .b3-progress-retrying{background:#fff0d9;color:#92550f}.b3-progress-retrying .h2-dot{background:#d3902e}
