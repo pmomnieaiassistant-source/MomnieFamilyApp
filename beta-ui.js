@@ -205,7 +205,7 @@
     if(B.busy)return {stage:'queued',label:'Sending…'};
     const answered=new Set(famRows().map(x=>String(x.m.ref||'')));
     const pending=homaTimeline().some(x=>x.m?.kind==='homa_request'&&!answered.has(String(x.ref))&&famAge(x.time)<20000);
-    if(pending||famLastSent&&Date.now()-famLastSent<20000&&!p?.id)return {stage:'queued',label:'Waiting for Homa…'};
+    if(pending)return {stage:'queued',label:'Waiting for Homa…'};
     return null;
   }
   const famThinkingHTML=()=>{
