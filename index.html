@@ -715,7 +715,7 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.69 · Dec 10, 2026';
+const APP_VERSION = '17.70 · Dec 10, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Notepad', 'NoteEdits', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -1145,10 +1145,17 @@ function annReminders() {
   return S.Annuals.map(a => { const w = a.remind ? annNext(a) : null; if (!w || annWent(a, w.year) || !(w.now || w.days <= +a.remind)) return null;
     return { lvl: 'plain', icon: 'sun', open: ['Annuals', a.id], text: w.now ? `${a.name} is on now · until ${fmtDate(w.e)}` : `${a.name} starts ${fmtDate(w.s)} · in ${w.days} day${w.days === 1 ? '' : 's'}` }; }).filter(Boolean);
 }
+const birthdayNameKey = name => String(name||'').trim().toLowerCase().replace(/\s+/g,' ');
+const birthdayForProfile = (t,p) => S.Birthdays.find(b=>b.id===p.birthdayId||b.personTable===t&&b.personId===p.id);
 function allBirthdays() {
-  const out = S.Birthdays.filter(b => b.date).map(b => ({ name: b.name, date: b.date, t: 'Birthdays', id: b.id }));
-  S.People.concat(S.Caretakers).forEach(p => { if (p.birthday) out.push({ name: p.name, date: p.birthday, t: S.People.includes(p) ? 'People' : 'Caretakers', id: p.id }); });
-  S.Contacts.forEach(c => { if (c.birthday && /^(\d{4}-)?\d\d-\d\d$/.test(c.birthday)) out.push({ name: cName(c), date: c.birthday, t: 'Contacts', id: c.id }); });
+  const out = S.Birthdays.filter(b => b.date).map(b => ({ name: b.name, date: b.date, t: 'Birthdays', id: b.id, personTable:b.personTable,personId:b.personId }));
+  // Legacy fallback only while older app data is being migrated. Linked profile fields are derived, not additional birthdays.
+  for(const t of ['People','Caretakers','Contacts'])for(const p of S[t]){
+    if(birthdayForProfile(t,p)||!p.birthday||! /^(\d{4}-)?\d\d-\d\d$/.test(p.birthday))continue;
+    const name=t==='Contacts'?cName(p):p.name;
+    if(out.some(b=>b.t==='Birthdays'&&!b.personId&&birthdayNameKey(b.name)===birthdayNameKey(name)&&b.date===p.birthday))continue;
+    out.push({name,date:p.birthday,t,id:p.id,personTable:t,personId:p.id});
+  }
   out.forEach(b => { b.md = b.date.slice(-5); b.year = b.date.length >= 10 ? +b.date.slice(0, 4) : 0; });
   return out;
 }
@@ -1797,7 +1804,7 @@ const FORMS = {
     F('dropoff', 'Usual drop-off, for kids (leave "Not set" to decide each week)', 'sel', rideO), F('pickup', 'Usual pickup, for kids', 'sel', rideO), F('house', 'House', 'sel', HOUSE_O), F('notes', 'Notes', 'area')],
   Childcare: [F('task', 'What do you need?', 'sel', [['babysit', 'Babysit'], ['pick up', 'Pick up'], ['bring to', 'Bring to a place']], { re: 1 }), F('place', 'Place', 'text', null, { show: x => x.task !== 'babysit', ph: 'e.g. soccer practice' }),
     F('kids', 'Which kids', 'multi', kidN), F('date', 'Date', 'date'), F('start', 'From', 'time'), F('end', 'Until', 'time', null, { dur: 'start' }), F('roster', 'Which roster to ask', 'sel', ['Boston', 'Cape']), F('notes', 'Notes', 'area')],
-  Caretakers: v => { if (!v.pay) v.pay = v.unpaid === '1' ? 'unpaid' : 'job'; if (v.pay === 'weekly' && !v.payDay) v.payDay = 'Fri'; return [F('name', 'Name'), F('relationship', 'Relationship'), F('phone', 'Phone', 'tel'), F('roster', 'Roster', 'multi', ['Boston', 'Cape']), F('birthday', 'Birthday (optional)', 'date'),
+  Caretakers: v => { if (!v.pay) v.pay = v.unpaid === '1' ? 'unpaid' : 'job'; if (v.pay === 'weekly' && !v.payDay) v.payDay = 'Fri'; return [F('name', 'Name'), F('relationship', 'Relationship'), F('phone', 'Phone', 'tel'), F('roster', 'Roster', 'multi', ['Boston', 'Cape']), F('birthday', 'Birthday (optional)', 'text', null, { ph: 'YYYY-MM-DD or MM-DD' }),
     F('drive', 'Cleared to drive the kids', 'chk'),
     F('pay', "How they're paid", 'sel', [['job', 'After each job (a "pay" to-do each time)'], ['weekly', 'Weekly (one reminder a week)'], ['unpaid', 'Unpaid']], { re: 1, on: x => { if (x.pay === 'weekly' && !x.payDay) x.payDay = 'Fri'; } }),
     F('payDay', 'Pay day', 'sel', DAYS.map((d, i) => [d, DAYN[i]]), { show: x => x.pay === 'weekly' }),
@@ -1816,7 +1823,7 @@ const FORMS = {
       init: x => DAYS.map(d => { const o = (x.id && hoursOf(x)[d]) || {}; return { day: d, s: o.s || (list(x.workDays).includes(d) ? x.workStart || '' : ''), e: o.e || (o.s ? '' : list(x.workDays).includes(d) ? x.workEnd || '' : '') }; }),
       cols: [{ c: 'day', t: 'label', cls: 'u' }, { c: 's', t: 'time', cls: 'n', ph: () => 'Starts' }, { c: 'e', t: 'time', cls: 'n', ph: () => 'Ends' }] }),
     F('_wfh', 'Usually work from home on', 'multi', x => DAYS.filter(d => list(x.workDays).includes(d)), { show: x => x.kind !== 'kid' && list(x.workDays).length > 0, hint: 'Change any single day from your page: Planner tab, Office or Home.' }),
-    F('birthday', 'Birthday', 'date'), F('notes', 'Notes (sizes, doctors, anything)', 'area')],
+    F('birthday', 'Birthday', 'text', null, { ph: 'YYYY-MM-DD or MM-DD' }), F('notes', 'Notes (sizes, doctors, anything)', 'area')],
   Schools: [F('name', 'School name'), F('short', 'Short name'),
     F('_week', 'School schedule', 'rows', null, { fixed: 1, noDur: 1, copy: 1, step: 5, init: x => schoolWeek(x).map(w => ({ day: w.day, start: w.start, end: w.end })), hint: 'Start and pickup for each day. Leave a day blank if there is no school.',
       cols: [{ c: 'day', t: 'label', cls: 'u' }, { c: 'start', t: 'time', cls: 'n', ph: 'No school' }, { c: 'end', t: 'time', cls: 'n', ph: 'Pickup' }] }),
@@ -1842,7 +1849,7 @@ const FORMS = {
   Contacts: [F('first', 'First name'), F('last', 'Last name'), F('title', 'Title (optional)', 'text', null, { ph: 'e.g. Dr.' }), F('role', 'Adult or kid', 'sel', [['adult', 'Adult'], ['kid', 'Kid']]),
     F('household', 'Household', 'sel', () => [['', 'None']].concat(S.Households.map(h => [h.id, addrName(h)]).sort((a, b) => a[1].localeCompare(b[1])))),
     F('phone', 'Cell phone', 'tel'), F('email', 'Email'), F('birthday', 'Birthday', 'text', null, { ph: 'e.g. June 21, or 6/21/2015', hint: 'The year is optional. Birthdays show in the Birthdays list and on the Planner.' }), F('notes', 'Notes', 'area')],
-  Birthdays: [F('name', 'Name'), F('date', 'Birthday', 'date'), F('notes', 'Notes', 'area')],
+  Birthdays: [F('name', 'Name'), F('date', 'Birthday', 'text', null, { ph: 'e.g. June 21, or 6/21/2015' }), F('notes', 'Notes', 'area')],
   // Annual traditions: things that happen around the same time every year that we like to do. They are not on the Planner.
   Lists: [F('title', 'List name', 'text', null, { ph: 'e.g. Christmas tips' }), F('items', 'Items, one per line', 'area', null, { ph: 'Mail carrier\nBabysitter\nTeacher', hint: 'One item per line. Indent with two spaces for a sub-item, or organize the list after saving.' })],
   Annuals: [F('name', 'Event', 'text', null, { ph: 'e.g. Oyster Fest, Meet Santa, the butterfly exhibit' }),
@@ -1899,9 +1906,9 @@ function dinnerAwayOps(ev) {
 const SAVE = {
   Caretakers(v) { need(v.name && v.name.trim(), 'Name is required.');
     if (v.pay === 'weekly') need(v.payDay, 'Pick a pay day.');
-    return write({ t: 'Caretakers', row: Object.assign({}, v, { id: v.id || nid(), unpaid: v.pay === 'unpaid' ? '1' : '', payDay: v.pay === 'weekly' ? v.payDay || 'Fri' : '', weekly: v.pay === 'weekly' ? v.weekly || '' : '' }) }); },
+    return write({ t: 'Caretakers', row: Object.assign({}, v, { id: v.id || nid(), birthday:bdayParse(v.birthday), unpaid: v.pay === 'unpaid' ? '1' : '', payDay: v.pay === 'weekly' ? v.payDay || 'Fri' : '', weekly: v.pay === 'weekly' ? v.weekly || '' : '' }) }); },
   People(v) { need(v.name && v.name.trim(), 'Name is required.');
-    const row = Object.assign({}, v, { id: v.id || nid() }), ops = [{ t: 'People', row }];
+    const row = Object.assign({}, v, { id: v.id || nid(), birthday:bdayParse(v.birthday) }), ops = [{ t: 'People', row }];
     delete row._sched; delete row.extDays; delete row._wfh; delete row._hours; delete row._days;
     if (row.kind !== 'kid' && v._hours) { const days = list(row.workDays), hrs = {};
       v._hours.forEach(r => { if (days.includes(r.day) && r.s) { need(!r.e || r.e > r.s, `${r.day}: work should end after it starts.`); hrs[r.day] = { s: r.s, e: r.e || '' }; } });
@@ -2077,6 +2084,7 @@ async function saveRow(t, v) {
     if (v.kind === 'session') { const c = byId('Camps', v.campId); need(c, 'Pick a camp.'); need(v.from, 'Pick the first day.'); const row = Object.assign({}, v, { id, name: c.name, to: v.to && v.to >= v.from ? v.to : v.from }); return write([{ t, row }].concat(campTodoOps(row))); }
     need((v.name || '').trim(), 'Give the camp a name.'); const r = await write({ t, row: Object.assign({}, v, { id, kind: 'camp', name: v.name.trim() }) });
     if (!v.id && CAMP_AFTER) { const a = CAMP_AFTER; CAMP_AFTER = null; setTimeout(() => a.pick ? A.campPick(id) : campBookForm(id, a.kid, a.w), 350); } return r; }
+  if (t === 'Birthdays') { need((v.name||'').trim(),'Name is required.'); const date=bdayParse(v.date);need(date,'Birthday is required.');const name=v.name.trim(),existing=!v.id&&S.Birthdays.filter(b=>birthdayNameKey(b.name)===birthdayNameKey(name));if(existing&&existing.length===1&&existing[0].date!==date)throw Error('A birthday with this name already exists. Open and edit it instead.');return write({t,row:{...v,id:v.id||(existing&&existing.length===1?existing[0].id:nid()),name,date}}); }
   if (t === 'Contacts') { need((v.first || '').trim(), 'First name is required.'); return write({ t, row: Object.assign({}, v, { id: v.id || nid(), first: v.first.trim(), last: (v.last || '').trim(), birthday: bdayParse(v.birthday) }) }); }
   if (t === 'Mailings') { need((v.title || '').trim(), 'Give the mailing a name.'); const id = v.id || nid();
     const row = Object.assign({}, v, { id, title: v.title.trim(), created: v.created || TODAY, status: v.status || 'active' }); delete row.included; delete row.excluded;
@@ -2922,7 +2930,7 @@ function vHH() {
     return back + (bs.map(b => { const n = days(b.next), turns = b.year ? ageOn(b, b.next) : null;
       return acard(`data-a="open" data-t="${b.t}" data-id="${esc(b.id)}"`, esc(b.name), [parse(b.next).toLocaleDateString('en-US', { weekday: 'short', month: 'long', day: 'numeric' }) + (turns !== null && turns > 0 ? ` · turns ${turns}` : ''), n > 0 && n <= 30 ? `In ${n} day${n === 1 ? '' : 's'}` : ''],
         n <= 14 ? (n === 0 ? 'Today' : 'Soon') : ''); }).join('') || '<div class="empty">No birthdays yet.</div>') +
-      `<div class="pad small muted">Family and caretakers with a birthday on their card show here too.</div><div style="height:90px"></div><button class="fab" data-a="add" data-v="Birthdays" aria-label="Add a birthday">${ic('plus', 20)}Birthday</button>`; }
+      `<div class="pad small muted">Birthdays are shared with family, contact and caretaker profiles. Edit here or on a profile; both use the same record.</div><div style="height:90px"></div><button class="fab" data-a="add" data-v="Birthdays" aria-label="Add a birthday">${ic('plus', 20)}Birthday</button>`; }
   if (HH === 'WeatherRules') {
     return back + S.WeatherRules.map(r => acard(`data-a="open" data-t="WeatherRules" data-id="${esc(r.id)}"`, esc(r.message), [esc(wxRuleTxt(r)), r.push === '1' ? `${ic('bell', 13)} Sends a notification${r.urgent === '1' ? ' (urgent)' : ''}` : ''], r.enabled === '0' ? 'Off' : '')).join('') +
       (S.ai_rules.some(r => r.area === 'weather') ? `<div class="sect">Assistant rules</div>` + S.ai_rules.filter(r => r.area === 'weather').map(r => acard(`data-a="aiRuleEdit" data-v="${esc(r.id)}"`, esc(r.text) + `<span class="aimk">${ic('spark', 12)}</span>`, [`Tells ${esc(joinNames(list(r.audience)) || 'everyone')}${list(r.audience).length === 1 ? ' (private)' : ''}`], r.active === '0' ? 'Off' : '')).join('') : '') +

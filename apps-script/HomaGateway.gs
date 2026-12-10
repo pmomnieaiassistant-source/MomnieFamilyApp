@@ -171,9 +171,7 @@ function homa2Briefing_(state, input) {
     return '';
   };
   var birthdays = [];
-  rows('Birthdays').forEach(function (b) { var d = soon(b.date); if (d) birthdays.push({ name: homaCell_(b.name, 120), on: d, source: 'Birthdays' }); });
-  rows('People').forEach(function (p) { var d = soon(p.birthday); if (d) birthdays.push({ name: homaCell_(p.name, 120), on: d, source: 'People' }); });
-  rows('Contacts').forEach(function (c) { var d = soon(c.birthday); if (d) birthdays.push({ name: homaCell_([c.first, c.last].join(' '), 120), on: d, source: 'Contacts' }); });
+  birthdayRecords_().forEach(function (b) { var d=soon(b.date); if(d&&state.visible('Birthdays',b))birthdays.push({name:homaCell_(b.name,120),on:d,source:'Birthdays',id:b.id}); });
   birthdays.sort(function (a, b) { return a.on.localeCompare(b.on); });
   var todos = rows('Todos').filter(function (t) { return t.status !== 'Done' && t.due && t.due <= end; })
     .sort(function (a, b) { return String(a.due).localeCompare(String(b.due)); });
@@ -199,6 +197,7 @@ var HOMA2_PROPOSERS_ = {
   propose_checklist_edit: { legacy: 'edit_checklist', fn: function (s, i) { return homaToolListEdit_(s, i); } },
   propose_task_edit: { legacy: 'edit_task', fn: function (s, i) { return homaToolTaskEdit_(s, i); } },
   propose_task_completion: { legacy: 'complete_task', fn: function (s, i) { return homaOpsTaskStatus_(s, i); } },
+  propose_birthday_edit: { legacy: 'edit_birthday', fn: function (s, i) { return homaToolBirthdayEdit_(s, i); } },
   propose_event_edit: { legacy: 'edit_event', fn: function (s, i) { return homaOpsEvent_(s, i); } },
   propose_dinner_edit: { legacy: 'edit_dinner', fn: function (s, i) { return homaOpsMeal_(s, i); } },
   propose_grocery_change: { legacy: 'edit_groceries', fn: function (s, i) { return homaOpsGrocery_(s, i); } },
@@ -344,6 +343,7 @@ function homa2ProposeNew_(state, input) {
   ['dropoff', 'pickup'].forEach(function (k) { if (row[k] && rides_().indexOf(row[k]) < 0) throw Error(k + ' must be one of: ' + rides_().join(', ') + '.'); });
   if (row.kids || row.kid) { var kids = kidNames_(); list_(row.kids || row.kid).forEach(function (k) { if (kids.indexOf(k) < 0) throw Error('Unknown child: ' + k + '. Children: ' + kids.join(', ') + '.'); }); }
   if (row.date && row.date < today_() && t !== 'Birthdays') warnings.push('The date is in the past.');
+  if(t==='Birthdays'){birthdayDate_(row.date);var existing=rows_(t).filter(function(b){return state.visible(t,b)&&birthdayKey_(b.name)===birthdayKey_(row.name);});if(existing.length)throw Error('A birthday with this name already exists. Query Birthdays and change its existing record instead of adding another.');}
   var title = normName_(row.title || row.name || ''), when = row.date || row.due || row.from || '';
   var dup = title && rows_(t).filter(function (x) { return state.visible(t, x) && normName_(x.title || x.name || '') === title && String(x.date || x.due || x.from || '') === when && x.status !== 'Done'; })[0];
   if (dup) throw Error('A matching ' + t + ' record already exists (id ' + dup.id + '). Propose an edit instead of a duplicate.');

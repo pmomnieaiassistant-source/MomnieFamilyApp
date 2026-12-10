@@ -380,17 +380,19 @@
 
   // Celebrate actual birthdays of household members only, even after Today switches to tomorrow's plan.
   // Family birthdays are a shared celebration, independent of personal reminder preferences.
-  // The household's birthdays can be stored on People or separately in Birthdays.
+  // Use the canonical profile reference; name matching is only for a pre-migration standalone birthday.
   function familyBirthdayNames(date=TODAY) {
     const key=name=>String(name||'').trim().toLowerCase().replace(/\s+/g,' ');
-    const people=new Map(S.People.filter(p=>key(p.name)).map(p=>[key(p.name),p.name]));
-    const found=new Map();
+    const byId=new Map(S.People.map(p=>[String(p.id),p.name]));
+    const byName=new Map(S.People.filter(p=>key(p.name)).map(p=>[key(p.name),p.name]));
+    const found=new Set();
     for(const b of allBirthdays()){
-      if(b.md!==date.slice(-5)||!['People','Birthdays','Contacts'].includes(b.t))continue;
-      const k=key(b.name);
-      if(people.has(k))found.set(k,people.get(k));
+      if(b.md!==date.slice(-5))continue;
+      if(b.personTable==='People'&&byId.has(String(b.personId)))found.add(byId.get(String(b.personId)));
+      else if(!b.personId&&b.t==='Birthdays'&&byName.has(key(b.name)))found.add(byName.get(key(b.name)));
+      else if(b.t==='People'&&byId.has(String(b.id)))found.add(byId.get(String(b.id)));
     }
-    return [...found.values()];
+    return [...found];
   }
   function familyBirthdayGreeting(greeting, date=TODAY) {
     const names=familyBirthdayNames(date);

@@ -1,6 +1,6 @@
 /**
  * Momnie Family app backend
- * Version 4.04 (2026-12-10)
+ * Version 4.05 (2026-12-10)
  *   4.01: Close the Loop's AI review is retired (beta_conversation returns nothing); questions are still tracked in the app.
  *   4.00: Homa 2.0 gateway (HomaGateway.gs), off until Settings app|homa2.on names Paul. A Claude Managed Agent reached through the Vercel bridge reads household data and proposes changes through signed read and dry-run operations; a write guard makes the Sheet helpers refuse while it runs. While it is on for Paul, the earlier Homa's chat actions, hourly review and background jobs pause for him. See docs/HOMA-2.md.
  *   3.98: Homa decides for itself how to handle each message (HomaBrain.gs): a fast triage picks question/change/research, how much thinking it needs (quick to deep, which picks the model and effort), background or not, and web or not; the word rules are the fallback. Homa can raise its own level mid-task (think_harder), open specific web pages (web fetch), learns lasting preferences and decisions on its own (learn_preference and an AI hourly review), and no longer edits its instructions mid-task.
@@ -148,20 +148,20 @@
  * After any code change: Deploy > Manage deployments > edit > New version.
  */
 var T = {
-  People: 'id,name,kind,schoolId,workDays,workStart,workEnd,birthday,notes,extDays',
+  People: 'id,name,kind,schoolId,workDays,workStart,workEnd,birthday,notes,extDays,birthdayId',
   Schools: 'id,name,short,color,logo,start,end,contacts,notes,hours,extEnd',
   SchoolCal: 'id,schoolId,date,endDate,title,kind,start,end,notes',
   Activities: 'id,name,kids,days,start,end,from,until,location,teacher,dropoff,pickup,house,notes,gcalId',
   Overrides: 'id,ref,date,dropoff,pickup,cancelled',
   Events: 'id,title,date,endDate,allDay,start,end,category,people,house,location,dropoff,pickup,notes,gcal,gcalId,createdBy,proposal,proposedBy,proposedTo,counter,vacation',   // vacation '1': still shows while its people are away   // proposal 'pending': proposed by one parent, waiting for the other to accept or suggest another time
-  Caretakers: 'id,name,relationship,phone,roster,birthday,drive,rate,unpaid,notes,pay,payDay,weekly',
+  Caretakers: 'id,name,relationship,phone,roster,birthday,drive,rate,unpaid,notes,pay,payDay,weekly,birthdayId',
   Childcare: 'id,date,start,end,task,place,kids,roster,notes,asks,confirmedId,payTodoId,paidAmount,paidOn,createdBy',
-  Birthdays: 'id,name,date,notes',
+  Birthdays: 'id,name,date,notes,personTable,personId',
   Lists: 'id,time,by,title,items',
   Vacations: 'id,name,where,from,to,people,notes',
   Camps: 'id,name,kids,from,to,days,start,end,cost,costPer,location,description,link,status,notes,addedBy,created,signup,deposit,depositDue,balance,balanceDue,kind,campId',   // kind camp = the directory entry (details); kind session = a booking of that camp (campId, kids, from/to, payments)   // signup: sign-up date; deposit/balance: amounts due on depositDue/balanceDue (each becomes a to-do and shows on the Planner)   // school-break camps; days like "Mon, Tue"; costPer total, week or day; status idea or booked
   Households: 'id,style,addressee,family,together,formal,superformal,street,street2,city,state,zip,country,company,tags,notes,confirmedOn,askedOn,updatedOn,anniversary',   // contacts by address; style picks the envelope name (family / together / formal / superformal / custom = addressee). Never sent to the assistant.
-  Contacts: 'id,household,title,first,last,role,phone,email,birthday,notes',
+  Contacts: 'id,household,title,first,last,role,phone,email,birthday,notes,birthdayId',
   Mailings: 'id,title,tags,created,status,notes,included,excluded',   // a mailing (e.g. Christmas cards 2027) goes to every household with any of its tags (blank = everyone); status active or done
   MailItems: 'id,mailing,household,status,at,snap,by,claimed,mailedOn',   // by/claimed: who has it in an envelope session right now (a claim lasts 20 minutes from their last activity)
     // one household in a mailing: status sent or skipped; snap = envelope name and address as written, to flag later edits   // people in a household (role adult or kid); birthday YYYY-MM-DD, or MM-DD when the year is unknown   // people away from..to (blank people = the whole family): their usual school, work, activities and dinners are skipped   // checklists: items is JSON [{t: text, d: 1 when ticked, by}]
@@ -249,7 +249,7 @@ function sh_(t) {
   return sh;
 }
 /** Reads a tab as objects keyed by its header row. Rows typed straight into the Sheet get an id on first read. */
-function rows_(t) {
+function rawRows_(t) {
   if (_cache[t]) return _cache[t];
   var sh = sh_(t), v = sh.getDataRange().getValues(), head = v[0].map(String);
   if (!_homa2Guard) cols_(t).forEach(function (k) { if (head.indexOf(k) < 0) { head.push(k); if(head.length>sh.getMaxColumns())sh.insertColumnsAfter(sh.getMaxColumns(),head.length-sh.getMaxColumns()); sh.getRange(1, head.length).setValue(k); } });
@@ -264,11 +264,11 @@ function rows_(t) {
   out._head = head;
   return _cache[t] = out;
 }
-function get_(t, id) { var rs = rows_(t); for (var i = 0; i < rs.length; i++) if (rs[i].id === String(id)) return rs[i]; return null; }
+function rawGet_(t, id) { var rs = rawRows_(t); for (var i = 0; i < rs.length; i++) if (rs[i].id === String(id)) return rs[i]; return null; }
 /** Insert or update by id. Only the keys given are changed. */
-function put_(t, o) {
+function rawPut_(t, o) {
   if (_homa2Guard) throw Error('Homa 2.0 is in read-only testing: household records cannot be changed.');
-  var rows = rows_(t), head = rows._head, sh = sh_(t), cur = o.id ? get_(t, o.id) : null;
+  var rows = rawRows_(t), head = rows._head, sh = sh_(t), cur = o.id ? rawGet_(t, o.id) : null;
   if (!cur) {
     cur = { id: String(o.id || id_()), _row: Math.max(sh.getLastRow(), 1) + 1 };
     head.forEach(function (k) { if (k && cur[k] === undefined) cur[k] = ''; });
@@ -280,9 +280,9 @@ function put_(t, o) {
   _dirty[t] = 1;
   return cur;
 }
-function del_(t, id) {
+function rawDel_(t, id) {
   if (_homa2Guard) throw Error('Homa 2.0 is in read-only testing: household records cannot be changed.');
-  var r = get_(t, id);
+  var r = rawGet_(t, id);
   if (!r) return null;
   if (!_dirty[t]) cacheDrop_(['tb|' + t]);
   sh_(t).deleteRow(r._row);
@@ -543,6 +543,7 @@ function doPost(e) {
   seenMark_(me);
   if (b.action === 'ping') return json_({ ok: true, me: me, tables: {}, seen: seenAll_() });
   if (b.action === 'cal') return json_({ ok: true, me: me, tables: {}, seen: seenAll_(), cal: calCached_(b.start, b.days), calStart: b.start });
+  if (b.action === 'boot' || b.action === 'sync' || b.action === 'write') { try { birthdayMigrationOnce_(); } catch(err) { return json_({ok:false,error:'Birthday migration could not finish. Please retry; existing dates are preserved.'}); } }
   if (b.action === 'boot') return json_(homaChatResponse_(boot_(b, me),me,b));
   if (b.action === 'sync') { try { return json_(homaChatResponse_(syncRoute_(b, me),me,b)); } catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); } }   // read only, no lock: runs every few seconds
   if(b.action==='homa_job_receipt'){
@@ -1422,12 +1423,7 @@ function kidOcc_(date) {
   });
   return out;
 }
-function birthdays_() {
-  var out = [];
-  rows_('Birthdays').forEach(function (b) { if (b.date) out.push({ name: b.name, md: b.date.slice(-5) }); });
-  rows_('People').concat(rows_('Caretakers')).forEach(function (p) { if (p.birthday) out.push({ name: p.name, md: p.birthday.slice(-5) }); });
-  return out;
-}
+function birthdays_() { return birthdayRecords_().map(function(b){return {name:b.name,md:b.date.slice(-5),date:b.date,id:b.id,personTable:b.personTable||'',personId:b.personId||''};}); }
 function dishName_(m) { var r = m && m.recipeId ? get_('Recipes', m.recipeId) : null; return r ? r.name : (m && m.note) || ''; }
 function once_(name, date) {
   var k = 'job|' + name;
@@ -1468,6 +1464,7 @@ function menuAiCards() { var t = today_(), night = Number(now_().slice(11, 13)) 
   var r = briefAll_(night ? addDays_(t, 1) : t, night ? 'night' : 'day'); SpreadsheetApp.getUi().alert(r.error ? 'The Today card could not be written: ' + r.error : 'Done: wrote the Today card for ' + r.done.join(' and ') + '.'); }
 /** Hourly trigger (installed by setup). */
 function tick() {
+  try { birthdayMigrationOnce_(); } catch(e) { console.error('Birthday migration will retry on the next app sync.'); }
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);
   try { jobs_(true); bumpVer_(); } finally { lock.releaseLock(); }
@@ -2138,14 +2135,14 @@ var HOMA_AHEAD_ = 'Think one step ahead. Before you answer or offer a change, lo
 // 3.93: the app now turns kids' and caretakers' names into tags as people type.
 var HOMA_TAGS_ = 'A tag on a person (e.g. @Shana, @Lina, @Clara) only says who the message is about; it is not addressed to Homa and does not mean stay out. For example "@Lina is picking the kids up today" is a caretaker pickup for Lina.';
 var HOMA_READ_FIELDS_ = {
-  People:'id,name,kind,schoolId,workDays,workStart,workEnd,birthday,extDays',
+  People:'id,name,kind,schoolId,workDays,workStart,workEnd,birthday,birthdayId,extDays',
   Schools:'id,name,short,start,end,hours,extEnd', SchoolCal:'id,schoolId,date,endDate,title,kind,start,end,notes',
   Activities:'id,name,kids,days,start,end,from,until,location,teacher,dropoff,pickup,house,notes',
   Overrides:'id,ref,date,dropoff,pickup,cancelled',
   Events:'id,title,date,endDate,allDay,start,end,category,people,house,location,dropoff,pickup,notes,proposal,proposedBy,proposedTo,vacation',
-  Caretakers:'id,name,relationship,phone,roster,birthday,drive,rate,unpaid,notes,pay,payDay,weekly',
+  Caretakers:'id,name,relationship,phone,roster,birthday,birthdayId,drive,rate,unpaid,notes,pay,payDay,weekly',
   Childcare:'id,date,start,end,task,place,kids,roster,notes,confirmedId,paidAmount,paidOn,createdBy',
-  Birthdays:'id,name,date,notes', Lists:'id,time,by,title,items',
+  Birthdays:'id,name,date,notes,personTable,personId', Lists:'id,time,by,title,items',
   Vacations:'id,name,where,from,to,people,notes',
   Camps:'id,name,kids,from,to,days,start,end,cost,costPer,location,description,status,notes,addedBy,created,signup,deposit,depositDue,balance,balanceDue,kind,campId',
   Annuals:'id,name,from,to,when,where,notes,years,remind',
@@ -2172,7 +2169,7 @@ var HOMA_READ_FIELDS_ = {
   daily_completions:'id,item_id,date,completed_by,completed_at',
   Mailings:'id,title,tags,created,status,notes,included,excluded', MailItems:'id,mailing,household,status,at,snap,by,mailedOn',
   Households:'id,style,addressee,family,together,formal,superformal,street,street2,city,state,zip,country,company,tags,notes,confirmedOn,updatedOn,anniversary',
-  Contacts:'id,household,title,first,last,role,phone,email,birthday,notes',
+  Contacts:'id,household,title,first,last,role,phone,email,birthday,birthdayId,notes',
   gifts:'id,recipient,added_by,name,description,url,assigned_to,created_at', ideas:'id,time,who,text,status',
   NeedsReview:'id,recipe,ingredient,closest,action',
   Notepad:'id,title,date,body,createdBy,created,updatedBy,updated,source'

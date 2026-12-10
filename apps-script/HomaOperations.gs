@@ -220,7 +220,7 @@ function homaContactCommit_(state){
   var p=state.pending,refs=[];
   // Existing ai_do write lock protects the batch; check every snapshot before any write.
   p.ops.forEach(function(o){var cur=get_(o.table,o.id),head=rows_(o.table)._head;
-    if(o.before){if(!cur)throw Error('Record no longer exists. No changes saved.');var live=sh_(o.table).getRange(cur._row,1,1,head.length).getValues()[0];if(head.some(function(k,i){return k&&String(norm_(live[i]))!==String(o.before[k]||'');}))throw Error('A record changed during this assignment. No changes saved.');}
+    if(o.before){if(!cur)throw Error('Record no longer exists. No changes saved.');var live=sh_(o.table).getRange(cur._row,1,1,head.length).getValues()[0];if(head.some(function(k,i){return k&&!(o.table==='Contacts'&&k==='birthday')&&String(norm_(live[i]))!==String(o.before[k]||'');}))throw Error('A record changed during this assignment. No changes saved.');}
     else if(cur)throw Error('Possible duplicate request. Check the address book before retrying.');
   });
   var written=0;
