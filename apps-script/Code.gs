@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 4.00 (2026-12-10)
+ * Version 4.01 (2026-12-10)
+ *   4.01: Close the Loop's AI review is retired (beta_conversation returns nothing); questions are still tracked in the app.
  *   4.00: Homa 2.0 gateway (HomaGateway.gs), off until Settings app|homa2.on names Paul. A Claude Managed Agent reached through the Vercel bridge reads household data and proposes changes through signed read and dry-run operations; a write guard makes the Sheet helpers refuse while it runs. While it is on for Paul, the earlier Homa's chat actions, hourly review and background jobs pause for him. See docs/HOMA-2.md.
  *   3.98: Homa decides for itself how to handle each message (HomaBrain.gs): a fast triage picks question/change/research, how much thinking it needs (quick to deep, which picks the model and effort), background or not, and web or not; the word rules are the fallback. Homa can raise its own level mid-task (think_harder), open specific web pages (web fetch), learns lasting preferences and decisions on its own (learn_preference and an AI hourly review), and no longer edits its instructions mid-task.
  *   3.97: Homa works better: edit tools are offered for any request that is not a question (the old word patterns hid them), Homa can open photos saved on cards (view_photos), an address typed in a recent message can be saved after "yes", prompt caching in Homa's tool loop, and no more empty replies.
@@ -551,6 +552,7 @@ function doPost(e) {
   }
   if (b.action === 'homa_thread_title') {try{return json_(homaThreadTitle_(b,me));}catch(err){return json_({ok:false,error:'Could not generate title.'});}}
   if (b.action === 'contact_parse') { var cp; try { cp = contactParse_(b); } catch (err) { cp = { ok: false, error: String(err && err.message || err) }; } if (cp.ok !== false) cp.ok = true; return json_(cp); }   // reads only (the app matches and saves)
+  if (b.action === 'beta_conversation') return json_({ ok: true, items: [], retired: true });   // Close the Loop's AI review is retired (Paul, Dec 10 2026)
   if (b.action === 'beta_conversation') { var bc; try { bc = betaConvo_(b, me); } catch (err) { console.error(err); bc = { ok: false, error: 'Conversation review could not be completed.' }; } if (bc.ok !== false) bc.ok = true; return json_(bc); }   // reads only; the beta app saves the results
   if (b.action === 'fb_token') { var ft; try { ft = fbChatToken_(me); } catch (err) { console.error(err); ft = { ok: false, error: 'Live chat sign-in failed: ' + String(err && err.message || err) }; } if (ft.ok !== false) ft.ok = true; return json_(ft); }   // live chat (Firebase) sign-in; no Sheet writes
   if (b.action === 'addr_check') { var ac; try { ac = addrCheck_(b); } catch (err) { ac = { ok: false, error: String(err && err.message || err) }; } if (ac.ok !== false) ac.ok = true; return json_(ac); }   // reads only; the Claude call can take a while, so it runs outside the lock
