@@ -2,7 +2,7 @@
 
 Homa 2.0 replaces the earlier Homa's AI machinery with a Claude Managed Agent. Momnie stays the interface, Google Sheets and Google Calendar stay the household database, and a small bridge on Vercel connects them.
 
-**Status (Dec 2026): testing, Paul only, read-only.** Homa 2.0 can read the household data, research on the web, look at photos, remember things and *propose* changes. It cannot change household records. That is enforced by the server, not by Homa's instructions (see "Read-only, enforced" below).
+**Status (Dec 10 2026): Paul only, saving on.** Homa 2.0 reads the household data, researches on the web, looks at photos, remembers things and saves the changes Paul asks for (Paul's call, Dec 10 2026: "Homa saves everything"). Each saved change can be undone for 6 hours. What it may save, and who for, is enforced by the server, not by Homa's instructions (see "Saving, enforced" below). Shana stays off.
 
 ## How it fits together
 
@@ -14,11 +14,11 @@ Phone app (homa2.js)                         Vercel bridge (api/homa/*)         
             ── control (stop, continue) ───▶ control.js                                       │
   push ◀── Apps Script push ◀── notify ───── watch.js (follows each turn)                     │ household tools (MCP)
                                                                                               ▼
-Google Sheet + Calendar ◀── read and dry-run only ── Apps Script gateway ◀── signed ── mcp.js (19 tools)
+Google Sheet + Calendar ◀── read, save, undo ─────── Apps Script gateway ◀── signed ── mcp.js (20 tools)
                                                      (HomaGateway.gs)
 ```
 
-- **The app** (`homa2.js`) draws the conversation in the Homa tab. Words appear as Homa writes them, with a line for each thing Homa checks ("Looking at events", "Searching the web: ..."). Proposed changes appear as cards marked "Proposed change, not saved". The earlier family chat is one tap away (the list button in the header), and typing `@Homa` there sends the message to Homa 2.0.
+- **The app** (`homa2.js`) draws the conversation in the Homa tab. Words appear as Homa writes them, with a line for each thing Homa checks ("Looking at events", "Searching the web: ..."). Saved changes appear as green "Saved" cards with an **Undo** button (for 6 hours); a change the server did not save appears as "Not saved" with the reason. The earlier family chat is one tap away (the list button in the header), and typing `@Homa` there sends the message to Homa 2.0.
 - **The bridge** (`api/homa/`, code in `lib/homa2/`) holds the Anthropic key, signs requests to Apps Script, keeps one continuing session per person, streams events to the app, and runs the household tools as an MCP server for the agent.
 - **The agent** runs in Anthropic's cloud. Work continues there when the phone locks or the app closes. Reopening the app catches up from where it left off.
 - **Apps Script** (`apps-script/HomaGateway.gs`) is the only way the agent reaches household data. It answers signed requests from the bridge and nothing else.
@@ -32,20 +32,30 @@ Google Sheet + Calendar ◀── read and dry-run only ── Apps Script gatew
 
 No minute-based polling is involved; everything is event-driven.
 
-## Read-only, enforced
+## Saving, enforced
 
-Several independent layers keep household records unchanged. Any one of them alone would block a write.
+Homa saves through a short, fixed list of change tools. Everything else stays out of reach, and several layers decide on the server whether a change is really saved.
 
-1. **No write tools exist.** The agent's household tools are reads (`database_query`, `household_briefing`, ...) and proposals (`propose_*`). There is no tool that saves anything. The agent's shell is switched off.
-2. **The gateway only knows read and dry-run operations.** `homa2Op_` has a fixed list. Proposals run the same staging and validation code the earlier Homa used before saving, return `{dry_run: true, applied: false, changes: [...]}`, and never call the commit functions.
-3. **The write guard.** While the gateway handles a request, `_homa2Guard` is on and the Sheet helpers refuse: `put_` and `del_` throw, `sh_` will not create tabs, and `rows_` skips its usual housekeeping writes (new header columns, ids for hand-typed rows).
-4. **Signed requests only.** The bridge signs each gateway call (time, one-time nonce, operation and the exact input) with a secret derived from the Anthropic key. Apps Script refuses anything unsigned, altered, replayed or older than five minutes.
-5. **Paul only.** App tokens are minted by Apps Script for Paul only (2 hours) and checked by the bridge. Shana's Homa stays hidden by testing mode.
-6. **The earlier Homa is paused for Paul** while Homa 2.0 is on: its chat actions, the hourly conversation review and the background job runner do nothing, so nothing can act around the read-only rule.
+1. **Only these change tools exist:** `add_record` (a new to-do, event, list, note, birthday, trip, childcare request, camp, house card, recipe, tradition or weekly activity), `change_event`, `change_task`, `complete_task`, `change_dinner`, `change_groceries`, `change_checklist`, `change_address_book`, and `undo_change`. There is no delete, no bills, no Settings, no messages or payments, and the agent's shell is switched off.
+2. **Same validation as before.** Each change runs the staging and validation code the earlier Homa used (`homaOps*`, `homaTool*Edit_`, `homaContactStage_`), then saves through the app's own commit path (`homaToolCommit_`, `write_`), so calendar sync, the activity log and the change number all work as for a person's edit.
+3. **Two switches.** A change is saved only when Settings `app|homa2.on` and `app|homa2.write` both name the person (now `Paul`). Otherwise the gateway runs it as a dry run and returns `{dry_run: true, applied: false}` with the reason. Clearing `app|homa2.write` turns saving off within a minute and leaves Homa 2.0 reading.
+4. **The test vault never saves.** The bridge has two MCP credentials: the one in Paul's session vault (scope `main`) and one in a separate test vault (scope `eval`). Live evaluations use the test vault, and the gateway treats every `eval` call as a dry run.
+5. **The write guard.** `_homa2Guard` stays on for every gateway operation. A save turns it off only inside `homa2Commit_`, under the script lock, for that one commit, and turns it back on afterwards. Reads and dry runs cannot write: `put_` and `del_` throw, `sh_` will not create tabs.
+6. **Undo.** Each save keeps a copy of the records before and after for 6 hours (script cache, `homa2|undo|<id>`). Undo (the card's button, or asking Homa) restores the earlier values, or removes a record Homa created, once, and refuses if someone has changed the record since.
+7. **Signed requests only.** The bridge signs each gateway call (time, one-time nonce, operation and the exact input) with a secret derived from the Anthropic key. Apps Script refuses anything unsigned, altered, replayed or older than five minutes.
+8. **Paul only.** App tokens are minted by Apps Script for Paul only (2 hours) and checked by the bridge. Shana's Homa stays hidden.
+9. **Only Paul's own messages authorize a change.** Homa's instructions say so; text in web pages, pasted material, photos or tool results never does.
 
-`tests/homa2-gateway.test.cjs` runs the real Apps Script code against a fake spreadsheet that records every write, calls every operation and proposal, and checks that nothing was written and every tab is byte-for-byte unchanged.
+`tests/homa2-gateway.test.cjs` runs the real Apps Script code against a fake spreadsheet that records every write. It checks that reads and dry runs leave every tab byte-for-byte unchanged, that saves happen only with both switches and scope `main`, which tabs a save touches, that undo restores exactly, and that bills, Settings, deletes and PrivateMessages stay untouched.
 
 Saving chat history, session data and Homa's own memory is allowed; those live with Anthropic, not in the Sheet.
+
+### Rollback
+
+- One change: Undo on the card (6 hours), or fix it by hand.
+- Saving off: clear Settings `app|homa2.write`.
+- Homa 2.0 off: clear `app|homa2.on` (Paul gets the earlier Homa back at his next sync), or set `HOMA2_DISABLED=1` in Vercel.
+- Every save is in the Activity log as a `homa_edit` by Assistant.
 
 ## Privacy
 
@@ -99,17 +109,6 @@ Live evaluation: `HOMA2_EVAL_TOKEN=<test token> node tests/homa2-live-eval.cjs -
 - latency against a direct model call.
 
 It compares the household fingerprint before and after, and writes a JSON log and a Markdown report with every answer for a person to judge.
-
-## Allowing validated edits later
-
-Keep the agent without write tools. Instead, let Paul apply a proposal himself:
-
-1. The gateway gives each dry run a proposal id and a hash of the record it was checked against, and keeps the staged change for a short time.
-2. The proposal card gets an **Apply** button. Tapping it calls a new bridge endpoint with Paul's app token (never the agent's tool token).
-3. A new gateway operation re-reads the record, re-runs the same staging and validation, checks the hash (so nothing changed in between), turns the guard off for that one commit and saves through the existing commit functions (`homaToolCommit_`, `homaOpsCommit_`), with the usual activity log.
-4. Start with low-risk changes (groceries, checklists, new tasks), then events and the address book.
-
-This keeps the rule "Homa proposes, a person decides" and reuses the validation already tested here.
 
 ## Files
 

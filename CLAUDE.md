@@ -12,12 +12,15 @@
 
 **Homa decides for itself (Dec 8 2026, script 3.98):** a fast triage model reads each Homa message and decides what it is, how much thinking it needs (quick, standard, careful, deep; this picks Haiku, Sonnet or the top model and the effort), and whether to work in the background or use the web. The old word patterns are only the fallback; Settings `app|homa.adaptive` = `0` turns the triage off. Homa can raise its own level mid-task (`think_harder`), open public web pages, and learns lasting preferences on its own (`learn_preference` plus the hourly review), never gift ideas or anything from private threads. Keep the instructions and tool list unchanged during a task; put anything new in the newest message. Details in `docs/HOMA-TOOLS.md`.
 
-**Homa 2.0 (Paul's call, Dec 10 2026, script 4.00, app 17.59):** Homa 2.0 is a Claude Managed Agent. The app talks to a bridge on Vercel (`api/homa/*`, code in `lib/homa2/*`), and the agent reaches household data only through the signed gateway in `apps-script/HomaGateway.gs`. While it is being tested it is **Paul only and read-only, enforced by the server**:
-- never give the agent a tool that saves household records, and never add a write operation to the gateway's list;
-- keep `_homa2Guard` on around every gateway operation;
-- changes are proposals (dry runs) until Paul asks for validated editing (`docs/HOMA-2.md`, "Allowing validated edits later").
+**Homa 2.0 (Paul's call, Dec 10 2026, script 4.00, app 17.59):** Homa 2.0 is a Claude Managed Agent. The app talks to a bridge on Vercel (`api/homa/*`, code in `lib/homa2/*`), and the agent reaches household data only through the signed gateway in `apps-script/HomaGateway.gs`. It is **Paul only**.
 
-The switch is Settings `app|homa2.on` = `Paul`. Blank turns it off, and Paul gets the earlier Homa back at his next sync. `HOMA2_DISABLED=1` in Vercel stops the bridge. While it is on, the earlier Homa's AI paths for Paul are paused (chat answers, the hourly review, background jobs, the managed pilot). Tests: `node tests/homa2-gateway.test.cjs` and `node tests/homa2-bridge.test.cjs` (offline); `tests/homa2-live-eval.cjs` runs 41 live assignments with a test token. Details in `docs/HOMA-2.md`.
+**Homa 2.0 saves changes (Paul's call, Dec 10 2026, script 4.02, app 17.63: "turn Homa on to write capabilities", "Homa saves everything"):** Homa saves what Paul asks for without an Apply tap, through the fixed change tools (`add_record`, `change_*`, `complete_task`, `undo_change`), which reuse the earlier Homa's validation and commit code. Each save can be undone for 6 hours. Rules:
+- saving needs Settings `app|homa2.on` and `app|homa2.write` both naming the person (now `Paul`); clearing `app|homa2.write` turns saving off. Keep Shana off until Paul asks;
+- the test vault (scope `eval`) is always a dry run; live evaluations must never save;
+- keep `_homa2Guard` on around every gateway operation; only `homa2Commit_` lifts it, for one commit;
+- never add deletes, bills, Settings, messages or payments to Homa's tools, and never let it read `PrivateMessages`. Ask Paul before widening the list.
+
+Blank `app|homa2.on` turns Homa 2.0 off, and Paul gets the earlier Homa back at his next sync. `HOMA2_DISABLED=1` in Vercel stops the bridge. While it is on, the earlier Homa's AI paths for Paul are paused (chat answers, the hourly review, background jobs, the managed pilot). Tests: `node tests/homa2-gateway.test.cjs` and `node tests/homa2-bridge.test.cjs` (offline); `tests/homa2-live-eval.cjs` runs the live assignments with a test token. Details in `docs/HOMA-2.md`.
 
 **Notepad (Paul's call, Dec 7 2026):** shared notes (`Notepad` tab, edit history in `NoteEdits`), opened from Family or the chat menu. Homa saves research and brainstorms there through the `notes` field of its answers. Paul may later move notes to another platform (he mentioned Notion); for now they live in the Sheet.
 
