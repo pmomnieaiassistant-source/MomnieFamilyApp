@@ -94,6 +94,8 @@ Who may do what:
 - family tokens cannot reach the personal history, stream, send or Stop endpoints, so neither parent can open Paul's earlier Homa transcript;
 - only the gateway can write Homa's rows: the app's normal save refuses a `Messages` row from Homa or with kind `homa`.
 
+A reply that comes right after Homa's message (within two hours) is always answered, without the quick check, so answering Homa's question never goes unheard. While the chat is open, the app pings the queue again every 20 seconds if a request to Homa from the last 15 minutes has no reply and Homa is idle (a lost ping after sending used to leave a message waiting until the chat was next opened).
+
 Notifications: a tag of Shana in a message notifies her under the tag-only rules. Kids can be tagged to say who a message is about; that never notifies them, assigns them anything or permits a change. Homa's reply notifies the person who asked only when the turn took over 45 seconds, and others only if Homa tags them.
 
 While `app|homa2.family` names someone, the earlier Homa's hourly review and background jobs are paused for everyone. Admin actions `family_state` and `family_eval` (test token only) show the queue and run the triage and family agent on a sample message in the test vault, which never saves.
