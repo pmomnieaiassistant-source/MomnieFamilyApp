@@ -64,7 +64,7 @@
   const manual = () => Object.fromEntries(S.Settings.filter(x=>String(x.id).startsWith('app|beta.track|')).flatMap(x=>{try{return [[x.id.slice('app|beta.track|'.length),JSON.parse(x.value)]];}catch(_){return [];}}));
   const looks = s => /\?\s*$|^(?:can|could|would|will|did|do|does|are|is|have|has|should|when|where|who|what|how)\b/i.test(s.trim()) ? 'question' : /\b(?:we need to|we should|please remember to|don't forget to|can you|could you|would you)\b/i.test(s) ? 'action' : '';
   const isQuestion = m => m.kind==='question' && !qShared(m);
-  const nativeReviewEnabled=()=>aiOn()&&((byId('Settings','app|ai.convo')||{}).value||'1')==='1';
+  const nativeReviewEnabled=()=>!(window.HOMA2&&HOMA2.on())&&aiOn()&&((byId('Settings','app|ai.convo')||{}).value||'1')==='1';
   const appliedPlan=m=>{const prefix=m.from+': '+m.text;return S.ai_requests.filter(q=>q.source==='Conversation'&&q.status==='done'&&q.time>=m.time&&String(q.text||'').startsWith(prefix+' / ')&&commentRows(m).some(c=>String(q.text||'').includes(' / '+c.who+': '+c.text))&&q.summary).sort((a,b)=>String(b.time).localeCompare(String(a.time)))[0];};
   const confirmedReply=m=>{if(!/^(?:can|could|would|will|did|do|does|are|is|have|has|should)\b/i.test(m.text.trim()))return null;const c=commentRows(m).filter(c=>c.who!==m.from&&c.time>=m.time&&(!replyTarget(c)||replyTarget(c)==='m:'+m.id)).sort((a,b)=>String(b.time).localeCompare(String(a.time)))[0];return c&&/^(?:yes|yep|yeah|sure|absolutely|no|nope|i can|i will|i'll|i have|i did|done)(?:[,.! ]|$)/i.test(c.text.trim())&&!/\b(?:maybe|not sure|check|look into|try|let you know|if|probably|think|later|actually|can't|cannot)\b/i.test(c.text)?c:null;};
   function tracked() {
@@ -94,7 +94,7 @@
   function activityHTML() { const f=parseHTML(original.feed()); f.querySelector('.hero')?.remove(); f.querySelector('.fabwrap')?.remove(); const ids=new Set(messageRows().map(m=>String(m.id)));f.querySelectorAll('[data-t="Messages"][data-id]').forEach(e=>{if(ids.has(e.dataset.id)){const post=e.closest('.post');if(post&&!post.closest('.stk'))(post.closest('.swipe')||post).remove();}});return outer(f); }
 
   const quoteFor=x=>{if(!x.c)return null;const target=replyTarget(x.c);return (target&&timeline().find(y=>y.id===target))||{who:x.m.from,text:x.m.text,id:'m:'+x.ref};};
-  const messageTabs=()=>'<div class="homa-chat-header"><div class="homa-avatars">'+avatar(ME)+avatar(other())+(aiCanUse()?'<span class="av homa-avatar">'+ic('spark',20)+'</span>':'')+'</div><div><b>Family chat'+(aiCanUse()?' <button type="button" class="b3-help'+(B.help?' on':'')+'" data-a="betaHelp" aria-label="How Homa works in this chat" aria-expanded="'+(B.help?'true':'false')+'">?</button>':'')+'</b><small>Paul, Shana'+(aiCanUse()?' &amp; Homa':'')+'</small></div><button class="b3-chat-icon b3-privbtn'+(B.priv?' on':'')+'" data-a="betaPrivate" aria-pressed="'+(B.priv?'true':'false')+'" aria-label="Private mode: only '+esc(other())+' sees, not Homa">'+ic('lock',19)+'</button><button class="b3-chat-icon" data-a="betaChatMenu" aria-label="Conversation options">'+ic('menu',20)+'</button></div>';
+  const messageTabs=()=>'<div class="homa-chat-header"><div class="homa-avatars">'+avatar(ME)+avatar(other())+(aiCanUse()?'<span class="av homa-avatar">'+ic('spark',20)+'</span>':'')+'</div><div><b>Family chat'+(aiCanUse()?' <button type="button" class="b3-help'+(B.help?' on':'')+'" data-a="betaHelp" aria-label="How Homa works in this chat" aria-expanded="'+(B.help?'true':'false')+'">?</button>':'')+'</b><small>Paul, Shana'+(aiCanUse()?' &amp; Homa':'')+'</small></div>'+(window.HOMA2&&HOMA2.on()?'<button class="b3-chat-icon" data-a="h2Mode" data-v="homa" aria-label="Back to Homa">'+ic('spark',19)+'</button>':'')+'<button class="b3-chat-icon b3-privbtn'+(B.priv?' on':'')+'" data-a="betaPrivate" aria-pressed="'+(B.priv?'true':'false')+'" aria-label="Private mode: only '+esc(other())+' sees, not Homa">'+ic('lock',19)+'</button><button class="b3-chat-icon" data-a="betaChatMenu" aria-label="Conversation options">'+ic('menu',20)+'</button></div>';
   // A pending question is a normal chat turn, not a nested form.
   const homaOpenQuestion=()=>{const q=S.ai_requests.filter(x=>x.who===ME&&x.source==='Homa'&&soloId(x)===(B.solo||'')).sort((a,b)=>String(b.time).localeCompare(String(a.time)))[0];return q&&q.question&&!q.answer&&(q.status==='question'||q.status==='cleared')?q:null;};
   const homaBinary=q=>/^(?:should|shall|would|do|does|did|is|are|can|could|will|have|has)\b[^?]*\?$/i.test(String(q.question||'').trim())&&!/\bor\b/i.test(q.question);
@@ -268,7 +268,7 @@
   const originalMessageSave=SAVE.Messages;
   const chatScroll=()=>$('view').querySelector('.beta-thread');
   const chatBottom=()=>{const t=chatScroll();if(!t)return;t.scrollTop=t.scrollHeight;requestAnimationFrame(()=>{const u=chatScroll();if(u&&chatPinned)u.scrollTop=u.scrollHeight;});};
-  A.betaSend=async()=>{const t=B.draft.trim(),files=B.files.slice();if((!t&&!files.length)||B.busy)return;const follow=!B.priv&&!B.reply&&aiCanUse()&&homaOpenQuestion()&&(!t||!/^@(?!homa\b)/i.test(t)),command=homaCommand(t)||(!B.priv&&!B.reply&&aiCanUse()&&(HOMA_CHAT_TESTING||/^(?:new topic|unrelated)\b/i.test(t))?(t||'Please read the attached photos.'): '')||(follow?(t||'Please read the attached photos in the context of my latest request.'):(!B.priv&&!B.reply&&aiCanUse()&&HOMA_CHAT_TESTING&&files.length&&!t?'Please read these attached photos.':'')),tagged=!!follow||!!command||/^\s*@?homa\s*[,:]?\s*$/i.test(t)||/(?:^|[^\w@])@homa\b/i.test(t);if(tagged&&!aiCanUse())return toast('Homa requests are not enabled for your account.');
+  A.betaSend=async()=>{const t=B.draft.trim(),files=B.files.slice();if((!t&&!files.length)||B.busy)return;const follow=!B.priv&&!B.reply&&aiCanUse()&&homaOpenQuestion()&&(!t||!/^@(?!homa\b)/i.test(t)),command=homaCommand(t)||(!B.priv&&!B.reply&&aiCanUse()&&(HOMA_CHAT_TESTING||/^(?:new topic|unrelated)\b/i.test(t))?(t||'Please read the attached photos.'): '')||(follow?(t||'Please read the attached photos in the context of my latest request.'):(!B.priv&&!B.reply&&aiCanUse()&&HOMA_CHAT_TESTING&&files.length&&!t?'Please read these attached photos.':'')),tagged=!!follow||!!command||/^\s*@?homa\s*[,:]?\s*$/i.test(t)||/(?:^|[^\w@])@homa\b/i.test(t);if(window.HOMA2&&HOMA2.on()&&!B.priv&&!B.reply&&(tagged||/^\s*@?homa\b/i.test(t))){B.draft='';B.files=[];HOMA2.sendFrom(t,files);return;}if(tagged&&!aiCanUse())return toast('Homa requests are not enabled for your account.');
     if(B.priv){if(files.length)return toast('Photos can’t be sent privately yet. Remove the photo or turn off private mode.');if(tagged)return toast('Private messages don’t go to Homa. Turn off private mode (the lock) to ask Homa.');
       const id=nid(),when=stamp();B.draft='';B.reply='';chatPinned=true;noteSend(when);chatLiveSend({id,kind:'p',from:ME,text:t,time:when});
       try{await write([{t:'PrivateMessages',row:{id,time:when,from:ME,text:t},log:L('message','sent you a private message','convo',{table:'PrivateMessages',ref:id})}],{notify:'on'});}catch(e){B.draft=t;toast(e.message||'Could not send');}
@@ -598,7 +598,7 @@
     const active=view==='messages'&&B.tab!=='activity'&&!!ME;
     document.body.classList.toggle('b31-chat-layout',active);
     if(!active){chatFullHeight=0;document.body.classList.remove('b31-keyboard');document.body.style.removeProperty('--b31-height');document.body.style.removeProperty('--b32-top');return;}
-    const vv=window.visualViewport,height=vv?.height||window.innerHeight,focused=!!document.activeElement?.matches('#betaDraft,[data-askdraft],[data-askans]');
+    const vv=window.visualViewport,height=vv?.height||window.innerHeight,focused=!!document.activeElement?.matches('#betaDraft,#h2Draft,[data-askdraft],[data-askans]');
     if(!chatFullHeight)chatFullHeight=Math.max(height,window.innerHeight);
     chatFullHeight=Math.max(chatFullHeight,height);
     document.body.style.setProperty('--b31-height',Math.round(height)+'px');
@@ -612,8 +612,8 @@
   window.visualViewport?.addEventListener('resize',queueChatFit);
   window.visualViewport?.addEventListener('scroll',queueChatFit);
   window.addEventListener('resize',queueChatFit);
-  document.addEventListener('focusin',e=>{if(e.target.matches?.('#betaDraft,[data-askdraft],[data-askans]')){chatPinned=true;queueChatFit();}});
-  document.addEventListener('focusout',e=>{if(e.target.matches?.('#betaDraft,[data-askdraft],[data-askans]'))queueChatFit();});
+  document.addEventListener('focusin',e=>{if(e.target.matches?.('#betaDraft,#h2Draft,[data-askdraft],[data-askans]')){chatPinned=true;queueChatFit();}});
+  document.addEventListener('focusout',e=>{if(e.target.matches?.('#betaDraft,#h2Draft,[data-askdraft],[data-askans]'))queueChatFit();});
   // Stay at the newest message like iMessage (17.28): only the person's own scrolling (finger, wheel, keys) can unpin the chat.
   // Scrolls caused by refreshes, new messages or photos finishing loading never do; while pinned, the chat snaps back to the bottom.
   let chatTouchAt=0;const chatUser=e=>{if(chatScroll()?.contains(e.target))chatTouchAt=Date.now();};
@@ -625,6 +625,10 @@
   // Keep the exact same textarea node across writes and live sync. Replacing a focused
   // input causes iOS Safari to dismiss/reopen the keyboard and jump the conversation.
   function paintConversation(v,chat){
+    // Homa 2.0 (17.59, testing): when it is on for this person, the Homa tab is the Homa 2.0 conversation (homa2.js).
+    // The earlier chat stays one tap away (the list button in the header) for reading history and private messages.
+    if(window.HOMA2&&HOMA2.active()){if(B.tab!=='chat')B.tab='chat';v.classList.add('b3-chat-active');fitChatViewport();HOMA2.paint(v);return;}
+    if(v.querySelector(':scope > .h2-thread'))v.replaceChildren();
     // Homa is Paul-only for now (17.25): everyone else sees a Coming soon card instead of the chat.
     if(!aiCanUse()){v.classList.remove('b3-chat-active');v.replaceChildren(parseHTML('<div class="b3-soon"><span class="b3-soon-ic">'+ic('spark',30)+'</span><h2>Homa is coming soon</h2><p>The family chat with Homa isn’t ready yet. Check back soon.</p></div>'));return;}
     const oldThread=chatScroll(),oldComposer=v.querySelector('.b3-composer'),oldHead=v.querySelector('.b3-chathead');
@@ -676,7 +680,7 @@
     if(v==='feed'){B.todayMode=todayMode==='feed'?'feed':'today';FMENU=false;}
     if(v==='messages'){if(!ME){toast('Open your personal family login link first.');return;}chatPinned=true;return A.betaMessages();}
     if(!tabNames.has(v))return original.nav(v);
-    const input=document.activeElement;if(input?.matches('#betaDraft,[data-askdraft],[data-askans]'))input.blur();
+    const input=document.activeElement;if(input?.matches('#betaDraft,#h2Draft,[data-askdraft],[data-askans]'))input.blur();
     cancelAnimationFrame(chatViewportFrame);
     B.tab='chat';FABON=false;
     if(v==='planner')B.selectedDay=TODAY;

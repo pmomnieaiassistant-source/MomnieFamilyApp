@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 3.98 (2026-12-08)
+ * Version 4.00 (2026-12-10)
+ *   4.00: Homa 2.0 gateway (HomaGateway.gs), off until Settings app|homa2.on names Paul. A Claude Managed Agent reached through the Vercel bridge reads household data and proposes changes through signed read and dry-run operations; a write guard makes the Sheet helpers refuse while it runs. While it is on for Paul, the earlier Homa's chat actions, hourly review and background jobs pause for him. See docs/HOMA-2.md.
  *   3.98: Homa decides for itself how to handle each message (HomaBrain.gs): a fast triage picks question/change/research, how much thinking it needs (quick to deep, which picks the model and effort), background or not, and web or not; the word rules are the fallback. Homa can raise its own level mid-task (think_harder), open specific web pages (web fetch), learns lasting preferences and decisions on its own (learn_preference and an AI hourly review), and no longer edits its instructions mid-task.
  *   3.97: Homa works better: edit tools are offered for any request that is not a question (the old word patterns hid them), Homa can open photos saved on cards (view_photos), an address typed in a recent message can be saved after "yes", prompt caching in Homa's tool loop, and no more empty replies.
  *   3.96: Family Notepad (Notepad + NoteEdits tabs). Homa can save research, brainstorms and notes there (ai_do notes) and reads it.
@@ -238,6 +239,7 @@ function cols_(t) { return T[t].split(','); }
 function sh_(t) {
   var sh = ss_().getSheetByName(t);
   if (!sh) {
+    if (_homa2Guard) throw Error('Table not found: ' + t);   // Homa 2.0 read-only gateway (HomaGateway.gs)
     sh = ss_().insertSheet(t);
     var c = cols_(t);
     sh.getRange(1, 1, 1, c.length).setValues([c]);
@@ -249,13 +251,13 @@ function sh_(t) {
 function rows_(t) {
   if (_cache[t]) return _cache[t];
   var sh = sh_(t), v = sh.getDataRange().getValues(), head = v[0].map(String);
-  cols_(t).forEach(function (k) { if (head.indexOf(k) < 0) { head.push(k); if(head.length>sh.getMaxColumns())sh.insertColumnsAfter(sh.getMaxColumns(),head.length-sh.getMaxColumns()); sh.getRange(1, head.length).setValue(k); } });
+  if (!_homa2Guard) cols_(t).forEach(function (k) { if (head.indexOf(k) < 0) { head.push(k); if(head.length>sh.getMaxColumns())sh.insertColumnsAfter(sh.getMaxColumns(),head.length-sh.getMaxColumns()); sh.getRange(1, head.length).setValue(k); } });
   var out = [], idCol = head.indexOf('id') + 1;
   for (var i = 1; i < v.length; i++) {
     var r = v[i], o = { _row: i + 1 }, any = false;
     head.forEach(function (k, j) { if (k) { o[k] = norm_(r[j]); if (o[k] !== '') any = true; } });
     if (!any) continue;
-    if (!o.id) { o.id = id_(); sh.getRange(i + 1, idCol).setNumberFormat('@').setValue(o.id); }
+    if (!o.id) { o.id = id_(); if (!_homa2Guard) sh.getRange(i + 1, idCol).setNumberFormat('@').setValue(o.id); }   // under the Homa 2.0 guard the id is not saved
     out.push(o);
   }
   out._head = head;
@@ -264,6 +266,7 @@ function rows_(t) {
 function get_(t, id) { var rs = rows_(t); for (var i = 0; i < rs.length; i++) if (rs[i].id === String(id)) return rs[i]; return null; }
 /** Insert or update by id. Only the keys given are changed. */
 function put_(t, o) {
+  if (_homa2Guard) throw Error('Homa 2.0 is in read-only testing: household records cannot be changed.');
   var rows = rows_(t), head = rows._head, sh = sh_(t), cur = o.id ? get_(t, o.id) : null;
   if (!cur) {
     cur = { id: String(o.id || id_()), _row: Math.max(sh.getLastRow(), 1) + 1 };
@@ -277,6 +280,7 @@ function put_(t, o) {
   return cur;
 }
 function del_(t, id) {
+  if (_homa2Guard) throw Error('Homa 2.0 is in read-only testing: household records cannot be changed.');
   var r = get_(t, id);
   if (!r) return null;
   if (!_dirty[t]) cacheDrop_(['tb|' + t]);
@@ -496,6 +500,7 @@ function homaChatMessage_(m){return m&&['Assistant','Homa','AI assistant'].index
 function homaSoloThread_(id){var m=String(id||'').match(/^solo_([a-zA-Z0-9]{12})_/);return m?m[1]:'';}
 function homaChatResponse_(res,me,b){
   if(!res||res.ok===false)return res;
+  if(b&&(b.action==='boot'||b.action==='sync'))res.homa2=homa2ClientConfig_(me);
   var testing=homaChatTesting_();res.homaTesting=testing;
   if(!res.tables)return res;
   var t=res.tables,related=['ai_requests','Messages','Comments','Photos','Reactions','Links','Activity'];
@@ -524,12 +529,15 @@ function doPost(e) {
   var b;
   try { b = JSON.parse(e.postData.contents); } catch (err) { return json_({ ok: false, error: 'Bad request' }); }
   if (b.action === 'source_post') return json_(sourceRoute_(b));   // outside sources (the school scraper) use their own key
+  if (b.action === 'homa_gateway') return json_(homa2Gateway_(b));   // Homa 2.0 bridge: signed, read-only and dry-run (HomaGateway.gs)
+  if (b.action === 'homa2_eval_token') return json_(homa2EvalToken_(b));   // Homa 2.0 test runs: one-time code from the Settings tab
   var me = auth_(b.passcode);
   if (!me) return json_({ ok: false, error: 'Wrong passcode' });
   if(homaChatHidden_(me)&&['ai_do','ai_answer','ai_event','homa_enqueue','homa_cancel','homa_offer'].indexOf(b.action)>=0)return json_({ok:false,error:'Homa chat is temporarily unavailable.'});
+  if(homa2LegacyBlocked_(b,me))return json_({ok:false,error:'Homa 2.0 testing is on, so the earlier Homa is paused for you. Talk to Homa in the Homa conversation.'});
   homaManagedIdsOnce_();
   if (b.action === 'homa_managed_test') return json_(homaManagedConnectionTest_(me));
-  if ((b.action==='boot'||b.action==='sync')&&me==='Paul'&&!PropertiesService.getScriptProperties().getProperty('HOMA_MANAGED_AUTOTEST_STARTED')){homaManagedKick_(me);if(get_('homa_jobs',HOMA_PUBLIC_TEST_))PropertiesService.getScriptProperties().setProperty('HOMA_MANAGED_AUTOTEST_STARTED','1');}
+  if ((b.action==='boot'||b.action==='sync')&&me==='Paul'&&!homa2On_(me)&&!PropertiesService.getScriptProperties().getProperty('HOMA_MANAGED_AUTOTEST_STARTED')){homaManagedKick_(me);if(get_('homa_jobs',HOMA_PUBLIC_TEST_))PropertiesService.getScriptProperties().setProperty('HOMA_MANAGED_AUTOTEST_STARTED','1');}
   delete b._homaJob; delete b._homaPhotoEvidence; delete b._homaTriage; // Only the worker can supply a checkpoint, lease or verified image extraction.
   seenMark_(me);
   if (b.action === 'ping') return json_({ ok: true, me: me, tables: {}, seen: seenAll_() });
@@ -1423,7 +1431,7 @@ function jobs_(fromTrigger) {
   if (hour >= 6 && once_('wx_am', t)) wxAlerts_(0, 'morning');
   if (hour >= 19 && once_('wx_pm', t)) wxAlerts_(1, 'night');
   var a = rows_('Activity');
-  if (a.length > 1500) { sh_('Activity').deleteRows(2, 500); delete _cache.Activity; }
+  if (a.length > 1500 && !_homa2Guard) { sh_('Activity').deleteRows(2, 500); delete _cache.Activity; }
 }
 /** Sheet menu: run the assistant's notes now, and say what happened. */
 function menuAiNotes() { var r = aiPosts_(today_(), true); SpreadsheetApp.getUi().alert(r.error ? 'The assistant could not run: ' + r.error : 'Done: ' + (r.notes || []).length + ' note(s) posted to the Feed.'); }
@@ -1739,7 +1747,7 @@ function aiReview_(t, hour) {
   if (hour >= 2 && hour < 5) return;   // quiet from 2 AM to 5 AM; the window is fixed, there is no setting for it
   if (minsSince_('job|ai_review_at') >= gap) { stamp_('job|ai_review_at'); aiSafe_(t); aiCardsSafe_(t, hour); }
   aiTradSafe_(t, false);   // adds a tradition the moment a yes has been given (no Claude call)
-  if (setting_('app|ai.convo', '1') === '1') { aiConvoSafe_(t, false); try { homaMemoryReview_(); homaFollowUp_(t, hour); homaOpsReview_(t,hour); } catch (e) { console.error(e); } }   // hourly conversation review; quiet follow-ups
+  if (setting_('app|ai.convo', '1') === '1' && !homa2On_('Paul')) { aiConvoSafe_(t, false); try { homaMemoryReview_(); homaFollowUp_(t, hour); homaOpsReview_(t,hour); } catch (e) { console.error(e); } }   // hourly conversation review; quiet follow-ups
   if (minsSince_('job|ai_tidy_at') >= gap) { stamp_('job|ai_tidy_at'); aiTidySafe_(t); }
   if (minsSince_('job|ai_feed_at') >= gap) { stamp_('job|ai_feed_at'); aiFeedSafe_(t); }
   if (minsSince_('job|ai_trad_at') >= gap) { stamp_('job|ai_trad_at'); aiTradSafe_(t, true); }

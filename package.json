@@ -1,0 +1,14 @@
+{
+  "name": "momnie-family-app",
+  "private": true,
+  "description": "Momnie family app. The phone app is static files; api/homa holds the Homa 2.0 bridge (Vercel functions).",
+  "license": "UNLICENSED",
+  "engines": { "node": "22.x" },
+  "scripts": {
+    "test:homa2": "node tests/homa2-gateway.test.cjs && node tests/homa2-bridge.test.cjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.19.0",
+    "@vercel/functions": "3.12.2"
+  }
+}

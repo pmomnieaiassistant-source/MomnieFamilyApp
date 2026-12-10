@@ -1,7 +1,36 @@
 {
   "framework": null,
-  "buildCommand": "mkdir -p dist && cp index.html manifest.json sw.js config.js beta-ui.js beta-ui.css dist/ && cp -R icons fonts dist/",
+  "buildCommand": "mkdir -p dist && cp index.html manifest.json sw.js config.js beta-ui.js beta-ui.css homa2.js dist/ && cp -R icons fonts dist/",
   "outputDirectory": "dist",
+  "fluid": true,
+  "functions": {
+    "api/homa/mcp.js": {
+      "maxDuration": 120,
+      "includeFiles": "{docs/*.md,apps-script/*.gs,index.html,beta-ui.js,homa2.js}"
+    },
+    "api/homa/admin.js": {
+      "maxDuration": 300,
+      "includeFiles": "{docs/*.md,apps-script/*.gs,index.html,beta-ui.js,homa2.js}"
+    },
+    "api/homa/stream.js": {
+      "maxDuration": 300
+    },
+    "api/homa/send.js": {
+      "maxDuration": 300
+    },
+    "api/homa/watch.js": {
+      "maxDuration": 300
+    },
+    "api/homa/history.js": {
+      "maxDuration": 60
+    },
+    "api/homa/control.js": {
+      "maxDuration": 30
+    },
+    "api/homa/health.js": {
+      "maxDuration": 10
+    }
+  },
   "headers": [
     {
       "source": "/(.*)",

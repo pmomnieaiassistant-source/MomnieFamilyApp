@@ -1,6 +1,6 @@
 // Momnie Family service worker: opens the app instantly from the phone's copy, and receives push notifications.
-const VERSION = 'mf-v17.58';
-const SHELL = ['./', 'index.html', 'manifest.json', 'config.js', 'beta-ui.js', 'beta-ui.css', 'fonts/caveat-latin.woff2', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'icons/chs-logo.png', 'icons/panda-cub-logo.png'];
+const VERSION = 'mf-v17.59';
+const SHELL = ['./', 'index.html', 'manifest.json', 'config.js', 'beta-ui.js', 'beta-ui.css', 'homa2.js', 'fonts/caveat-latin.woff2', 'icons/icon-192.png', 'icons/apple-touch-icon.png', 'icons/chs-logo.png', 'icons/panda-cub-logo.png'];
 
 importScripts('config.js');
 if (self.FIREBASE_CONFIG && self.FIREBASE_CONFIG.apiKey) {
@@ -22,6 +22,8 @@ self.addEventListener('fetch', e => {
   // The desktop preview is independently served and must never overwrite the mobile shell cache.
   const scope = new URL(self.registration.scope).pathname;
   if (u.pathname === scope + 'desktop' || u.pathname.startsWith(scope + 'desktop/')) return;
+  // Homa 2.0's bridge (live streams, history) must always come from the network.
+  if (u.pathname.startsWith(scope + 'api/')) return;
   if (isPage(e.request, u) && u.pathname !== scope && u.pathname !== scope + 'index.html') return;
   if (isPage(e.request, u)) {
     e.respondWith(caches.open(VERSION).then(async c => {
