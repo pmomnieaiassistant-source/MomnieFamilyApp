@@ -33,7 +33,7 @@ function homaJobFlush_(){
   Object.keys(_dirty).forEach(function(t){if(t!=='NeedsReview'&&t!=='ideas'&&!homaInternalTable_(t))cachePut_('tb|'+t,out_(t),TB_TTL);});bumpVer_();
 }
 function homaJobFinish_(j,status,summary,question,topic){
-  var blank=homaJobBlank_();try{var cp=homaJobUnpack_(j);if(cp&&cp.engine==='managed'&&cp.sid)blank=homaJobPack_({engine:'managed',sid:cp.sid});}catch(e){}
+  var blank=homaJobBlank_();try{var cp=homaJobUnpack_(j);if(cp&&cp.engine==='managed'&&cp.sid)blank=homaJobPack_({engine:'managed',sid:cp.sid});else if(cp&&cp.engine==='next')blank=homaNextFinish_(j,cp,status);}catch(e){console.error('Homa conversation finalization needs review.');}
   return put_('homa_jobs',Object.assign(blank,{id:j.id,status:status,summary:txt_(summary,12000),topic:txt_(topic||j.topic||'',65),question:txt_(question,300),photoIds:j.photoIds?homaJobPhotoCleanup_(j):'',lease:'',leaseUntil:'',nextAt:'',updated:String(Date.now())+'-'+id_()}));
 }
 
@@ -99,6 +99,7 @@ function homaJobConfirmation_(text,me){
 }
 function homaJobEnqueue_(b,me,internalMode){
   if(!homaJobAuthorized_(me))return {ok:false,error:'Homa is not enabled for your account.'};
+  if(!internalMode&&homaNextRoute_(b,me))return homaNextEnqueue_(b,me);
   // 3.98: Homa's own triage (made in doPost, HomaBrain.gs) decides the work mode and whether to work in the
   // background; the word rules below are the fallback when that decision is unavailable.
   var text=txt_(b.text,2000),id=String(b.requestId||''),photos=homaJobPhotoInput_(b),tri=internalMode?null:homaTriageAi_(b._homaTriage),workMode=internalMode?'':tri?homaTriageWorkMode_(tri,photos.length,id):homaJobWorkMode_(text,photos.length,id);
@@ -173,7 +174,7 @@ function homaJobSettle_(job,plan){
   try{
     homaJobFresh_();var j=get_('homa_jobs',job.id);if(!homaJobOwn_(j,job))return;
     var managedCp=null;try{managedCp=homaJobUnpack_(j);}catch(e){plan={error:'Research checkpoint could not be read. Please start a new request.'};}
-    var cancel=!homaJobAuthorized_(j.who)||managedCp&&managedCp.engine==='managed'&&!homaManagedModeAllowed_(managedCp.mode,j.who);
+    var cancel=!homaJobAuthorized_(j.who)||managedCp&&managedCp.engine==='managed'&&!homaManagedModeAllowed_(managedCp.mode,j.who)||managedCp&&managedCp.engine==='next'&&!homaNextEnabled_(j.who);
     if(!cancel&&plan&&!plan.paused&&!plan.error){try{homaLearnFlush_();}catch(e){console.error('Homa memory save skipped');}}   // 3.98: memories Homa learned during the job
     if(cancel)j=homaJobFinish_(j,'cancelled','','');
     else if(plan&&plan.paused)j=put_('homa_jobs',{id:j.id,status:'queued',lease:'',leaseUntil:'',nextAt:String(Date.now()+15000),updated:String(Date.now())+'-'+id_()});
@@ -206,7 +207,7 @@ function homaJobSettle_(job,plan){
   }finally{lock.releaseLock();}
 }
 function homaJobWorker(){
-  _cache={};_dirty={};try{homaManagedCleanup_();}catch(e){console.error('Managed cleanup deferred.');}
+  _cache={};_dirty={};try{homaNextCleanup_();}catch(e){console.error('Homa conversation cleanup deferred.');}try{homaManagedCleanup_();}catch(e){console.error('Managed cleanup deferred.');}
   // Run the second synthetic test automatically after the first succeeds; no household data.
   var lock=LockService.getScriptLock();if(lock.tryLock(100)){try{homaJobFresh_();if(!get_('homa_jobs',HOMA_PUBLIC_TEST_)||homaManagedTestDone_(HOMA_PUBLIC_TEST_)&&!get_('homa_jobs',HOMA_PRIVATE_TEST_))homaManagedStartTests_('Paul',false);homaManagedDailyBrief_();if(_dirty.ai_requests||_dirty.Settings)homaJobFlush_();}catch(e){console.error('Managed scheduling deferred.');}finally{lock.releaseLock();}}
   var job=homaJobClaim_();if(!job)return;
@@ -214,6 +215,7 @@ function homaJobWorker(){
     _cache={};_dirty={};
     var cp=homaJobUnpack_(job);
     if(job.workMode==='confirm_contact'){var approved=JSON.parse(job.proposal||'null');if(!approved||!approved.contactBatch||!approved.confirmFirst)throw Error('No approved contact proposal.');plan={deferred:approved,topic:approved.mailingTitle||'Contacts'};}
+    else if(cp&&cp.engine==='next')plan=homaNextRun_(job,cp);
     else if(cp&&cp.engine==='managed')plan=homaManagedRun_(job,cp);
     else {
       var photos=job.photoIds?homaJobPhotoLoad_(job):[];

@@ -547,7 +547,7 @@ function doPost(e) {
   if (b.action === 'fb_token') { var ft; try { ft = fbChatToken_(me); } catch (err) { console.error(err); ft = { ok: false, error: 'Live chat sign-in failed: ' + String(err && err.message || err) }; } if (ft.ok !== false) ft.ok = true; return json_(ft); }   // live chat (Firebase) sign-in; no Sheet writes
   if (b.action === 'addr_check') { var ac; try { ac = addrCheck_(b); } catch (err) { ac = { ok: false, error: String(err && err.message || err) }; } if (ac.ok !== false) ac.ok = true; return json_(ac); }   // reads only; the Claude call can take a while, so it runs outside the lock
   // 3.98: Homa decides how to handle the message (HomaBrain.gs), outside the lock; the word rules are the fallback.
-  if((b.action==='homa_enqueue'||b.action==='ai_do'&&b.source==='Homa')&&homaJobAuthorized_(me))b._homaTriage=homaTriage_(b,me);
+  if((b.action==='homa_enqueue'||b.action==='ai_do'&&b.source==='Homa')&&homaJobAuthorized_(me)&&!(b.action==='homa_enqueue'&&homaNextRoute_(b,me)))b._homaTriage=homaTriage_(b,me);
   // Only read-only Homa requests may run outside the shared write lock.
   b._homaResearch=b.action==='ai_do'&&b.source==='Homa'&&(homaTriageAi_(b._homaTriage)?homaTriageReadOnly_(b._homaTriage):homaReadOnly_(String(b.text||'').replace(/^\s*@?homa[\s,:]+/i,''))&&!homaMemoryIntent_(b.text)&&!['list','task','event','meal','grocery','task_status','contact'].some(function(k){return homaToolCanEdit_(b.text,k);}));
   if(b._homaResearch){try{var ans=route_(b,me)||{};if(ans.ok===false)return json_(ans);ans=homaSaveResearch_(b,me,ans);ans.ok=true;ans.me=me;return json_(homaChatResponse_(ans,me,b));}catch(err){return json_({ok:false,error:String(err&&err.message||err)});}}

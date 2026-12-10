@@ -1,0 +1,20 @@
+name: Test Homa managed conversation
+on:
+  push:
+    branches: [homa-managed-rebuild]
+  pull_request:
+    paths: ['apps-script/**', 'tests/**']
+jobs:
+  synthetic:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Syntax
+        run: |
+          for f in apps-script/*.gs; do cp "$f" /tmp/check.js; node --check /tmp/check.js || exit 1; done
+      - name: Synthetic tests
+        run: |
+          for f in tests/*.test.cjs; do node "$f" || exit 1; done

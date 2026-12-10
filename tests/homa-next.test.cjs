@@ -1,0 +1,18 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
+const root=path.join(__dirname,'..','apps-script'),ctx=vm.createContext({});
+for(const f of ['HomaManaged.gs','HomaNext.gs'])vm.runInContext(fs.readFileSync(path.join(root,f),'utf8'),ctx,{filename:f});
+const message=(id,text)=>({type:'user.message',content:[{type:'text',text:ctx.homaNextMarker_(id)+'\n'+text}]});
+const answer=text=>({type:'agent.message',content:[{type:'text',text}]});
+const idle={type:'session.status_idle',stop_reason:{type:'end_turn'}};
+const events=[message('one','First'),answer('Old answer'),idle,message('two','Follow up'),answer('New answer'),idle];
+assert.equal(ctx.homaNextTurn_(events,'two').messages.join(''),'New answer');
+assert.equal(ctx.homaNextTurn_(events,'two').reason,'end_turn');
+assert.equal(ctx.homaNextTurn_(events,'missing'),null);
+assert.throws(()=>ctx.homaNextTurn_(events,'one'),/Another message/);
+assert.throws(()=>ctx.homaNextTurn_([message('a','x'),message('a','x')],'a'),/Duplicate/);
+const pending=ctx.homaNextTurn_([message('a','x'),{type:'agent.custom_tool_use',id:'tool',name:'database_query',input:{}},{type:'session.status_idle',stop_reason:{type:'requires_action'}}],'a');
+assert.equal(pending.pending.length,1);
+assert.equal(ctx.homaNextDispatch_({}, {name:'edit_task'}, []).error,'This operation is not available in the managed conversation.');
+assert.match(ctx.homaNextDispatch_({}, {name:'database_query',input:{table:'Contacts'}}, [{name:'database_query'}]).error,/not available/);
+assert.match(ctx.homaNextDispatch_({}, {name:'memory_search',input:{scope:'history'}}, [{name:'memory_search'}]).error,/not available/);
+console.log('Homa persistent conversation: 9 synthetic assertions passed.');
