@@ -148,20 +148,20 @@
  * After any code change: Deploy > Manage deployments > edit > New version.
  */
 var T = {
-  People: 'id,name,kind,schoolId,workDays,workStart,workEnd,birthday,notes,extDays',
+  People: 'id,name,kind,schoolId,workDays,workStart,workEnd,birthday,notes,extDays,birthdayId',
   Schools: 'id,name,short,color,logo,start,end,contacts,notes,hours,extEnd',
   SchoolCal: 'id,schoolId,date,endDate,title,kind,start,end,notes',
   Activities: 'id,name,kids,days,start,end,from,until,location,teacher,dropoff,pickup,house,notes,gcalId',
   Overrides: 'id,ref,date,dropoff,pickup,cancelled',
   Events: 'id,title,date,endDate,allDay,start,end,category,people,house,location,dropoff,pickup,notes,gcal,gcalId,createdBy,proposal,proposedBy,proposedTo,counter,vacation',   // vacation '1': still shows while its people are away   // proposal 'pending': proposed by one parent, waiting for the other to accept or suggest another time
-  Caretakers: 'id,name,relationship,phone,roster,birthday,drive,rate,unpaid,notes,pay,payDay,weekly',
+  Caretakers: 'id,name,relationship,phone,roster,birthday,drive,rate,unpaid,notes,pay,payDay,weekly,birthdayId',
   Childcare: 'id,date,start,end,task,place,kids,roster,notes,asks,confirmedId,payTodoId,paidAmount,paidOn,createdBy',
   Birthdays: 'id,name,date,notes,personTable,personId',
   Lists: 'id,time,by,title,items',
   Vacations: 'id,name,where,from,to,people,notes',
   Camps: 'id,name,kids,from,to,days,start,end,cost,costPer,location,description,link,status,notes,addedBy,created,signup,deposit,depositDue,balance,balanceDue,kind,campId',   // kind camp = the directory entry (details); kind session = a booking of that camp (campId, kids, from/to, payments)   // signup: sign-up date; deposit/balance: amounts due on depositDue/balanceDue (each becomes a to-do and shows on the Planner)   // school-break camps; days like "Mon, Tue"; costPer total, week or day; status idea or booked
   Households: 'id,style,addressee,family,together,formal,superformal,street,street2,city,state,zip,country,company,tags,notes,confirmedOn,askedOn,updatedOn,anniversary',   // contacts by address; style picks the envelope name (family / together / formal / superformal / custom = addressee). Never sent to the assistant.
-  Contacts: 'id,household,title,first,last,role,phone,email,birthday,notes',
+  Contacts: 'id,household,title,first,last,role,phone,email,birthday,notes,birthdayId',
   Mailings: 'id,title,tags,created,status,notes,included,excluded',   // a mailing (e.g. Christmas cards 2027) goes to every household with any of its tags (blank = everyone); status active or done
   MailItems: 'id,mailing,household,status,at,snap,by,claimed,mailedOn',   // by/claimed: who has it in an envelope session right now (a claim lasts 20 minutes from their last activity)
     // one household in a mailing: status sent or skipped; snap = envelope name and address as written, to flag later edits   // people in a household (role adult or kid); birthday YYYY-MM-DD, or MM-DD when the year is unknown   // people away from..to (blank people = the whole family): their usual school, work, activities and dinners are skipped   // checklists: items is JSON [{t: text, d: 1 when ticked, by}]
@@ -2134,12 +2134,12 @@ var HOMA_AHEAD_ = 'Think one step ahead. Before you answer or offer a change, lo
 // 3.93: the app now turns kids' and caretakers' names into tags as people type.
 var HOMA_TAGS_ = 'A tag on a person (e.g. @Shana, @Lina, @Clara) only says who the message is about; it is not addressed to Homa and does not mean stay out. For example "@Lina is picking the kids up today" is a caretaker pickup for Lina.';
 var HOMA_READ_FIELDS_ = {
-  People:'id,name,kind,schoolId,workDays,workStart,workEnd,birthday,extDays',
+  People:'id,name,kind,schoolId,workDays,workStart,workEnd,birthday,birthdayId,extDays',
   Schools:'id,name,short,start,end,hours,extEnd', SchoolCal:'id,schoolId,date,endDate,title,kind,start,end,notes',
   Activities:'id,name,kids,days,start,end,from,until,location,teacher,dropoff,pickup,house,notes',
   Overrides:'id,ref,date,dropoff,pickup,cancelled',
   Events:'id,title,date,endDate,allDay,start,end,category,people,house,location,dropoff,pickup,notes,proposal,proposedBy,proposedTo,vacation',
-  Caretakers:'id,name,relationship,phone,roster,birthday,drive,rate,unpaid,notes,pay,payDay,weekly',
+  Caretakers:'id,name,relationship,phone,roster,birthday,birthdayId,drive,rate,unpaid,notes,pay,payDay,weekly',
   Childcare:'id,date,start,end,task,place,kids,roster,notes,confirmedId,paidAmount,paidOn,createdBy',
   Birthdays:'id,name,date,notes,personTable,personId', Lists:'id,time,by,title,items',
   Vacations:'id,name,where,from,to,people,notes',
@@ -2168,7 +2168,7 @@ var HOMA_READ_FIELDS_ = {
   daily_completions:'id,item_id,date,completed_by,completed_at',
   Mailings:'id,title,tags,created,status,notes,included,excluded', MailItems:'id,mailing,household,status,at,snap,by,mailedOn',
   Households:'id,style,addressee,family,together,formal,superformal,street,street2,city,state,zip,country,company,tags,notes,confirmedOn,updatedOn,anniversary',
-  Contacts:'id,household,title,first,last,role,phone,email,birthday,notes',
+  Contacts:'id,household,title,first,last,role,phone,email,birthday,birthdayId,notes',
   gifts:'id,recipient,added_by,name,description,url,assigned_to,created_at', ideas:'id,time,who,text,status',
   NeedsReview:'id,recipe,ingredient,closest,action',
   Notepad:'id,title,date,body,createdBy,created,updatedBy,updated,source'
