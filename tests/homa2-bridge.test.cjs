@@ -372,8 +372,8 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
   ok(init.result.protocolVersion === '2025-06-18' && init.result.capabilities.tools, 'MCP initialize works');
   ok((await mcp({ jsonrpc: '2.0', method: 'notifications/initialized' })).statusCode === 202, 'notifications are accepted');
   const list = (await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).json().result.tools;
-  const CHANGE = ['add_record', 'change_event', 'change_task', 'complete_task', 'change_dinner', 'change_groceries', 'change_checklist', 'change_address_book', 'delete_record', 'undo_change'];
-  ok(list.length === 21 && list.every(t => /^(household_|database_|mailing_|view_|memory_|app_)/.test(t.name) || CHANGE.includes(t.name)), 'twenty-one tools: reads, eight change tools, delete requests and undo');
+  const CHANGE = ['add_record', 'change_event', 'change_birthday', 'change_task', 'complete_task', 'change_dinner', 'change_groceries', 'change_checklist', 'change_address_book', 'delete_record', 'undo_change'];
+  ok(list.length === 22 && list.every(t => /^(household_|database_|mailing_|view_|memory_|app_)/.test(t.name) || CHANGE.includes(t.name)), 'twenty-two tools: reads, nine change tools, delete requests and undo');
   ok(list.filter(t => CHANGE.includes(t.name)).every(t => !t.annotations.readOnlyHint) && list.filter(t => !CHANGE.includes(t.name)).every(t => t.annotations.readOnlyHint), 'change tools are marked as changes; everything else is marked read-only');
   ok(list.filter(t => CHANGE.includes(t.name) && !['undo_change', 'delete_record'].includes(t.name)).every(t => /applied: true/.test(t.description) && /dry_run/.test(t.description)), 'change tools say how to tell a saved change from a dry run');
   ok(list.every(t => t.annotations.destructiveHint === (t.name === 'delete_record') && t.inputSchema.type === 'object'), 'only the delete request is marked destructive');
@@ -388,7 +388,7 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
     ok(out.result && Array.isArray(out.result.content), 'tool ' + t.name + ' answers');
   }
   ok(GW.calls.length >= 16 && GW.calls.every(c => ALLOWED.includes(c.op)), 'tools only reach the gateway\'s read, change and undo operations (' + [...new Set(GW.calls.map(c => c.op))].join(', ') + ')');
-  ok(GW.calls.filter(c => c.op === 'apply').map(c => c.input.tool).sort().join() === ['propose_checklist_edit', 'propose_contacts_and_mailing', 'propose_dinner_edit', 'propose_event_edit', 'propose_grocery_change', 'propose_task_edit'].join(), 'each change tool asks the gateway for its own staged change');
+  ok(GW.calls.filter(c => c.op === 'apply').map(c => c.input.tool).sort().join() === ['propose_birthday_edit', 'propose_checklist_edit', 'propose_contacts_and_mailing', 'propose_dinner_edit', 'propose_event_edit', 'propose_grocery_change', 'propose_task_edit'].join(), 'each change tool asks the gateway for its own staged change');
   ok(!GW.calls.some(c => /approve|cancel/.test(c.op)), 'no tool can approve a delete');
   ok(GW.calls.filter(c => ['apply', 'create', 'undo', 'complete', 'delete_request'].includes(c.op)).every(c => c.input.scope === 'eval'), 'with the test token every change is marked as a test (the gateway never saves those)');
   GW.calls.length = 0;
