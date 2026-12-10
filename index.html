@@ -715,7 +715,7 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.67 · Dec 10, 2026';
+const APP_VERSION = '17.68 · Dec 10, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Notepad', 'NoteEdits', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -2752,7 +2752,7 @@ A.wfhSet = v => { const [d, mode] = v.split('|'), p = personOf(ME); if (!p || wo
   write(wfhSave(p, w, L('wfh', `is working ${mode === 'home' ? 'from home' : 'in office'} ${d === TODAY ? 'today' : d === addDays(TODAY, 1) ? 'tomorrow' : 'on ' + fmtDay(d)}`, 'planner', { subject: 'wfh|' + p.id + '|' + d }))); };
 function personPage(p) {
   const kid = p.kind === 'kid', me = p.name === ME, st = statusOf(p), age = p.birthday && p.birthday.length >= 10 ? ageOn({ year: +p.birthday.slice(0, 4), md: p.birthday.slice(5) }, TODAY) : null;
-  const open = pTodos(p).filter(t => t.status !== 'Done').sort((a, b) => (a.due || '9').localeCompare(b.due || '9')), late = open.filter(t => t.due && t.due < TODAY);
+  const open = pTodos(p).filter(t => t.status !== 'Done' && todoVisible(t)).sort((a, b) => (a.due || '9').localeCompare(b.due || '9')), late = open.filter(t => t.due && t.due < TODAY);
   const gifts = giftsFor(p.name), ment = personMentions(p.name, 999), today = blocksFor(p, TODAY), bd = bdayIn(p);
   const box = (title, body, more) => body ? `<div class="box pbox"><div class="boxh row"><span>${title}</span>${more || ''}</div>${body}</div>` : '';
   const link = (a, v, l) => `<button class="lnk" data-a="${a}" data-v="${esc(v)}">${l}</button>`;
@@ -3121,12 +3121,33 @@ A.link = (v, el) => { const c = ctx(el), KINDS = [['Todos', 'To-do'], ['Events',
 A.careFor = (v, el) => { const c = ctx(el), r = c.t === 'GCal' ? CAL.find(x => x.id === c.id) : byId(c.t, c.id), date = c.date || (r.start && r.start.length >= 10 ? r.start.slice(0, 10) : r.date) || TODAY;
   const s = c.t === 'GCal' ? (r.allDay ? '' : r.start.slice(11)) : r.start, e = c.t === 'GCal' ? (r.allDay ? '' : r.end.slice(11)) : r.end;
   editForm('Childcare', null, { date, start: s || '08:00', end: e || '17:00', kids: r.kids || '', _link: [c.t, c.id] }); };
+// Deterministic successor IDs prevent retries from minting duplicate next occurrences.
+const repeatTodoParts = id => { const m = String(id).match(/^repeat-(.+)-(\d+)$/); return m ? { root: m[1], n: +m[2] } : { root: String(id), n: 0 }; };
+const repeatTodoId = (root, n) => n ? 'repeat-' + root + '-' + n : root;
+const repeatTodoNextId = id => { const p = repeatTodoParts(id); return repeatTodoId(p.root, p.n + 1); };
+const repeatTodoParentId = id => { const p = repeatTodoParts(id); return p.n ? repeatTodoId(p.root, p.n - 1) : ''; };
+// Keep future occurrences saved but dormant until their 15-day window.
+// If the previous occurrence was reopened, its successor stays dormant until it is completed again.
+function todoVisible(t, showFuture = false, today = TODAY) {
+  if (t.status === 'Done') return true;
+  const parentId = repeatTodoParentId(t.id), parent = parentId && byId('Todos', parentId);
+  if (parent && parent.status !== 'Done') return false;
+  return showFuture || !repParse(t.repeat) || !t.due || t.due <= addDays(today, 15);
+}
+function todoRepeatSuccessor(r, today = TODAY) {
+  const id = repeatTodoNextId(r.id);
+  if (!repParse(r.repeat) || byId('Todos', id)) return null;
+  let due = repNext(r.due || today, r.repeat), guard = 0;
+  while (due && due <= today && guard++ < 1000) due = repNext(due, r.repeat);
+  if (!due || due <= today) return null;
+  return { ...r, id, due, status: 'Open', doneOn: '', doneBy: '', created: '', addedBy: r.addedBy };
+}
 A.todoDone = async id => {
   let r = byId('Todos', id); if (!r) return; const done = r.status !== 'Done', pay = r.type === 'bill' || r.type === 'paycare', row = { id, status: done ? 'Done' : 'Open', doneOn: done ? TODAY : '', doneBy: done ? ME : '' }, ops = [];
+  if (!done && r.repeat && byId('Todos', repeatTodoNextId(id))?.status === 'Done') return toast('A later occurrence is already completed.');
   if (done && r.type === 'paycare') { const a = prompt('How much did you pay?', r.amount || ''); if (a === null) return; row.amount = a; const cid = (r.source || '').split(':')[1]; if (byId('Childcare', cid)) ops.push({ t: 'Childcare', row: { id: cid, paidAmount: a, paidOn: TODAY } }); }
   ops.push({ t: 'Todos', row, log: L(done ? 'todo_done' : 'todo_undo', `${done ? (pay ? 'paid' : 'checked off') : 'reopened'}: ${r.title}`, 'bills', { amount: pay ? row.amount || r.amount : '' }) });
-  if (done && r.repeat) { let due = repNext(r.due || TODAY, r.repeat), guard = 0; while (due && due <= TODAY && guard++ < 1000) due = repNext(due, r.repeat);
-    if (due) ops.push({ t: 'Todos', row: Object.assign({}, r, { id: nid(), due, status: 'Open', doneOn: '', doneBy: '', created: '', addedBy: r.addedBy }) }); }
+  if (done && r.repeat) { const next = todoRepeatSuccessor(r); if (next) ops.push({ t: 'Todos', row: next }); }
   if (done && (r.source || '').startsWith('upkeep:')) { const h = byId('HouseCards', r.source.slice(7)); if (h && +h.everyMonths) ops.push({ t: 'HouseCards', row: { id: h.id, nextDue: addMonths(h.nextDue && h.nextDue > TODAY ? h.nextDue : TODAY, +h.everyMonths) } }); }
   ops.push(done ? {t:'Settings',row:{id:'app|beta.doneAt|'+id,value:String(Date.now())}} : {t:'Settings',del:'app|beta.doneAt|'+id});
   if (await write(ops)) toast(done ? (pay ? 'Marked paid' : 'Done ✓') : 'Reopened');
@@ -3464,7 +3485,7 @@ const rideHTML = i => `<span class="ride">${ic('up', 13)}${esc(i.dropoff || 'not
 const WXI = (c, s) => ic(wxKind(c), s || 26);
 const WXW = { sun: 'Sunny', cloudsun: 'Some sun', cloud: 'Cloudy', fog: 'Fog', rain: 'Rain', snow: 'Snow', storm: 'Storms' };
 const uvWord = u => u < 3 ? 'low' : u < 6 ? 'moderate' : u < 8 ? 'high' : 'very high';
-const myTodos = () => S.Todos.filter(t => t.status !== 'Done' && (t.assignee === ME || !t.assignee));
+const myTodos = () => S.Todos.filter(t => t.status !== 'Done' && todoVisible(t) && (t.assignee === ME || !t.assignee));
 const todoRow = t => { const ty = typeOf(t), done = t.status === 'Done', late = !done && t.due && t.due < TODAY;
   return `<div class="li ${done ? 'done' : ''}"><button class="check ${done ? 'on' : ''}" data-a="todoDone" data-v="${t.id}" aria-label="Done">${done ? '✓' : ''}</button><div class="grow" data-a="open" data-t="Todos" data-id="${t.id}">
     <div class="row"><span class="ti"><span class="muted">${tyIcon(ty, 17)}</span> ${esc(t.title)}${aiMk('Todos', t.id)}</span>${t.amount ? `<span class="b">${money(t.amount)}</span>` : ''}</div>
@@ -4534,10 +4555,10 @@ function vRecipes() {
 }
 
 // ----- To-Do -----
-const TD = { tab: 'open', who: null, type: '', sort: 'date', menu: false };
+const TD = { tab: 'open', who: null, type: '', sort: 'date', menu: false, showFuture: false };
 function vTodo() {
   if (!TD.who) TD.who = [ME, ''];
-  const open = S.Todos.filter(t => t.status !== 'Done'), mine = myTodos(), doneAll = S.Todos.filter(t => t.status === 'Done'), done = TD.tab === 'done';
+  const open = S.Todos.filter(t => t.status !== 'Done' && todoVisible(t, TD.showFuture)), mine = myTodos(), doneAll = S.Todos.filter(t => t.status === 'Done'), done = TD.tab === 'done';
   let items = (done ? doneAll : open).filter(t => TD.who.includes(t.assignee) && (!TD.type || t.type === TD.type));
   items = done ? items.sort((a, b) => b.doneOn.localeCompare(a.doneOn)).slice(0, 60) : items.sort((a, b) => (TD.sort === 'type' ? a.type.localeCompare(b.type) : 0) || (a.due || '9').localeCompare(b.due || '9'));
   const WHO = [['Paul', 'Paul'], ['Shana', 'Shana'], ['', 'Unassigned']], whoDefault = TD.who.length === 2 && TD.who.includes(ME) && TD.who.includes('');
