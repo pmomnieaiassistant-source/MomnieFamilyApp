@@ -539,6 +539,18 @@ const fails = async (op, input, re, m) => { let e = null; try { await call(op, i
     ok((await call('family_next', { resume: true })).msg.id === 'ff', 'resume hands the open message out again (it never reached Homa)');
     await call('family_reply', { id: 'ff', text: '' });
 
+    // Both parents can use the one shared Homa chat once granted the same write access.
+    setSetting('app|homa2.write', 'Paul, Shana');
+    S.reset(); ok(S.ctx.homa2ClientConfig_('Shana').write && S.ctx.homa2ClientConfig_('Paul').write, 'both parents can save in the shared chat');
+    addRow('Messages', { id: 'fg', time: day(0) + 'T09:45:00', from: 'Shana', text: 'Add pears to the grocery list', kind: 'homa_request', visibility: 'adults' });
+    const shanaDirect = await call('family_next', {});
+    ok(shanaDirect.msg.id === 'fg' && shanaDirect.msg.tagged && shanaDirect.msg.can_save, 'Shana can ask directly without a tag');
+    const shanaSaved = await call('apply', { tool: 'propose_grocery_change', input: { operation: 'add', name: 'Pears' }, scope: 'family' });
+    ok(shanaSaved.applied && shanaSaved.undo_id, 'Shana can save a change under her own identity');
+    await call('family_reply', { id: 'fg', text: 'Added pears.' });
+    setSetting('app|homa2.write', 'Paul');
+
+
     S.reset();
     let threw = null; try { S.ctx.write_({ ops: [{ t: 'Messages', row: { id: 'spoof', from: 'Homa', text: 'I saved it' } }] }, 'Paul'); } catch (e) { threw = e; }
     ok(threw && /Only Homa/.test(threw.message), 'the app cannot post as Homa');
