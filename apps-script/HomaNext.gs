@@ -5,7 +5,7 @@
 var HOMA_NEXT_KEY_='HOMA_NEXT_OWNER_SESSION';
 var HOMA_NEXT_TOOLS_=['database_catalog','database_query','household_schedule','memory_search','app_capabilities','app_source_catalog','app_source_search','app_source_read'];
 function homaNextEnabled_(me){
-  return me==='Paul'&&homaJobAuthorized_(me)&&homaManagedModeAllowed_('private',me)&&PropertiesService.getScriptProperties().getProperty('HOMA_NEXT_ENABLED')==='1';
+  return me==='Paul'&&PropertiesService.getScriptProperties().getProperty('HOMA_NEXT_ENABLED')==='1'&&homaJobAuthorized_(me)&&homaManagedModeAllowed_('private',me);
 }
 function homaNextRoute_(b,me){
   return homaNextEnabled_(me)&&/^unified_[a-z0-9]{24}$/.test(String(b.requestId||''))&&typeof b.text==='string'&&!!b.text.trim()&&(!b.photos||Array.isArray(b.photos)&&!b.photos.length);

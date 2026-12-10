@@ -15,6 +15,7 @@ const SRC=[
   between(memory,'var HOMA_MEMORY_START_','function homaMemoryHistory_('),
   between(memory,'function homaMemorySearch_('),
   brain,
+  read('HomaNext.gs'),
   between(tools,'function homaToolCanEdit_(','function homaViewPhotos_('),
   between(tools,'function homaWebStatus_('),
   between(jobs,'function homaJobEligible_(','function homaJobEnsureTrigger_('),

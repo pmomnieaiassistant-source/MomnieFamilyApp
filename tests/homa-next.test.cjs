@@ -16,3 +16,27 @@ assert.equal(ctx.homaNextDispatch_({}, {name:'edit_task'}, []).error,'This opera
 assert.match(ctx.homaNextDispatch_({}, {name:'database_query',input:{table:'Contacts'}}, [{name:'database_query'}]).error,/not available/);
 assert.match(ctx.homaNextDispatch_({}, {name:'memory_search',input:{scope:'history'}}, [{name:'memory_search'}]).error,/not available/);
 console.log('Homa persistent conversation: 9 synthetic assertions passed.');
+
+let properties={HOMA_MANAGED_AGENT_ID:'agent_test'},checkpoint,session,history=[],sent=[],created=0;
+Object.assign(ctx,{
+  PropertiesService:{getScriptProperties:()=>({getProperty:k=>properties[k]||null,setProperty:(k,v)=>properties[k]=v,deleteProperty:k=>delete properties[k]})},
+  homaNextCheck_:()=>{},homaManagedState_:()=>({readOnly:true}),homaNextTools_:()=>[{type:'custom',name:'database_catalog'}],
+  homaManagedPrivateEnv_:()=> 'env_private',homaJobCheckpoint_:(_,cp)=>checkpoint=JSON.parse(JSON.stringify(cp)),homaJobBlank_:()=>({}),
+  homaManagedEvents_:()=>history,homaManagedApi_:(method,path,body)=>{
+    if(method==='post'&&path==='/sessions'){created++;session={id:'sesn_test',environment_id:'env_private',agent:{tools:body.agent.tools,mcp_servers:[],skills:[]},resources:[],vault_ids:[]};return session;}
+    if(method==='get'&&path==='/sessions/sesn_test')return session;
+    if(method==='post'&&path==='/sessions/sesn_test/events'){sent.push(body.events);history.push(...body.events);return {};}
+    throw Error('Unexpected mock request');
+  }
+});
+for(const [id,prompt,reply] of [['first','What is my schedule?','Your test schedule.'],['second','What about the next day?','Your follow-up schedule.']]){
+  const job={id,who:'Paul',text:prompt,today:'2026-12-09'};
+  assert.equal(ctx.homaNextRun_(job,{engine:'next',nextRound:0,calls:0}).paused,true);
+  history.push(answer(reply),idle);
+  assert.equal(ctx.homaNextRun_(job,checkpoint).summary,reply);
+  ctx.homaNextFinish_(job,checkpoint,'done');
+}
+assert.equal(created,1,'Follow-up must reuse the same managed session');
+assert.equal(sent.length,2,'Each user turn must be submitted once');
+assert.equal(properties.HOMA_NEXT_OWNER_SESSION,'sesn_test');
+console.log('Mocked two-turn managed conversation reuses one session and returns only the current reply.');
