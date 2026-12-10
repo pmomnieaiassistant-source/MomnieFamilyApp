@@ -305,6 +305,7 @@
   A.betaInfo=()=>sheet('<h2>About this chat</h2><p>'+esc(notice)+'</p><p>'+esc(memoryNotice)+'</p>'+(aiCanUse()?(memoryEnabled()?'<button class="btn gray sm" data-a="homaMemoryToggle" data-v="off">Pause learning from my messages</button>':'<button class="btn sm" data-a="homaMemoryToggle" data-v="on">Enable learning from my messages</button>'):'')+'<p class="small muted">To review or correct a memory, say “Homa, what do you remember about us?” or “Homa, forget that preference.”</p><p class="small muted">Homa may gently follow up on a recent unanswered question when conversation review is enabled. You can reply in the conversation; there is no separate checklist to manage. Hold a message to reply or copy it.</p><p class="small muted">Never share passwords or sensitive information here.</p><div class="actions"><button class="btn gray" data-a="homeOpen" data-v="ai">Homa settings</button></div>');
   A.betaReviewNow=()=>{if(nativeReviewEnabled()){reviewNativeSoon();toast('Conversation review requested');}else toast('Conversation review is off in the family Homa settings.');if(analyzerOn())scan(true);};
   async function scan(force=false) {
+    return;   // Close the Loop's AI review is retired (Paul, Dec 10 2026); questions are still tracked without it.
     if(!ME||B.scanning||B.busy||document.hidden||typingNow()||busy||outbox.length)return;
     if(!analyzerOn()){if(force)toast('The Assistant is off for you, so AI review is off.');return;}
     if(!analysisActive()){if(force)toast('AI review starts when a parent sends a message after the notice.');return;}
@@ -370,13 +371,13 @@
   const todayHomeOpen=A.homeOpen;A.homeOpen=k=>k==='betaTodaySettings'?sheet(todaySettingsHTML(),'b39-today-settings'):todayHomeOpen(k);
   // Today and Feed share the existing bottom navigation tab; preserve the native
   // activity stream, source posts, school stacks, filters and swipe actions.
-  const todayFeedTabs=()=>'<div class="b2-seg" role="group" aria-label="Today and Feed" style="margin:10px 14px 12px">'+[['today','Today'],['feed','Feed']].map(([k,l])=>'<button type="button" class="'+((B.todayMode||'today')===k?'on':'')+'" aria-pressed="'+((B.todayMode||'today')===k)+'" data-a="todayFeedMode" data-v="'+k+'">'+l+'</button>').join('')+'</div>';
-  A.todayFeedMode=k=>{if(!['today','feed'].includes(k))return;B.todayMode=k;FMENU=false;FABON=false;if(view!=='feed')navigateTab('feed',k);else{render();scrollToY(0);}};
+  // One page again (Paul, Dec 10 2026): the Today card on top, the family Feed below it.
+  const scrollToFeed=()=>{const go=()=>{const v=$('view'),f=document.getElementById('b2-feedpart');if(v&&f)scrollToY(f.getBoundingClientRect().top-v.getBoundingClientRect().top+v.scrollTop-8);};requestAnimationFrame(go);setTimeout(go,200);};
+  A.todayFeedMode=k=>{if(!['today','feed'].includes(k))return;FMENU=false;FABON=false;if(view!=='feed')navigateTab('feed');else render();if(k==='feed')scrollToFeed();else scrollToY(0);};
   vFeed=()=>{
     const f=parseHTML(original.feed()),hero=f.querySelector('.hero'),fab=f.querySelector('.fabwrap');
-    if(B.todayMode==='feed'){hero?.remove();return todayFeedTabs()+outer(f);}
 
-    if(!hero)return todayFeedTabs()+original.feed();
+    if(!hero)return original.feed();
     const out=document.createDocumentFragment(),children=[...hero.children],greeting=node('section','b2-greeting'),weather=node('section','b2-weather b2-surface'),rem=node('section','b2-section'),remBody=node('div','b2-surface b2-reminders'),plan=hero.querySelector('.plan');
     let mode='greet';
     for(const c of children){
@@ -394,7 +395,8 @@
     if(remBody.children.length){rem.append(node('div','b2-heading','<h2>Reminders</h2>'),remBody);out.append(rem);}
     if(plan&&(todayOn('plan')||todayOn('work'))){const p=node('section','b2-section b2-todayplan');const ph=plan.querySelector('.ph');if(ph){const heading=node('div','b2-heading');const title=ph.querySelector('span');heading.innerHTML='<h2>'+esc(title?.textContent||'Today’s plan')+'</h2>'+action('planDay','Planner ›',plan.dataset.v);p.append(heading);ph.remove();}plan.classList.add('b2-surface');if(!todayOn('plan'))plan.replaceChildren();const me=personOf(ME);if(me&&todayOn('work')){const home=workWhere(me,TODAY)==='home',working=worksOn(me,TODAY);const work=node('div','b36-worktoday','<div class="grow"><b>'+ic('building',16)+' Today’s work location</b><small>'+(!working?'Not scheduled to work today':home?'Working from home':'Working in the office')+'</small></div>'+ (working?wfhHTML(me,TODAY,{home}):action('workDay','Set work day',me.id+'|'+TODAY)));plan.prepend(work);}p.append(plan);out.append(p);}
     const foot=hero.querySelector('.aifoot');if(foot&&todayOn('ai'))out.append(foot);
-    return todayFeedTabs()+'<div class="b2-page b2-today">'+outer(out)+'</div>'+plusMenu(FEED_ADD().filter(x=>x[2]!=='fabGroc').map(x=>x[2]==='fabPost'?['Message','msg','fabPost']:x),'Add something');
+    hero.remove();fab?.remove();
+    return '<div class="b2-page b2-today">'+outer(out)+'</div><div id="b2-feedpart" class="b2-feedpart">'+outer(f)+'</div>'+plusMenu(FEED_ADD().filter(x=>x[2]!=='fabGroc').map(x=>x[2]==='fabPost'?['Message','msg','fabPost']:x),'Add something');
   };
   // Real calendar overview with a selected day's agenda, plus a full chronological agenda mode.
   const calItems=d=>{const hidden=pHidden(),items=itemsFor(d).filter(i=>pShown(i,hidden)).filter(i=>!B.person||i.people.includes(B.person)||B.person===i.dropoff||B.person===i.pickup).filter(i=>!B.ridesOnly||i.ride);if(B.ridesOnly){schoolRuns(d).filter(r=>!hidden.has('k:school:'+r.sid)&&(!r.kids.length||!r.kids.every(n=>hidden.has('p:'+n)))&&(!B.person||r.who===B.person||r.kids.includes(B.person))).forEach(r=>items.push({t:'SchoolRide',id:r.sid+'|'+d+'|'+r.kind,date:d,title:r.name+' '+RIDE_WORD[r.kind],sub:r.who||'Not assigned',start:r.time,end:'',color:'#64748b',people:r.kids,warn:!r.who}));items.sort((a,b)=>(a.start||'').localeCompare(b.start||''));}return items;};
@@ -677,7 +679,7 @@
   // Tab navigation is independent of the general click dispatcher and swipe suppression.
   const tabNames=new Set(['feed','planner','todo','meals','home']);
   function navigateTab(v,todayMode){
-    if(v==='feed'){B.todayMode=todayMode==='feed'?'feed':'today';FMENU=false;}
+    if(v==='feed'){FMENU=false;}
     if(v==='messages'){if(!ME){toast('Open your personal family login link first.');return;}chatPinned=true;return A.betaMessages();}
     if(!tabNames.has(v))return original.nav(v);
     const input=document.activeElement;if(input?.matches('#betaDraft,#h2Draft,[data-askdraft],[data-askans]'))input.blur();
