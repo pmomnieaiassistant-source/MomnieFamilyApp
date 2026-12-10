@@ -715,7 +715,7 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.64 · Dec 10, 2026';
+const APP_VERSION = '17.65 · Dec 10, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Notepad', 'NoteEdits', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -882,7 +882,7 @@ const mentionRe = () => mentionNames().length ? new RegExp('@(' + mentionNames()
 const mentionsIn = text => { const re = mentionRe(), out = new Set(); if (re) String(text || '').replace(re, (m, n) => { const p = personOf(n); if (p) out.add(p.name); return m; }); return [...out]; };
 /** Escapes text and turns @Name into a link to that person's page. */
 const withMentions = text => { const h = esc(text), re = mentionRe(); return re ? h.replace(re, (m, n) => { const p = personOf(n), c = !p && (S.Caretakers || []).find(x => String(x.name || '').toLowerCase() === n.toLowerCase()); return p ? `<a class="mention" data-a="person" data-v="${esc(p.name)}">@${esc(p.name)}</a>` : c ? `<span class="mention">@${esc(c.name)}</span>` : m; }) : h; };
-const nameLink = who => personOf(who) ? `<b class="plink" data-a="person" data-v="${esc(who)}">${esc(who)}</b>` : `<b>${esc(who)}</b>`;
+const nameLink = who => personOf(who) ? `<b class="plink" data-a="person" data-v="${esc(who)}">${esc(who)}</b>` : `<b>${esc(whoName(who))}</b>`;
 const taggedMe = (text, who) => who !== ME && mentionsIn(text).includes(ME);
 /** Messages and comments that tag someone, newest first. */
 const personMentions = (name, n) => S.Messages.filter(m => list(m.tags).includes(name) || mentionsIn(m.text).includes(name)).map(m => ({ time: m.time, who: m.from, text: m.text, open: ['Messages', m.id], kind: 'message' }))
@@ -894,8 +894,10 @@ const audMark = (names, label) => { const n = names ? names.filter(x => ADULTS.i
   return `<span class="audm" title="${esc(t)}" aria-label="${esc(t)}">${ic(me ? 'lock' : 'users', 12)}</span>`; };
 const msgAud = m => audMark(null, m.visibility === 'adults' ? 'Paul and Shana only' : 'Everyone sees this');
 const aiAv = () => `<span class="av aiav"><i>${ic('spark', 18)}</i></span>`;
+// The assistant's changes are stored under "Assistant" (older ones "AI assistant"); people know it as Homa.
+const whoName = w => w === 'Assistant' || w === 'AI assistant' ? 'Homa' : w;
 const avatar = who => who === 'App' ? `<span class="av"><i data-p="App">${ic('home', 16)}</i></span>`
-  : who === 'Assistant' ? aiAv()
+  : who === 'Assistant' || who === 'AI assistant' ? aiAv()
   : `<span class="av ${seenCls(who)}" ${ADULTS.includes(who) ? `data-seen="${esc(who)}"` : ''} ${personOf(who) ? `data-a="person" data-v="${esc(who)}"` : ''} style="background:${pcol(who)}"><i style="background:color-mix(in srgb, ${pcol(who)} 22%, var(--card));color:${pcol(who)}">${esc((who || '?').charAt(0))}</i></span>`;
 const whoDots = names => names.length ? `<span class="who">${names.map(n => `<i style="--pc:${pcol(n)}" title="${esc(n)}">${esc(n.slice(0, 2))}</i>`).join('')}</span>` : '';
 // Recipe ingredients are stored as "name (amount unit)", e.g. "chicken breast (1 lb)", so the Sheet and backend keep working.
@@ -2298,7 +2300,7 @@ function socialHTML(t, id) {
   const rs = rxs(t, id), cs = cmts(t, id), lk = linksOf(t, id);
   return photosHTML(t, id) + (lk.length ? `<h3>Linked</h3><div class="actions" style="margin-top:4px">${lk.map(([lt, lid, linkId]) => titleOf(lt, lid) ? `<button class="chip" data-a="open" data-t="${lt}" data-id="${esc(lid)}">${esc(titleOf(lt, lid))}</button>` : '').join('')}</div>` : '') +
     `<h3>Comments</h3><div class="pfoot" style="margin-top:2px">${rxButton(t, id)}</div>${rxPicker(t, id)}
-    <div style="margin-top:10px">${cs.map(c => c.system === 'photo' ? photoCmt(c) : c.system === '1' ? `<div class="cm sys">${esc(c.who)} ${esc(c.text)} · ${ago(c.time)}</div>` : `<div class="cm">${nameLink(c.who)} ${withMentions(c.text)} <span class="muted small">· ${ago(c.time)}</span></div>`).join('')}</div>
+    <div style="margin-top:10px">${cs.map(c => c.system === 'photo' ? photoCmt(c) : c.system === '1' ? `<div class="cm sys">${esc(whoName(c.who))} ${esc(c.text)} · ${ago(c.time)}</div>` : `<div class="cm">${nameLink(c.who)} ${withMentions(c.text)} <span class="muted small">· ${ago(c.time)}</span></div>`).join('')}</div>
     <div class="row" style="margin-top:8px"><input class="cin" placeholder="Add a comment"><button class="btn sm" data-a="comment">Send</button></div><label class="check-row small" style="margin-top:8px"><input type="checkbox" class="cnotify"> Notify the other person</label>`;
 }
 // ----- Person pages: a home screen for each family member, with its own tabs -----
@@ -2760,7 +2762,7 @@ function personPage(p) {
       ${flagLines(p)}<div class="pnow"><div class="lbl">Right now</div><div style="font-size:16px;font-weight:600">${esc(st.now)}</div>${st.next ? `<div class="small muted">${ic('clock', 13)} Next: ${esc(st.next)}</div>` : ''}</div></div>
     <div class="ptabs" role="tablist">${PTABS.map(([k, l]) => `<button role="tab" aria-selected="${PTAB === k}" class="${PTAB === k ? 'on' : ''}" data-a="ptab" data-v="${k}">${l}${k === 'todos' && open.length ? `<i class="${late.length ? 'bad' : ''}">${open.length}</i>` : k === 'mentions' && ment.length ? `<i>${ment.length}</i>` : ''}</button>`).join('')}</div>`;
   const tile = (k, n, l, sub, bad) => `<button class="ptile" data-a="ptab" data-v="${k}"><b class="${bad ? 'red' : ''}">${n}</b><span>${l}</span>${sub ? `<em class="${bad ? 'red' : ''}">${sub}</em>` : ''}</button>`;
-  const mentRow = x => `<div class="li plain" data-a="open" data-t="${x.open[0]}" data-id="${esc(x.open[1])}">${avatar(x.who)}<div class="grow"><div class="small muted">${esc(x.who)} · ${x.kind} · ${ago(x.time)}</div><div>${withMentions(x.text)}</div></div></div>`;
+  const mentRow = x => `<div class="li plain" data-a="open" data-t="${x.open[0]}" data-id="${esc(x.open[1])}">${avatar(x.who)}<div class="grow"><div class="small muted">${esc(whoName(x.who))} · ${x.kind} · ${ago(x.time)}</div><div>${withMentions(x.text)}</div></div></div>`;
   let body = '';
   if (PTAB === 'overview') {
     const daily = S.daily_items.filter(it => it.for_person === p.name && it.active !== '0' && dailySeen(it) && list(it.days).includes(DAYS[dowIdx(TODAY)]));
@@ -3094,7 +3096,7 @@ async function attachAll(t, id, files) { for (const f of files || []) await atta
 A.photoView = id => { const p = byId('Photos', id); if (!p) return;
   const d = sheet(() => { const q = byId('Photos', id); if (!q) return null; const ps = photosOf(q.table, q.ref), cv = coverOf(q.table, q.ref);
     const pic = isImg(q);
-    return `<h2>${esc(titleOf(q.table, q.ref) || (pic ? 'Photo' : 'File'))}</h2><div class="small muted">${pic ? '' : esc(fileName(q)) + ' · '}Added by ${esc(q.who)} · ${ago(q.time)}</div>${pic ? `<img class="phbig" src="${esc(photoSrc(q.fileId, 1600))}" alt="">` : `<iframe class="phprev" src="https://drive.google.com/file/d/${encodeURIComponent(q.fileId)}/preview" title="${esc(fileName(q))}"></iframe>`}${q.caption && q.caption !== q.name ? `<div class="kv">${esc(q.caption)}</div>` : ''}
+    return `<h2>${esc(titleOf(q.table, q.ref) || (pic ? 'Photo' : 'File'))}</h2><div class="small muted">${pic ? '' : esc(fileName(q)) + ' · '}Added by ${esc(whoName(q.who))} · ${ago(q.time)}</div>${pic ? `<img class="phbig" src="${esc(photoSrc(q.fileId, 1600))}" alt="">` : `<iframe class="phprev" src="https://drive.google.com/file/d/${encodeURIComponent(q.fileId)}/preview" title="${esc(fileName(q))}"></iframe>`}${q.caption && q.caption !== q.name ? `<div class="kv">${esc(q.caption)}</div>` : ''}
       <div class="actions">${pic ? '' : `<a class="btn sm" href="${esc(fileUrl(q))}" target="_blank" rel="noopener">${ic('file', 16)}Open in Drive</a>`}${q.table === 'Recipes' && ps.length > 1 && cv && cv.id !== q.id ? `<button class="btn gray sm" data-a="photoCover" data-v="${q.id}">${ic('image', 16)}Make cover</button>` : ''}<button class="btn gray sm" data-a="open" data-t="${q.table}" data-id="${esc(q.ref)}">${ic('chev', 16)}Open ${esc((NAMES[q.table] || 'card'))}</button><button class="btn danger sm" data-a="photoDel" data-v="${q.id}">${ic('trash', 16)}Delete</button></div>`; });
   d._ctx = { t: 'Photos', id }; };
 A.photoCover = id => { const p = byId('Photos', id); if (!p) return; write(photosOf(p.table, p.ref).map(x => ({ t: 'Photos', row: { id: x.id, cover: x.id === id ? '1' : '' } }))); };
@@ -4073,7 +4075,7 @@ A.askAnswer = async id => { const q = byId('ai_requests', id), answer = (ANS_DRA
 document.addEventListener('input', e => { const k = e.target.dataset && e.target.dataset.askans; if (k) ANS_DRAFT[k] = e.target.value; });
 
 function bundlePost(e) {
-  return `<div class="post">${avatar(e.who)}<div class="pbody"><div><b>${esc(e.who)}</b> made ${e.items.length} updates <span class="muted">· ${ago(e.items[0].time)}${audMark()}</span></div><div class="ptext" style="font-weight:400">` +
+  return `<div class="post">${avatar(e.who)}<div class="pbody"><div><b>${esc(whoName(e.who))}</b> made ${e.items.length} updates <span class="muted">· ${ago(e.items[0].time)}${audMark()}</span></div><div class="ptext" style="font-weight:400">` +
     e.items.map(x => { const a = x.a, ti = a.table && a.ref ? titleOf(a.table, a.ref) : ''; return `<div class="row" style="padding:3px 0" ${ti ? `data-a="open" data-t="${a.table}" data-id="${esc(a.ref)}"` : ''}><span>${esc(a.text)}</span>${ti ? '<span class="chev">›</span>' : ''}</div>`; }).join('') + '</div></div></div>';
 }
 /** The week's dinners as one post, read from the current menu: what's planned each night and which nights are still open. */
@@ -4083,7 +4085,7 @@ function dinnerPost(a) {
   const left = all.filter(m => m.date >= TODAY), ns = left.length ? left : all, open = left.filter(m => m.skipped !== '1' && !dish(m));
   const verb = ns.filter(m => dish(m) && m.skipped !== '1').length ? 'set dinner for ' : 'updated dinner for ';
   const line = m => `<div class="row" style="padding:2px 0" data-a="open" data-t="Menus" data-id="${esc(m.id)}"><span class="small b muted" style="width:38px">${m.day}</span><span class="grow">${m.skipped === '1' ? '<span class="muted">Skipped</span>' : dish(m) ? esc(dish(m)) : '<span class="muted">Open</span>'}</span></div>`;
-  return `<div class="post">${avatar(a.who)}<div class="pbody"><div><b>${esc(a.who)}</b> ${verb}${weekLow(wk, mondayOf(TODAY))} <span class="muted">· ${ago(a.time)}${audMark()}</span></div>
+  return `<div class="post">${avatar(a.who)}<div class="pbody"><div><b>${esc(whoName(a.who))}</b> ${verb}${weekLow(wk, mondayOf(TODAY))} <span class="muted">· ${ago(a.time)}${audMark()}</span></div>
     <div class="ptext" style="font-weight:400;margin-top:4px">${ns.map(line).join('')}</div>
     ${open.length ? `<div class="row" style="margin-top:8px;gap:8px"><span class="small grow">${esc(joinNames(open.map(m => DAYNAME[m.day])))} ${open.length === 1 ? 'is' : 'are'} still open.</span><button class="btn gray sm" data-a="dinPick" data-v="${wk}">Pick something</button></div>` : `<div class="small muted" style="margin-top:6px">${ic('check', 13)} Every night is planned.</div>`}</div></div>`;
 }
@@ -4102,9 +4104,9 @@ function actPost(a) {
   if (a.type === 'list') return listPost(a);
   if (String(a.subject || '').startsWith('dinners|')) return dinnerPost(a);
   if (a.table === 'Photos') { const p = byId('Photos', a.ref), ti = p ? titleOf(p.table, p.ref) : '';
-    if (p && !isImg(p)) return `<div class="post">${avatar(a.who)}<div class="pbody"><div><b>${esc(a.who)}</b> attached a file${ti ? ` to <b data-a="open" data-t="${p.table}" data-id="${esc(p.ref)}" style="cursor:pointer">${esc(ti)}</b>` : ''} <span class="muted">· ${ago(a.time)}${audMark()}</span></div>
+    if (p && !isImg(p)) return `<div class="post">${avatar(a.who)}<div class="pbody"><div><b>${esc(whoName(a.who))}</b> attached a file${ti ? ` to <b data-a="open" data-t="${p.table}" data-id="${esc(p.ref)}" style="cursor:pointer">${esc(ti)}</b>` : ''} <span class="muted">· ${ago(a.time)}${audMark()}</span></div>
       ${fileChip(p)}${postFoot(p.table, p.ref, '')}</div></div>`;
-    if (p) return `<div class="post" data-a="photoView" data-v="${p.id}">${avatar(a.who)}<div class="pbody"><div><b>${esc(a.who)}</b> added a photo${ti ? ` to <b>${esc(ti)}</b>` : ''} <span class="muted">· ${ago(a.time)}${audMark()}</span></div>
+    if (p) return `<div class="post" data-a="photoView" data-v="${p.id}">${avatar(a.who)}<div class="pbody"><div><b>${esc(whoName(a.who))}</b> added a photo${ti ? ` to <b>${esc(ti)}</b>` : ''} <span class="muted">· ${ago(a.time)}${audMark()}</span></div>
       <img class="phpost" src="${esc(photoSrc(p.fileId, 1200))}" alt="" loading="lazy">${postFoot(p.table, p.ref, '')}</div></div>`; }
   if (a.type === 'ai') { const aud = aiNoteFor(a), rule = String(a.ref || '').startsWith('rule:') ? byId('ai_rules', a.ref.slice(5)) : null;
     return `<div class="post">${aiAv()}<div class="pbody"><div><b>Homa</b> <span class="muted">· ${ago(a.time)}${audMark(aud)}</span></div>${rule ? `<div class="small muted" data-a="aiRuleEdit" data-v="${rule.id}" style="cursor:pointer">${ic('spark', 12)} Your rule: ${esc(rule.text.length > 70 ? rule.text.slice(0, 70) + '…' : rule.text)}</div>` : ''}<div class="ptext" style="font-weight:400">${aiCardText(a)}</div></div></div>`; }
@@ -4771,7 +4773,7 @@ const noteEditHTML = () => { const n = NOTE, cur = n.id && byId('Notepad', n.id)
     <label>Date</label><input id="npDate" type="date" value="${esc(n.date)}">
     <label>Notes</label><textarea id="npBody" class="np-body" rows="12" placeholder="Write anything…">${esc(n.body)}</textarea>
     <div class="actions"><button class="btn" data-a="noteSave">Save</button>${n.id ? `<button class="btn gray" data-a="noteDel">${ic('trash', 16)}Delete</button>` : ''}</div>
-    ${n.id ? `<h3>History</h3>` + (noteHist(n.id).map(e => `<div class="kv small"><span>${esc(e.who)} ${esc(e.what || 'edited')}</span>${esc(fmtDay(String(e.time).slice(0, 10)))}, ${esc(fmtT(String(e.time).slice(11, 16)))}</div>`).join('') || '<div class="small muted">No edits yet.</div>') : ''}`; };
+    ${n.id ? `<h3>History</h3>` + (noteHist(n.id).map(e => `<div class="kv small"><span>${esc(whoName(e.who))} ${esc(e.what || 'edited')}</span>${esc(fmtDay(String(e.time).slice(0, 10)))}, ${esc(fmtT(String(e.time).slice(11, 16)))}</div>`).join('') || '<div class="small muted">No edits yet.</div>') : ''}`; };
 const noteEdit = n => { NOTE = n; const d = sheet(noteEditHTML(), 'np-sheet'); const b = d.querySelector('#npBody'); const grow = () => { b.style.height = 'auto'; b.style.height = Math.max(220, b.scrollHeight + 4) + 'px'; }; b.addEventListener('input', grow); setTimeout(grow, 0); if (!n.id) setTimeout(() => d.querySelector('#npTitle').focus(), 50); };
 A.noteNew = () => noteEdit({ id: '', title: '', date: TODAY, body: '' });
 A.noteOpen = id => { const n = byId('Notepad', id); if (!n) return toast('That note is gone.'); noteEdit({ id: n.id, title: n.title || '', date: n.date || TODAY, body: n.body || '', base: n.updated || '' }); };
