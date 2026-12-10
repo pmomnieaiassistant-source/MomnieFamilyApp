@@ -1,6 +1,6 @@
 /**
  * Momnie Family app backend
- * Version 4.07 (2026-12-10)
+ * Version 4.08 (2026-12-10)
  *   4.07: Shared family chat with Homa (HomaGateway.gs), off until Settings app|homa2.family names the parents. Homa answers in the family chat as a third person; each message is answered once, the sender stays the requester (saving still needs app|homa2.write), private mode never reaches Homa, and the earlier Homa's chat paths pause while it is on.
  *   4.01: Close the Loop's AI review is retired (beta_conversation returns nothing); questions are still tracked in the app.
  *   4.00: Homa 2.0 gateway (HomaGateway.gs), off until Settings app|homa2.on names Paul. A Claude Managed Agent reached through the Vercel bridge reads household data and proposes changes through signed read and dry-run operations; a write guard makes the Sheet helpers refuse while it runs. While it is on for Paul, the earlier Homa's chat actions, hourly review and background jobs pause for him. See docs/HOMA-2.md.
