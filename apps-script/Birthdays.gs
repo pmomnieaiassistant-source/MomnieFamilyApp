@@ -49,7 +49,7 @@ function birthdaySetProfile_(t,p,date){
   if(!b){
     var candidates=rawRows_('Birthdays').filter(function(x){return !x.personId&&birthdayKey_(x.name)===birthdayKey_(name);});
     var profiles=birthdayProfiles_().filter(function(x){return birthdayKey_(x.name)===birthdayKey_(name);});
-    if(candidates.length===1&&profiles.length===1)b=candidates[0];
+    if(candidates.length===1&&profiles.length===1){b=candidates[0];if(!date){birthdayAttach_(t,p,b);return;}}
   }
   if(!b&&!date)return;
   if(!b)b=rawPut_('Birthdays',{id:'birthday-'+t+'-'+p.id,name:name,date:date,personTable:t,personId:p.id});
@@ -118,6 +118,7 @@ function birthdayMigrationOnce_(){
   var lock=LockService.getScriptLock();lock.waitLock(25000);
   try{
     if(prop.getProperty(key)==='1')return;
+    ['Birthdays'].concat(BIRTHDAY_PROFILES_).forEach(function(t){delete _cache[t];});
     var profiles=birthdayProfiles_(),conflicts=[];
     // Link unique standalone matches before creating rows from the old profile dates.
     rawRows_('Birthdays').slice().forEach(function(b){
@@ -140,14 +141,13 @@ function birthdayMigrationOnce_(){
         if(b.date!==p.birthday){conflicts.push(p.id);return;}
         birthdayAttach_(x.t,p,b);return;
       }
-      try{
-        var date=birthdayDate_(p.birthday);
-        b=rawPut_('Birthdays',{id:'birthday-'+x.t+'-'+p.id,name:x.name,date:date,personTable:x.t,personId:p.id});
-        birthdayAttach_(x.t,p,b);
-      }catch(e){conflicts.push(p.id);}
+      var date;try{date=birthdayDate_(p.birthday);}catch(e){conflicts.push(p.id);return;}
+      b=rawPut_('Birthdays',{id:'birthday-'+x.t+'-'+p.id,name:x.name,date:date,personTable:x.t,personId:p.id});
+      birthdayAttach_(x.t,p,b);
     });
     // A conflict remains in the source column for human review. Migration does not erase disputed dates.
+    SpreadsheetApp.flush();
     prop.setProperty('BIRTHDAY_CANONICAL_CONFLICTS',JSON.stringify(conflicts));
-    prop.setProperty(key,'1');birthdayDirty_();bumpVer_(true);
+    birthdayDirty_();bumpVer_(true);prop.setProperty(key,'1');
   }finally{lock.releaseLock();}
 }
