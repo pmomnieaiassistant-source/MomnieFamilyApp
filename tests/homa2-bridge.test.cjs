@@ -336,6 +336,10 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
   GW.calls.length = 0; GW.answer = op => (op === 'undo' ? { undone: true, summary: 'Undid: Moved the dentist' } : { op });
   const undone = (await ctl({ op: 'undo', undo_id: 'abc123def456' })).json();
   ok(undone.undone === true && GW.calls.length === 1 && GW.calls[0].op === 'undo' && GW.calls[0].input.undo_id === 'abc123def456' && GW.calls[0].input.scope === 'main', 'Undo on a change card asks the gateway to undo it in Paul\'s conversation');
+  GW.calls.length = 0; GW.answer = op => ({ op, deleted: op === 'delete_approve', cancelled: op === 'delete_cancel' });
+  const appr = (await ctl({ op: 'approve_delete', approval_id: 'abc123def456' })).json();
+  const keep = (await ctl({ op: 'cancel_delete', approval_id: 'abc123def456' })).json();
+  ok(appr.deleted && keep.cancelled && GW.calls.map(c => c.op).join() === 'delete_approve,delete_cancel' && GW.calls.every(c => c.input.approval_id === 'abc123def456' && c.input.scope === 'main'), 'Approve and Keep it on a delete card reach the gateway as Paul\'s own taps');
   GW.answer = null;
   ok((await ctl({ op: 'new' })).statusCode === 400 && !S1.archived_at, 'Paul\'s real conversation cannot be reset from the API');
 
@@ -368,12 +372,14 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
   ok(init.result.protocolVersion === '2025-06-18' && init.result.capabilities.tools, 'MCP initialize works');
   ok((await mcp({ jsonrpc: '2.0', method: 'notifications/initialized' })).statusCode === 202, 'notifications are accepted');
   const list = (await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).json().result.tools;
-  const CHANGE = ['add_record', 'change_event', 'change_task', 'complete_task', 'change_dinner', 'change_groceries', 'change_checklist', 'change_address_book', 'undo_change'];
-  ok(list.length === 20 && list.every(t => /^(household_|database_|mailing_|view_|memory_|app_)/.test(t.name) || CHANGE.includes(t.name)), 'twenty tools: reads, eight change tools and undo');
+  const CHANGE = ['add_record', 'change_event', 'change_task', 'complete_task', 'change_dinner', 'change_groceries', 'change_checklist', 'change_address_book', 'delete_record', 'undo_change'];
+  ok(list.length === 21 && list.every(t => /^(household_|database_|mailing_|view_|memory_|app_)/.test(t.name) || CHANGE.includes(t.name)), 'twenty-one tools: reads, eight change tools, delete requests and undo');
   ok(list.filter(t => CHANGE.includes(t.name)).every(t => !t.annotations.readOnlyHint) && list.filter(t => !CHANGE.includes(t.name)).every(t => t.annotations.readOnlyHint), 'change tools are marked as changes; everything else is marked read-only');
-  ok(list.filter(t => CHANGE.includes(t.name) && t.name !== 'undo_change').every(t => /applied: true/.test(t.description) && /dry_run/.test(t.description)), 'change tools say how to tell a saved change from a dry run');
-  ok(list.every(t => t.annotations.destructiveHint === false && t.inputSchema.type === 'object'), 'no tool is destructive');
-  const ALLOWED = ['briefing', 'catalog', 'query', 'query_many', 'schedule', 'mailing_history', 'view_photos', 'memory_search', 'apply', 'create', 'undo'];
+  ok(list.filter(t => CHANGE.includes(t.name) && !['undo_change', 'delete_record'].includes(t.name)).every(t => /applied: true/.test(t.description) && /dry_run/.test(t.description)), 'change tools say how to tell a saved change from a dry run');
+  ok(list.every(t => t.annotations.destructiveHint === (t.name === 'delete_record') && t.inputSchema.type === 'object'), 'only the delete request is marked destructive');
+  const delTool = list.find(t => t.name === 'delete_record');
+  ok(/Nothing is deleted by this call/.test(delTool.description) && /Approve/.test(delTool.description) && !delTool.inputSchema.properties.table.enum.some(x => ['Settings', 'PrivateMessages', 'Activities', 'Households', 'Contacts', 'gifts'].includes(x)), 'delete_record only asks, and only for ordinary household tables');
+  const ALLOWED = ['briefing', 'catalog', 'query', 'query_many', 'schedule', 'mailing_history', 'view_photos', 'memory_search', 'apply', 'create', 'undo', 'complete', 'delete_request'];
   GW.calls.length = 0; GW.answer = op => ({ op });
   const sample = { household_briefing: {}, database_catalog: {}, database_query: { table: 'Events' }, database_query_many: { queries: [{ table: 'Todos' }] }, household_schedule: { start: '2026-12-10' },
     mailing_history: { names: ['Grout'] }, view_photos: { table: 'Events', ref: 'e1' }, memory_search: { query: 'tacos' }, app_guide: {}, app_source_search: { query: 'schoolRuns_' }, app_source_read: { path: 'homa2.js', start_line: 1 } };
@@ -382,8 +388,9 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
     ok(out.result && Array.isArray(out.result.content), 'tool ' + t.name + ' answers');
   }
   ok(GW.calls.length >= 16 && GW.calls.every(c => ALLOWED.includes(c.op)), 'tools only reach the gateway\'s read, change and undo operations (' + [...new Set(GW.calls.map(c => c.op))].join(', ') + ')');
-  ok(GW.calls.filter(c => c.op === 'apply').map(c => c.input.tool).sort().join() === ['propose_checklist_edit', 'propose_contacts_and_mailing', 'propose_dinner_edit', 'propose_event_edit', 'propose_grocery_change', 'propose_task_completion', 'propose_task_edit'].join(), 'each change tool asks the gateway for its own staged change');
-  ok(GW.calls.filter(c => ['apply', 'create', 'undo'].includes(c.op)).every(c => c.input.scope === 'eval'), 'with the test token every change is marked as a test (the gateway never saves those)');
+  ok(GW.calls.filter(c => c.op === 'apply').map(c => c.input.tool).sort().join() === ['propose_checklist_edit', 'propose_contacts_and_mailing', 'propose_dinner_edit', 'propose_event_edit', 'propose_grocery_change', 'propose_task_edit'].join(), 'each change tool asks the gateway for its own staged change');
+  ok(!GW.calls.some(c => /approve|cancel/.test(c.op)), 'no tool can approve a delete');
+  ok(GW.calls.filter(c => ['apply', 'create', 'undo', 'complete', 'delete_request'].includes(c.op)).every(c => c.input.scope === 'eval'), 'with the test token every change is marked as a test (the gateway never saves those)');
   GW.calls.length = 0;
   await mcp({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'change_groceries', arguments: { operation: 'add', name: 'Oat milk' } } }, config.mcpToken('main'));
   ok(GW.calls.length === 1 && GW.calls[0].op === 'apply' && GW.calls[0].input.scope === 'main', 'with Paul\'s token a change is sent as Paul\'s (the gateway then checks the write switch)');
@@ -460,6 +467,8 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
   ok(dryCard && dryCard.saved === false && /Nothing was saved/.test(dryCard.reason) && !dryCard.undo_id, 'dry runs become "not saved" cards with the reason');
   const undoCard = events.proposalFrom('undo_change', [{ type: 'text', text: JSON.stringify({ undone: true, summary: 'Undid: Moved the dentist' }) }]);
   ok(undoCard && undoCard.undone === true && /Undid/.test(undoCard.description), 'an undo becomes an "Undone" card');
+  const askCard = events.proposalFrom('delete_record', [{ type: 'text', text: JSON.stringify({ pending_approval: true, applied: false, approval_id: 'abc123def456', description: 'Delete the event "Tree lighting".', changes: [{ table: 'Events', id: 'e2', action: 'delete', before: { title: 'Tree lighting' }, after: null }] }) }]);
+  ok(askCard && askCard.pending === true && askCard.approval_id === 'abc123def456' && askCard.saved === false && askCard.changes[0].action === 'delete', 'a delete request becomes an Approve / Keep it card');
   ok(/Gift ideas/.test(prompt.SYSTEM) && /never/i.test(prompt.SYSTEM) && prompt.MEMORY_INSTRUCTIONS.length <= 4096, 'the instructions cover privacy and fit the memory store limits');
 
   for (const x of A.sessions) A.closeStreams(x.id);          // background watchers still following a turn hand over (and fail fast offline)

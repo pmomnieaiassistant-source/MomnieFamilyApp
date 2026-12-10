@@ -11,7 +11,13 @@
  *     the Settings row app|homa2.write names the person and the call comes from Paul's own conversation
  *     (scope main; test conversations always dry-run). The guard is lifted for that one commit, under the
  *     script lock, through the same commit functions and app write path as before, with a Feed entry and an
- *     undo copy (6 hours). Nothing is ever deleted except a record Homa itself created, by Undo.
+ *     undo copy (6 hours).
+ *   - Bills (4.03): complete marks any to-do done the way the app's Mark paid / Mark done does (paid amount,
+ *     the next copy of a repeating to-do, upkeep dates, childcare pay), with undo.
+ *   - Deletes (4.03, Paul's call Dec 10 2026: deleting needs his approval): delete_request only checks the
+ *     record and holds the deletion for 24 hours. Nothing is deleted until Paul taps Approve in the app, which
+ *     reaches delete_approve through the bridge's control endpoint with his app token; the agent has no tool
+ *     for that operation. An approved delete can be undone for 6 hours.
  *   - The same privacy rules as before (homaToolPolicy_, HOMA_READ_FIELDS_): no PrivateMessages, no items
  *     one parent keeps private, no passcodes, keys or push tokens (Settings is allowlisted).
  *   - Paul only while Homa 2.0 is being tested (HOMA2_USERS_). Turn it on or off with the Settings row
@@ -131,6 +137,10 @@ function homa2Op_(op, input) {
       case 'apply': return homa2Apply_(me, input);
       case 'create': return homa2Create_(me, input);
       case 'undo': return homa2Undo_(me, input);
+      case 'complete': return homa2Complete_(me, input);
+      case 'delete_request': return homa2DeleteRequest_(me, input);
+      case 'delete_approve': return homa2DeleteApprove_(me, input);
+      case 'delete_cancel': return homa2DeleteCancel_(me, input);
       case 'tool_schemas': return homa2ToolSchemas_(me);
       case 'memory_export': return homa2MemoryExport_(homa2State_(me));
       case 'fingerprint': return homa2Fingerprint_();
@@ -275,12 +285,17 @@ function homa2Undo_(me, input) {
   var u = JSON.parse(raw);
   u.ops.forEach(function (o) {
     var cur = get_(o.t, o.id);
+    if (o.deleted) { if (cur) throw Error('That record is back already, so nothing was undone.'); return; }
     if (!cur) throw Error('That record is no longer there, so nothing was undone.');
     Object.keys(o.after).forEach(function (k) { if (k !== 'id' && String(cur[k] == null ? '' : cur[k]) !== String(o.after[k])) throw Error('That record has changed since Homa saved it, so nothing was undone. Check it in the app.'); });
   });
   homa2Commit_(me, function () {
     u.ops.slice().reverse().forEach(function (o) {
-      if (o.before) {
+      if (o.deleted) {
+        // A deleted record comes back as it was. Its calendar copy was removed, so an event gets a new one.
+        var back = Object.assign({}, o.before, { id: o.id }); if (o.t === 'Events') back.gcalId = '';
+        write_({ ops: [{ t: o.t, row: back }] }, me);
+      } else if (o.before) {
         write_({ ops: [{ t: o.t, row: Object.assign({}, o.before, { id: o.id }) }] }, me);
         if (o.t === 'Todos' && o.before.status !== undefined && o.before.status !== 'Done' && get_('Settings', 'app|beta.doneAt|' + o.id)) del_('Settings', 'app|beta.doneAt|' + o.id);
       } else write_({ ops: [{ t: o.t, del: o.id }] }, me);
@@ -362,4 +377,138 @@ function homa2Fingerprint_() {
     out[name] = { rows: Math.max(0, v.length - 1), hash: h.slice(0, 16) }; all.push(name + ':' + h);
   });
   return { tables: out, combined: homa2Sha_(all.sort().join('|')).slice(0, 24), at: now_() };
+}
+
+// ---------- Completing any to-do, bills included (4.03) ----------
+// The same steps as the app's Mark paid / Mark done (index.html A.todoDone): paid amount, the next copy of a
+// repeating to-do, the next date of an upkeep card, and the amount paid on a childcare job.
+function homa2AddMonths_(d, n) {
+  var p = String(d).split('-').map(Number), x = new Date(Date.UTC(p[0], p[1] - 1 + n, p[2]));
+  return x.toISOString().slice(0, 10);
+}
+function homa2RepNext_(d, r) {
+  var old = { daily: '1 day', weekly: '1 week', monthly: '1 month', yearly: '1 year' };
+  var m = String(old[r] || r || '').trim().toLowerCase().match(/^(\d+)\s*(day|week|month|year)s?$/);
+  if (!m || !(+m[1] > 0)) return '';
+  var n = +m[1];
+  return m[2] === 'day' ? addDays_(d, n) : m[2] === 'week' ? addDays_(d, 7 * n) : homa2AddMonths_(d, m[2] === 'month' ? n : 12 * n);
+}
+function homa2Complete_(me, input) {
+  var state = homa2State_(me, true), id = String(input.task_id || ''), r = homaToolTarget_(state, 'Todos', id, 'task_status');
+  if (r.type === 'question') throw Error('Questions are answered in the app.');
+  if (typeof input.done !== 'boolean') throw Error('Specify done: true or false.');
+  var done = input.done, pay = r.type === 'bill' || r.type === 'paycare', t = today_();
+  if ((r.status === 'Done') === done) throw Error('Already set that way.');
+  var patch = { status: done ? 'Done' : 'Open', doneOn: done ? t : '', doneBy: done ? me : '' }, ops = [], extra = [];
+  if (done && input.amount_paid != null && input.amount_paid !== '') {
+    var a = String(input.amount_paid).replace(/[$,\s]/g, '');
+    if (!/^\d{1,7}(\.\d{1,2})?$/.test(a)) throw Error('amount_paid must be a number such as 125.40.');
+    if (!pay) throw Error('Only bills and payments take an amount.');
+    patch.amount = a;
+  }
+  if (done && r.type === 'paycare') {
+    if (patch.amount == null) { if (!r.amount) throw Error('Ask Paul how much he paid, then pass amount_paid.'); patch.amount = String(r.amount); }
+    var cid = String(r.source || '').split(':')[1], cc = cid && get_('Childcare', cid);
+    if (cc) extra.push({ t: 'Childcare', before: cc, patch: { paidAmount: patch.amount, paidOn: t } });
+  }
+  var next = null;
+  if (done && r.repeat) {
+    var due = homa2RepNext_(r.due || t, r.repeat), guard = 0;
+    while (due && due <= t && guard++ < 1000) due = homa2RepNext_(due, r.repeat);
+    if (due) {
+      next = {}; Object.keys(r).forEach(function (k) { if (k.charAt(0) !== '_') next[k] = r[k] == null ? '' : String(r[k]); });
+      Object.assign(next, { id: id_(), due: due, status: 'Open', doneOn: '', doneBy: '', created: '' });
+    }
+  }
+  if (done && String(r.source || '').indexOf('upkeep:') === 0) {
+    var h = get_('HouseCards', String(r.source).slice(7));
+    if (h && +h.everyMonths) extra.push({ t: 'HouseCards', before: h, patch: { nextDue: homa2AddMonths_(h.nextDue && h.nextDue > t ? h.nextDue : t, +h.everyMonths) } });
+  }
+  var amt = patch.amount != null ? patch.amount : r.amount;
+  var desc = (done ? (pay ? 'Marked paid: ' : 'Completed: ') : 'Reopened: ') + homaCell_(r.title, 120) + (done && pay && amt ? ' ($' + amt + ')' : '') +
+    (next ? '. Next one due ' + next.due : '') + '.';
+  var keys = Object.keys(patch), pick = function (row, ks) { var o = {}; ks.forEach(function (k) { o[k] = row ? homaCell_(row[k] == null ? '' : row[k], 300) : ''; }); return o; };
+  var changes = [{ table: 'Todos', id: r.id, action: 'update', before: pick(r, keys), after: pick(patch, keys) }];
+  extra.forEach(function (x) { var ks = Object.keys(x.patch); changes.push({ table: x.t, id: x.before.id, action: 'update', before: pick(x.before, ks), after: pick(x.patch, ks) }); });
+  if (next) changes.push({ table: 'Todos', id: next.id, action: 'create', before: null, after: pick(next, ['title', 'due', 'amount', 'repeat']) });
+  var result = { proposal: 'complete_task', description: desc, changes: changes }, why = homa2NotSaved_(me, input);
+  if (why) return homa2DryRun_(result, why);
+  var undo = [{ t: 'Todos', id: r.id, before: homa2Raw_(r, keys), after: homa2Raw_(patch, keys) }];
+  extra.forEach(function (x) { var ks = Object.keys(x.patch); undo.push({ t: x.t, id: x.before.id, before: homa2Raw_(x.before, ks), after: homa2Raw_(x.patch, ks) }); });
+  if (next) undo.push({ t: 'Todos', id: next.id, before: null, after: homa2Raw_(next, ['title', 'due', 'status']) });
+  var c = homa2Commit_(me, function () {
+    var cur = get_('Todos', r.id);
+    if (!cur || String(cur.status || '') !== String(r.status || '')) throw Error('That task changed while I was working. Nothing was saved; ask again.');
+    var w = [{ t: 'Todos', row: Object.assign({ id: r.id }, patch) }];
+    extra.forEach(function (x) { w.push({ t: x.t, row: Object.assign({ id: x.before.id }, x.patch) }); });
+    if (next) w.push({ t: 'Todos', row: next });
+    write_({ ops: w }, me);
+    if (done) put_('Settings', { id: 'app|beta.doneAt|' + r.id, value: String(Date.now()) });
+    else if (get_('Settings', 'app|beta.doneAt|' + r.id)) del_('Settings', 'app|beta.doneAt|' + r.id);
+    try { homaOpsAudit_(state, { table: 'Todos', id: r.id, patch: patch }, desc); log_('Assistant', { type: 'homa_edit', text: desc, cat: pay ? 'bills' : 'convo', amount: done && pay ? amt || '' : '', table: 'Todos', ref: r.id }); } catch (e) {}
+    return { summary: desc };
+  }, undo, desc);
+  return Object.assign({ applied: true, saved: true }, result, { summary: desc, undo_id: c.undo_id,
+    note: 'SAVED. Tell Paul in one short line what you marked; he can tap Undo on the change card (or ask you to undo it) for the next 6 hours.' });
+}
+
+// ---------- Deleting, only with Paul's approval (4.03) ----------
+// Homa asks; the app shows the record with Approve and Keep it. Only the app's Approve (control endpoint, Paul's
+// app token) reaches delete_approve. Linked rows go too, as in the app (Links, open to-dos made for childcare or
+// a camp). Records with photos, activities, the address book, mailings, gift ideas and Settings are not deletable here.
+var HOMA2_DELETABLE_ = ['Todos', 'Events', 'Lists', 'Notepad', 'Birthdays', 'Vacations', 'Childcare', 'Camps', 'HouseCards', 'Recipes', 'Annuals'];
+var HOMA2_DEL_S_ = 24 * 3600;
+function homa2Whole_(row) { var o = {}; Object.keys(row || {}).forEach(function (k) { if (k.charAt(0) !== '_') o[k] = row[k] == null ? '' : String(row[k]); }); return o; }
+function homa2DeletePlan_(me, input) {
+  var t = String(input.table || ''), id = String(input.id || '');
+  if (HOMA2_DELETABLE_.indexOf(t) < 0) throw Error('Homa can ask to delete records in: ' + HOMA2_DELETABLE_.join(', ') + '. Anything else is deleted in the app.');
+  var state = homa2State_(me), r = get_(t, id);
+  if (!r || !state.visible(t, r)) throw Error('No such record. Query it first and use its id.');
+  if (t === 'Todos' && r.type === 'question') throw Error('Questions are handled in the app.');
+  if (t === 'Events' && (r.proposal === 'pending' || r.counter)) throw Error('Pending event proposals are handled in Planner.');
+  if (t === 'Events' && r.gcalId) { var e = gcalEvent_(r.gcalId); if (e && e.isRecurringEvent()) throw Error('This event is linked to a repeating calendar series. Delete it in Planner.'); }
+  if (rows_('Photos').some(function (p) { return p.table === t && p.ref === id; })) throw Error('This record has photos saved on it. Delete it in the app so the photos are handled too.');
+  var go = [{ t: t, row: r }];
+  if (t === 'Childcare') rows_('Todos').forEach(function (x) { if (x.source === 'findcare:' + id && x.status !== 'Done') go.push({ t: 'Todos', row: x }); });
+  if (t === 'Camps') rows_('Todos').forEach(function (x) { if (String(x.source || '').indexOf('camp:' + id + ':') === 0 && x.status !== 'Done') go.push({ t: 'Todos', row: x }); });
+  rows_('Links').forEach(function (l) { if ((l.aTable === t && l.aRef === id) || (l.bTable === t && l.bRef === id)) go.push({ t: 'Links', row: l }); });
+  var title = homaCell_(r.title || r.name || r.date || id, 120);
+  var when = t === 'Events' ? ' on ' + r.date + (r.start ? ' at ' + r.start : '') : t === 'Todos' && r.due ? ' (due ' + r.due + ')' : '';
+  var kind = { Todos: r.type === 'bill' ? 'bill' : 'to-do', Events: 'event', Lists: 'list', Notepad: 'note', Birthdays: 'birthday', Vacations: 'trip', Childcare: 'childcare request', Camps: 'camp', HouseCards: 'house card', Recipes: 'recipe', Annuals: 'tradition' }[t];
+  var others = go.length - 1 - go.filter(function (g) { return g.t === 'Links'; }).length;
+  var desc = 'Delete the ' + kind + ' "' + title + '"' + when + (others ? ', and ' + others + ' open to-do' + (others > 1 ? 's' : '') + ' made for it' : '') + '.';
+  var show = {}; ['title', 'name', 'type', 'amount', 'date', 'start', 'end', 'due', 'from', 'to', 'location', 'assignee', 'notes'].forEach(function (k) { if (r[k]) show[k] = homaCell_(r[k], 300); });
+  return { t: t, id: id, go: go, desc: desc, result: { proposal: 'delete_record', description: desc, changes: [{ table: t, id: id, action: 'delete', before: show, after: null }] } };
+}
+function homa2DeleteRequest_(me, input) {
+  var p = homa2DeletePlan_(me, input), why = homa2NotSaved_(me, input);
+  if (why) return homa2DryRun_(p.result, why.replace('Nothing was saved', 'Nothing was deleted'));
+  var aid = (id_() + id_()).replace(/[^a-z0-9]/gi, '');
+  CacheService.getScriptCache().put('homa2|del|' + aid, JSON.stringify({ me: me, t: p.t, id: p.id, desc: p.desc, rows: p.go.map(function (g) { return { t: g.t, row: homa2Whole_(g.row) }; }) }), HOMA2_DEL_S_);
+  return Object.assign({ pending_approval: true, applied: false }, p.result, { approval_id: aid,
+    note: 'NOT DELETED YET. Paul must tap Approve on the card in the app (within 24 hours). Tell him in one short line what will be deleted and to tap Approve. You cannot approve it yourself.' });
+}
+function homa2DeleteApprove_(me, input) {
+  if (input.scope !== 'main' || !homa2WriteOn_(me)) throw Error('Deleting is switched off for Homa right now.');
+  var aid = String(input.approval_id || ''), cache = CacheService.getScriptCache(), raw = /^[a-z0-9]{8,64}$/i.test(aid) ? cache.get('homa2|del|' + aid) : null;
+  if (!raw) throw Error('This request has expired or was already handled. Nothing was deleted.');
+  var d = JSON.parse(raw);
+  d.rows.forEach(function (g) {
+    var cur = get_(g.t, g.row.id);
+    if (!cur) throw Error('That record is already gone.');
+    var now = homa2Whole_(cur);
+    if (Object.keys(g.row).some(function (k) { return String(now[k] == null ? '' : now[k]) !== g.row[k]; })) throw Error('That record has changed since Homa asked. Nothing was deleted; ask Homa again.');
+  });
+  var c = homa2Commit_(me, function () {
+    write_({ ops: d.rows.map(function (g) { return { t: g.t, del: g.row.id }; }) }, me);
+    if (d.t === 'Todos' && get_('Settings', 'app|beta.doneAt|' + d.id)) del_('Settings', 'app|beta.doneAt|' + d.id);
+    try { homaOpsAudit_(homa2State_(me), { table: d.t, id: d.id, patch: { deleted: '1' } }, d.desc); log_('Assistant', { type: 'homa_edit', text: 'Deleted with Paul\'s approval: ' + d.desc.replace(/^Delete /, ''), cat: 'convo', table: d.t, ref: d.id }); } catch (e) {}
+  }, d.rows.map(function (g) { return { t: g.t, id: g.row.id, before: g.row, after: {}, deleted: true }; }), 'Deleted: ' + d.desc.replace(/^Delete /, ''));
+  cache.remove('homa2|del|' + aid);
+  return { deleted: true, approval_id: aid, undo_id: c.undo_id, summary: 'Deleted ' + d.desc.replace(/^Delete /, '') };
+}
+function homa2DeleteCancel_(me, input) {
+  var aid = String(input.approval_id || '');
+  if (/^[a-z0-9]{8,64}$/i.test(aid)) CacheService.getScriptCache().remove('homa2|del|' + aid);
+  return { cancelled: true, approval_id: aid, summary: 'Kept it. Nothing was deleted.' };
 }

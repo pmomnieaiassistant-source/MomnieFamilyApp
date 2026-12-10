@@ -1,5 +1,5 @@
 'use strict';
-// POST /api/homa/control  { op: status | stop | continue | seen | undo | new(tests only), conv?, at?, undo_id? }
+// POST /api/homa/control  { op: status | stop | continue | seen | undo | approve_delete | cancel_delete | new(tests only), conv?, at?, undo_id?, approval_id? }
 const { handler, readJson, send } = require('../../lib/homa2/http');
 const session = require('../../lib/homa2/session');
 
