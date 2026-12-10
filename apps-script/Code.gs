@@ -1,6 +1,6 @@
 /**
  * Momnie Family app backend
- * Version 4.03 (2026-12-10)
+ * Version 4.04 (2026-12-10)
  *   4.01: Close the Loop's AI review is retired (beta_conversation returns nothing); questions are still tracked in the app.
  *   4.00: Homa 2.0 gateway (HomaGateway.gs), off until Settings app|homa2.on names Paul. A Claude Managed Agent reached through the Vercel bridge reads household data and proposes changes through signed read and dry-run operations; a write guard makes the Sheet helpers refuse while it runs. While it is on for Paul, the earlier Homa's chat actions, hourly review and background jobs pause for him. See docs/HOMA-2.md.
  *   3.98: Homa decides for itself how to handle each message (HomaBrain.gs): a fast triage picks question/change/research, how much thinking it needs (quick to deep, which picks the model and effort), background or not, and web or not; the word rules are the fallback. Homa can raise its own level mid-task (think_harder), open specific web pages (web fetch), learns lasting preferences and decisions on its own (learn_preference and an AI hourly review), and no longer edits its instructions mid-task.
@@ -987,12 +987,29 @@ function quiet_(p) {
 function homaNotificationHidden_(to,title,body) {
   return homaChatHidden_(to)&&(/^(?:urgent:\s*)?(?:homa\b|assistant\b|ai assistant\b)/i.test(String(title||''))||/\b(?:open homa|homa chat|homa research)\b/i.test(String(body||'')));
 }
+// Tag-only notifications (Paul's call, Dec 10 2026): people named in Settings app|notify.tagOnly (now Shana) get a
+// notification only when someone tags them in a message or comment, or sends them a private message. Everything else
+// (changes, reminders, daily notes, Homa, weather) stays in the app without a notification. _tagPush marks the allowed ones.
+var _tagPush = false;
+function tagOnly_(name) {
+  try { var c = CacheService.getScriptCache(), v = c.get('notify|tagOnly'); if (v === null) { v = String(setting_('app|notify.tagOnly', '') || ''); c.put('notify|tagOnly', v, 60); } return list_(v).indexOf(String(name || '')) >= 0; }
+  catch (e) { return false; }
+}
+function pushAllowed_(name) { return _tagPush || !tagOnly_(name); }
+/** Was this person tagged by this log? "tagged Paul and Shana in a message: ..." / "... in a comment on ...", or a private message. */
+function logTags_(log, name) {
+  if (!log) return false;
+  if (log.type === 'message' && log.table === 'PrivateMessages') return true;
+  var m = /^tagged (.+?) in a (?:message|comment)\b/.exec(String(log.text || ''));
+  return !!m && new RegExp('(^|[\\s,])' + String(name).replace(/[^\w]/g, '') + '($|[\\s,])').test(m[1].replace(/ and /g, ', '));
+}
 function notify_(to, title, body, urgent) {
   if(homaNotificationHidden_(to,title,body))return '';
+  if(!pushAllowed_(to))return '';
   try {
     if (!urgent && quiet_(to)) {
       var q = JSON.parse(setting_('queue|' + to, '[]'));
-      q.push([title, body]);
+      q.push(_tagPush ? [title, body, 1] : [title, body]);
       put_('Settings', { id: 'queue|' + to, value: JSON.stringify(q) });
       return 'queued';
     }
@@ -1002,16 +1019,20 @@ function notify_(to, title, body, urgent) {
 function flushQueues_() {
   ADULTS.forEach(function (p) {
     if (quiet_(p)) return;
-    var q = JSON.parse(setting_('queue|' + p, '[]')).filter(function(x){return !homaNotificationHidden_(p,x[0],x[1]);});
+    var q = JSON.parse(setting_('queue|' + p, '[]')).filter(function(x){return !homaNotificationHidden_(p,x[0],x[1])&&(!tagOnly_(p)||x[2]===1);});
     if(!q.length){put_('Settings',{id:'queue|'+p,value:'[]'});return;}
     if (!q.length) return;
     put_('Settings', { id: 'queue|' + p, value: '[]' });
+    _tagPush = tagOnly_(p);   // only tagged items are left for a tag-only person
+    try {
     if (q.length === 1) send_(p, q[0][0], q[0][1]);
     else send_(p, q.length + ' updates while you were on quiet hours', q.map(function (x) { return '- ' + x[0] + (x[1] ? ': ' + x[1] : ''); }).join('\n'));
+    } finally { _tagPush = false; }
   });
 }
 function send_(name, title, body) {
   if(homaNotificationHidden_(name,title,body))return '';
+  if(!pushAllowed_(name))return '';
   const pushed = pushQueue_.apply(null, arguments); if (pushed) return pushed;
   var p = PropertiesService.getScriptProperties(), N = name.toUpperCase(), url = p.getProperty('APP_URL') || '';
   var token = p.getProperty('PUSHOVER_TOKEN'), key = p.getProperty('PUSHOVER_USER_' + N), email = p.getProperty('NOTIFY_EMAIL_' + N);
@@ -1031,9 +1052,13 @@ function sendLogs_(me, mode) {
   if (!_logs.length || mode === 'off') return;
   var log = _logs[0], other = ADULTS.filter(function (p) { return p !== me; });
   other.forEach(function (p) {
-    var forced = mode === 'on' || mode === 'urgent';
+    var tagged = tagOnly_(p) && _logs.some(function (l) { return logTags_(l, p); });
+    if (tagOnly_(p) && !tagged) return;   // tag-only: nothing unless this request tagged them
+    var forced = mode === 'on' || mode === 'urgent' || tagged;
     if (!forced && !(log.cat && pref_(p, log.cat))) return;
-    notify_(p, (mode === 'urgent' ? 'URGENT: ' : '') + me + ' ' + log.text, _logs.length > 1 ? '+' + (_logs.length - 1) + ' more change' + (_logs.length > 2 ? 's' : '') : '', mode === 'urgent');
+    var lg = tagged ? _logs.filter(function (l) { return logTags_(l, p); })[0] : log;
+    _tagPush = tagged;
+    try { notify_(p, (mode === 'urgent' ? 'URGENT: ' : '') + me + ' ' + lg.text, _logs.length > 1 ? '+' + (_logs.length - 1) + ' more change' + (_logs.length > 2 ? 's' : '') : '', mode === 'urgent'); } finally { _tagPush = false; }
   });
 }
 

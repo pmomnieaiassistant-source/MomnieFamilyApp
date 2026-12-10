@@ -715,7 +715,7 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.65 · Dec 10, 2026';
+const APP_VERSION = '17.66 · Dec 10, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Notepad', 'NoteEdits', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -3554,7 +3554,7 @@ function vFeed() {
       ${pl.length ? pl.slice(0, 10).map(prow).join('') + (pl.length > 10 ? `<div class="small muted" style="padding-top:4px">+${pl.length - 10} more</div>` : '') : `<div class="small muted" style="padding-top:6px">Nothing planned${night ? ' for tomorrow' : ''}.</div>`}</div></div>`;
   if (ai.brief) { const t = ai.brief.time ? fmtT(ai.brief.time.slice(11, 16)) : '';
     html = html.replace(/<\/div>$/, `<div class="aifoot">${ic('spark', 13)}<span class="grow">Touched up by your assistant${t ? ' at ' + t : ''}</span></div></div>`); }
-  const hide = c => c && st('f.' + c, '1') === '0';
+  const hide = c => c && c !== 'convo' && !fOn(c);   // convo is no longer a Feed kind: chats are gone, Homa's actions stay
   const gone = feedHidden();
   const kindHidden = a => a.type === 'answer' ? true : a.table === 'Photos' ? !fOn('photos') : a.type === 'daily' ? !fOn('daily') : hide(a.cat);
   // When the same thing changes back and forth (office, home, office), only the newest post about it shows.
@@ -3572,7 +3572,11 @@ function vFeed() {
     if(['Assistant','Homa','AI assistant'].includes(m.from)||/^(?:homa-followup|homa-chat)\|/.test(String(m.ref||''))||/(?:^|[^\w@])@homa\b|^\s*homa(?:[\s,:]+|$)/i.test(m.text||'')||aiPromptKeys.has(m.from+'|'+chatText(m.text)))return true;
     return ADULTS.includes(m.from)&&!m.kind&&!m.stack&&!m.ref&&!pinnedNow(m)&&!['1','true','urgent'].includes(String(m.urgent||'').toLowerCase());
   };
-  const stream = S.Activity.filter(a => a.table !== 'ai_requests' && !(a.table === 'Messages' && isHomaChatPost(byId('Messages', a.ref))) && a.type !== 'message' && a.state !== 'cleared' && !(a.state === 'moot' && tidyOn) && (a.type !== 'source' || !a.audience || list(a.audience).includes(ME)) && (!a.subject || latestSub.get(a.subject) === a) && (a.type !== 'ai' || aiNoteFor(a).includes(ME)) && (a.type !== 'list' || byId('Lists', a.ref)) && !kindHidden(a) && !gone.has('A:' + a.id)).map(a => ({ time: a.time, a })).concat(S.Messages.filter(mm => fOn('messages') && !isHomaChatPost(mm) && !gone.has('M:' + mm.id)).map(mm => ({ time: mm.time, m: mm, pin: pinnedNow(mm) && mm.resolved !== '1' })))
+  // Paul's call (Dec 10 2026): no chats in the Feed (messages, comments, questions, private messages); they live in the chat.
+  // The Feed keeps actions: people's changes and Homa's (homa_edit). Homa's notes are off unless turned on in the Feed menu.
+  const isChat = a => ['message', 'comment', 'question', 'answer', 'reaction'].includes(a.type) || ['Messages', 'PrivateMessages', 'Comments', 'Reactions'].includes(a.table)
+    || (a.table === 'Photos' && ['Messages', 'PrivateMessages', 'Comments'].includes((byId('Photos', a.ref) || {}).table));   // photos sent in the chat
+  const stream = S.Activity.filter(a => a.table !== 'ai_requests' && !isChat(a) && a.state !== 'cleared' && !(a.state === 'moot' && tidyOn) && (a.type !== 'source' || !a.audience || list(a.audience).includes(ME)) && (!a.subject || latestSub.get(a.subject) === a) && (a.type !== 'ai' || aiNoteFor(a).includes(ME)) && (a.type !== 'list' || byId('Lists', a.ref)) && !kindHidden(a) && !gone.has('A:' + a.id)).map(a => ({ time: a.time, a }))
     .sort((x, y) => (y.pin ? 1 : 0) - (x.pin ? 1 : 0) || y.time.localeCompare(x.time)).slice(0, 70);
   // Bundle bursts: several changes by the same person within a few minutes become one post.
   const win = (+st('bundleMin', '5') || 0) * 60000, out = [];
@@ -3633,8 +3637,9 @@ const fabSet = on => { FABON = on; const w = document.querySelector('.fabwrap');
   w.querySelector('.fabx').setAttribute('aria-expanded', String(on)); w.querySelector('.fabm').setAttribute('aria-hidden', String(!on));
   w.querySelectorAll('.fabm button').forEach(b => on ? b.removeAttribute('tabindex') : b.setAttribute('tabindex', '-1')); };
 // Feed filter (three-line menu next to Activity). Uses the same per-person settings as Home > Settings > Show in my Feed.
-const FKINDS = () => [['messages', 'Messages'], ['photos', 'Photos and files'], ['school', 'School updates']].concat(Object.keys(NCATS).map(c => [c, ({ convo: 'Comments and questions', summary: 'Weekly and monthly summaries' })[c] || NCATS[c].replace(/ \(.*\)/, '')]), [['daily', 'Memories and quotes']]);
-const fOn = k => st('f.' + k, '1') !== '0';
+const FKINDS = () => [['photos', 'Photos and files'], ['school', 'School updates']].concat(Object.keys(NCATS).filter(c => c !== 'convo').map(c => [c, ({ ai: 'Homa\'s notes', summary: 'Weekly and monthly summaries' })[c] || NCATS[c].replace(/ \(.*\)/, '')]), [['daily', 'Memories and quotes']]);
+// Homa's notes start off in the Feed (Paul's call, Dec 10 2026: only Homa's actions); everything else starts on.
+const fOn = k => st('f.' + k, k === 'ai' ? '0' : '1') !== '0';
 let FMENU = false, fPend = {}, fT = 0;
 // Checkboxes update right away; the changes are saved together a moment later.
 function feedSet(k, v) { const id = ME + '|f.' + k, r = byId('Settings', id); if (r) r.value = v; else S.Settings.push({ id, value: v }); fPend[id] = v; clearTimeout(fT); fT = setTimeout(feedSave, 700); }
