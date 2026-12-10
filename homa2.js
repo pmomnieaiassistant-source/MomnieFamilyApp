@@ -257,6 +257,7 @@
   }
   function proposalHTML(x) {
     const rows = (x.changes || []).map(c => {
+      if (c.action === 'delete') return '<div class="h2-change">' + Object.keys(c.before || {}).slice(0, 8).map(k => '<div class="h2-field"><span>' + esc(k) + '</span>' + esc(String(c.before[k]).slice(0, 200)) + '</div>').join('') + '</div>';
       const keys = Object.keys(c.after || {}).filter(k => k.charAt(0) !== '_').slice(0, 12);
       const what = (c.action === 'create' ? 'New ' : 'Change ') + esc(c.table || '');
       return '<div class="h2-change"><b>' + what + '</b>' + keys.map(k => {
@@ -265,6 +266,18 @@
         return '<div class="h2-field"><span>' + esc(k) + '</span>' + (c.action !== 'create' && before ? '<s>' + esc(before.slice(0, 140)) + '</s> → ' : '') + esc(after.slice(0, 240) || '(blank)') + '</div>';
       }).join('') + '</div>';
     }).join('');
+    if (x.approval_id !== undefined && !x.saved) {
+      // A delete Homa asked for. Nothing is deleted until Paul taps Approve (control approve_delete); the outcome is kept on this phone.
+      const st = delState()[x.approval_id] || null, what = x.description ? '<div class="h2-proposal-desc">' + esc(x.description) + '</div>' : '';
+      let foot;
+      if (!x.approval_id) foot = '<div class="h2-proposal-foot">' + esc(String(x.reason || 'Not deleted.').replace(/^(DRY RUN[^.]*|NOT SAVED)\.\s*/, '')) + '</div>';
+      else if (st && st.s === 'deleted') foot = st.undone ? '<div class="h2-proposal-foot">Deleted, then undone.</div>' : '<div class="h2-proposal-foot row" style="gap:8px;align-items:center">' + (st.u && Date.now() - st.at < 6 * 3600e3 ? '<button class="btn gray sm" data-a="h2Undo" data-v="' + esc(st.u) + '">' + ic('undo', 14) + ' Undo</button>' : '') + '<span>Deleted</span></div>';
+      else if (st && st.s === 'kept') foot = '<div class="h2-proposal-foot">Kept. Nothing was deleted.</div>';
+      else if (x.at && Date.now() - Date.parse(x.at) > 24 * 3600e3) foot = '<div class="h2-proposal-foot">This request expired. Nothing was deleted.</div>';
+      else foot = '<div class="h2-proposal-foot row" style="gap:8px;align-items:center"><button class="btn danger sm" data-a="h2DelOk" data-v="' + esc(x.approval_id) + '">' + ic('trash', 14) + ' Approve</button><button class="btn gray sm" data-a="h2DelKeep" data-v="' + esc(x.approval_id) + '">Keep it</button></div>';
+      const gone = st && st.s === 'deleted' && !st.undone;
+      return '<article class="h2-proposal ' + (gone ? 'deleted' : 'ask') + '"><div class="h2-proposal-head">' + ic('trash', 16) + (gone ? ' Deleted' : st && st.s === 'kept' ? ' Not deleted' : ' Delete?') + '</div>' + what + rows + foot + '</article>';
+    }
     if (x.undone) return '<article class="h2-proposal undone"><div class="h2-proposal-head">' + ic('undo', 16) + ' Undone</div>' + (x.description ? '<div class="h2-proposal-desc">' + esc(x.description) + '</div>' : '') + '</article>';
     if (x.saved) {
       const done = undoneIds().includes(x.undo_id), fresh = x.at && Date.now() - Date.parse(x.at) < 6 * 3600e3;
@@ -356,12 +369,27 @@
   A.h2Send = () => send();
   A.h2Retry = ref => send(ref);
   const undoneIds = () => { try { return JSON.parse(localStorage.getItem('homa2.undone.' + ME) || '[]'); } catch (_) { return []; } };
+  const delState = () => { try { return JSON.parse(localStorage.getItem('homa2.deletes.' + ME) || '{}'); } catch (_) { return {}; } };
+  const delSet = (aid, v) => { try { const m = delState(); m[aid] = v; const ks = Object.keys(m); if (ks.length > 200) delete m[ks[0]]; localStorage.setItem('homa2.deletes.' + ME, JSON.stringify(m)); } catch (_) {} };
+  A.h2DelOk = async (aid, el) => {
+    if (!aid || delState()[aid]) return;
+    if (el) el.disabled = true;
+    try { const j = await call('control', { op: 'approve_delete', approval_id: aid }); delSet(aid, { s: 'deleted', u: j.undo_id || '', at: Date.now() }); toast(j.summary || 'Deleted'); paint(true); }
+    catch (e) { if (el) el.disabled = false; toast(e.message); }
+  };
+  A.h2DelKeep = async (aid, el) => {
+    if (!aid || delState()[aid]) return;
+    if (el) el.disabled = true;
+    try { await call('control', { op: 'cancel_delete', approval_id: aid }); } catch (_) { /* expired is fine: nothing was deleted */ }
+    delSet(aid, { s: 'kept', at: Date.now() }); toast('Kept it'); paint(true);
+  };
   A.h2Undo = async (id, el) => {
     if (!id || undoneIds().includes(id)) return;
     if (el) el.disabled = true;
     try {
       const j = await call('control', { op: 'undo', undo_id: id });
       try { localStorage.setItem('homa2.undone.' + ME, JSON.stringify(undoneIds().concat(id).slice(-200))); } catch (_) {}
+      try { const m = delState(); Object.keys(m).forEach(k => { if (m[k].u === id) { m[k].undone = true; delSet(k, m[k]); } }); } catch (_) {}
       toast(j.summary || 'Undone'); paint(true);
     } catch (e) { if (el) el.disabled = false; toast(e.message); }
   };

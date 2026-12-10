@@ -1,6 +1,6 @@
 /**
  * Momnie Family app backend
- * Version 4.02 (2026-12-10)
+ * Version 4.03 (2026-12-10)
  *   4.01: Close the Loop's AI review is retired (beta_conversation returns nothing); questions are still tracked in the app.
  *   4.00: Homa 2.0 gateway (HomaGateway.gs), off until Settings app|homa2.on names Paul. A Claude Managed Agent reached through the Vercel bridge reads household data and proposes changes through signed read and dry-run operations; a write guard makes the Sheet helpers refuse while it runs. While it is on for Paul, the earlier Homa's chat actions, hourly review and background jobs pause for him. See docs/HOMA-2.md.
  *   3.98: Homa decides for itself how to handle each message (HomaBrain.gs): a fast triage picks question/change/research, how much thinking it needs (quick to deep, which picks the model and effort), background or not, and web or not; the word rules are the fallback. Homa can raise its own level mid-task (think_harder), open specific web pages (web fetch), learns lasting preferences and decisions on its own (learn_preference and an AI hourly review), and no longer edits its instructions mid-task.

@@ -18,7 +18,9 @@
 - saving needs Settings `app|homa2.on` and `app|homa2.write` both naming the person (now `Paul`); clearing `app|homa2.write` turns saving off. Keep Shana off until Paul asks;
 - the test vault (scope `eval`) is always a dry run; live evaluations must never save;
 - keep `_homa2Guard` on around every gateway operation; only `homa2Commit_` lifts it, for one commit;
-- never add deletes, bills, Settings, messages or payments to Homa's tools, and never let it read `PrivateMessages`. Ask Paul before widening the list.
+- Homa marks bills paid with `complete_task` (Paul's call, Dec 10 2026, script 4.03); it records payments, never pays;
+- deleting needs Paul's approval (Paul's call, Dec 10 2026): `delete_record` only asks, and only the app's Approve button (control `approve_delete`, Paul's app token) reaches the gateway's `delete_approve`. Never give the agent a tool that approves or deletes directly;
+- never add Settings, messages or payments to Homa's tools, and never let it read `PrivateMessages`. Ask Paul before widening the list.
 
 Blank `app|homa2.on` turns Homa 2.0 off, and Paul gets the earlier Homa back at his next sync. `HOMA2_DISABLED=1` in Vercel stops the bridge. While it is on, the earlier Homa's AI paths for Paul are paused (chat answers, the hourly review, background jobs, the managed pilot). Tests: `node tests/homa2-gateway.test.cjs` and `node tests/homa2-bridge.test.cjs` (offline); `tests/homa2-live-eval.cjs` runs the live assignments with a test token. Details in `docs/HOMA-2.md`.
 

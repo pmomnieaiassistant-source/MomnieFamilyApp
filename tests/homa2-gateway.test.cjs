@@ -127,7 +127,15 @@ function seedTabs() {
     Events: [{ id: 'e1', title: 'Dentist', date: day(2), start: '10:00', end: '11:00', category: 'Kids', people: 'Charlie', allDay: '' },
       { id: 'e2', title: 'Tree lighting', date: day(5), allDay: '1', category: 'Family', location: 'Town green' }],
     Todos: [{ id: 't1', type: 'task', title: 'Sign field trip form', due: day(1), status: 'Open', assignee: 'Shana' },
-      { id: 't2', type: 'bill', title: 'Pay daycare', amount: '420', due: day(0), status: 'Open' }],
+      { id: 't2', type: 'bill', title: 'Pay daycare', amount: '420', due: day(0), status: 'Open' },
+      { id: 't3', type: 'bill', title: 'Electric bill', amount: '130', due: day(-2), status: 'Open', repeat: '1 month' },
+      { id: 't4', type: 'paycare', title: 'Pay Maria', amount: '', due: day(0), status: 'Open', source: 'pay:cc1' },
+      { id: 't5', type: 'task', title: 'Replace furnace filter', due: day(0), status: 'Open', source: 'upkeep:hc1' }],
+    Childcare: [{ id: 'cc1', date: day(-1), start: '09:00', end: '12:00', task: 'Babysit' }],
+    HouseCards: [{ id: 'hc1', house: 'Home', title: 'Furnace filter', everyMonths: '3', nextDue: day(0) }],
+    Links: [{ id: 'lk1', aTable: 'Events', aRef: 'e2', bTable: 'Todos', bRef: 't1' }],
+    Photos: [{ id: 'ph1', table: 'Recipes', ref: 'r1', fileId: 'f1', mime: 'image/jpeg' }],
+    Activities: [{ id: 'act1', name: 'Swim', kids: 'Clara', days: 'Mon', start: '16:00', end: '17:00' }],
     Recipes: [{ id: 'r1', name: 'Tacos' }, { id: 'r2', name: 'Chili' }],
     Menus: [{ id: 'm1', week: day(0), day: 'Mon', date: day(1), recipeId: 'r1' }],
     Lists: [{ id: 'l1', title: 'Packing', items: JSON.stringify([{ k: 'a1', t: 'Socks', d: 0 }]) }],
@@ -370,9 +378,67 @@ const fails = async (op, input, re, m) => { let e = null; try { await call(op, i
   S.reset();
   const groc = await call('apply', { tool: 'propose_grocery_change', input: { operation: 'add', name: 'Eggs' }, scope: 'main' });
   ok(groc.applied && S.ctx.__sheets.GroceryList.v.some(r => r.includes('Eggs')), 'a shopping list addition is saved');
-  await fails('apply', { tool: 'propose_task_completion', input: { task_id: 't2', done: true }, scope: 'main' }, /complete recurring, linked, payment/, 'bills still have to be completed in the app');
+  // 11. Bills (Dec 10 2026): marked paid the way the app's Mark paid does it, with undo.
+  S.reset(); sw0 = S.writes().length;
+  const billTest = await call('complete', { task_id: 't2', done: true, scope: 'eval' });
+  ok(billTest.dry_run && S.writes().length === sw0 && /Marked paid: Pay daycare \(\$420\)/.test(billTest.description), 'a test conversation only shows what marking a bill paid would do');
+  const paid = await call('complete', { task_id: 't2', done: true, amount_paid: '415.50', scope: 'main' });
+  ok(paid.applied && rowOf('Todos', 't2').status === 'Done' && rowOf('Todos', 't2').doneOn === TODAY && rowOf('Todos', 't2').doneBy === 'Paul' && rowOf('Todos', 't2').amount === '415.50', 'a bill is marked paid with the amount Paul gave');
+  ok(S.ctx.__sheets.Activity.v.some(r => r.join('|').includes('Marked paid: Pay daycare ($415.50)') && r.includes('bills')), 'the Feed shows the payment under bills');
+  ok(S.ctx.__sheets.Settings.v.some(r => r[0] === 'app|beta.doneAt|t2'), 'the done time is kept like the app does');
+  S.reset(); await call('undo', { undo_id: paid.undo_id, scope: 'main' });
+  ok(rowOf('Todos', 't2').status === 'Open' && rowOf('Todos', 't2').amount === '420' && !S.ctx.__sheets.Settings.v.some(r => r[0] === 'app|beta.doneAt|t2'), 'Undo reopens the bill and restores its amount');
+  S.reset(); const rows0 = S.ctx.__sheets.Todos.v.length;
+  const elec = await call('complete', { task_id: 't3', done: true, scope: 'main' });
+  const nextElec = S.ctx.__sheets.Todos.v.slice(rows0).map(r => Object.fromEntries(S.ctx.__sheets.Todos.v[0].map((k, i) => [k, String(r[i] || '')])))[0];
+  ok(elec.applied && rowOf('Todos', 't3').status === 'Done' && nextElec && nextElec.title === 'Electric bill' && nextElec.status === 'Open' && nextElec.due > TODAY && nextElec.repeat === '1 month' && nextElec.amount === '130', 'a repeating bill gets its next copy, due after today (' + (nextElec && nextElec.due) + ')');
+  S.reset(); await call('undo', { undo_id: elec.undo_id, scope: 'main' });
+  ok(rowOf('Todos', 't3').status === 'Open' && rowOf('Todos', nextElec.id) === null, 'Undo reopens it and removes the next copy');
+  S.reset();
+  await fails('complete', { task_id: 't4', done: true, scope: 'main' }, /how much he paid/, 'a caretaker payment with no amount asks Paul for it');
+  const care = await call('complete', { task_id: 't4', done: true, amount_paid: '$60', scope: 'main' });
+  ok(care.applied && rowOf('Todos', 't4').amount === '60' && rowOf('Childcare', 'cc1').paidAmount === '60' && rowOf('Childcare', 'cc1').paidOn === TODAY, 'a caretaker payment records the amount on the childcare job too');
+  S.reset();
+  const filt = await call('complete', { task_id: 't5', done: true, scope: 'main' });
+  ok(filt.applied && rowOf('HouseCards', 'hc1').nextDue > TODAY, 'an upkeep task moves its house card\'s next date');
+  S.reset(); await call('undo', { undo_id: filt.undo_id, scope: 'main' });
+  ok(rowOf('HouseCards', 'hc1').nextDue === day(0) && rowOf('Todos', 't5').status === 'Open', 'Undo puts the house card date back');
+  await fails('complete', { task_id: 't1', done: true, amount_paid: '10', scope: 'main' }, /Only bills/, 'ordinary tasks take no amount');
+  await fails('complete', { task_id: 't2', done: true, amount_paid: 'lots', scope: 'main' }, /must be a number/, 'amounts must be numbers');
+
+  // 12. Deleting needs Paul's approval: the agent can only ask; Approve in the app deletes; undo puts it back.
+  S.reset(); sw0 = S.writes().length;
+  const askTest = await call('delete_request', { table: 'Events', id: 'e2', scope: 'eval' });
+  ok(askTest.dry_run && !askTest.approval_id && S.writes().length === sw0, 'in a test conversation a delete request is only checked');
+  const ask = await call('delete_request', { table: 'Events', id: 'e2', scope: 'main' });
+  ok(ask.pending_approval === true && ask.applied === false && /^[a-z0-9]{8,64}$/i.test(ask.approval_id) && /NOT DELETED YET/.test(ask.note) && S.writes().length === sw0 && rowOf('Events', 'e2'), 'asking deletes nothing and returns an approval id');
+  ok(/Delete the event "Tree lighting" on /.test(ask.description) && ask.changes[0].action === 'delete', 'the request says exactly what would be deleted');
+  await fails('delete_approve', { approval_id: ask.approval_id, scope: 'eval' }, /switched off/, 'a test token cannot approve');
+  await fails('delete_request', { table: 'Settings', id: 'app|homa2.write', scope: 'main' }, /can ask to delete records in/, 'Settings cannot be deleted');
+  await fails('delete_request', { table: 'Activities', id: 'act1', scope: 'main' }, /can ask to delete records in/, 'activities are deleted in the app');
+  await fails('delete_request', { table: 'PrivateMessages', id: 'pm1', scope: 'main' }, /can ask to delete records in/, 'private messages cannot be touched');
+  await fails('delete_request', { table: 'Recipes', id: 'r1', scope: 'main' }, /photos saved on it/, 'records with photos are deleted in the app');
+  await fails('delete_request', { table: 'Todos', id: 'nope', scope: 'main' }, /No such record/, 'unknown ids are refused');
+  S.reset(); sw0 = S.writes().length;
+  const del = await call('delete_approve', { approval_id: ask.approval_id, scope: 'main' });
+  ok(del.deleted && rowOf('Events', 'e2') === null && rowOf('Links', 'lk1') === null && rowOf('Todos', 't1'), 'Approve deletes the event and its link, and leaves the linked task');
+  ok(tabsWritten(sw0).every(t => ['Events', 'Links', 'Activity', 'homa_actions', 'Settings'].includes(t)), 'only the event, its link, the Feed and the journal were written (' + tabsWritten(sw0).join(', ') + ')');
+  await fails('delete_approve', { approval_id: ask.approval_id, scope: 'main' }, /expired or was already handled/, 'an approval works once');
+  S.reset(); await call('undo', { undo_id: del.undo_id, scope: 'main' });
+  ok(rowOf('Events', 'e2') && rowOf('Events', 'e2').title === 'Tree lighting' && rowOf('Events', 'e2').location === 'Town green' && rowOf('Links', 'lk1'), 'Undo brings the event and its link back');
+  S.reset();
+  const ask2 = await call('delete_request', { table: 'Todos', id: 't1', scope: 'main' });
+  setCell('Todos', 't1', 'title', 'Sign the field trip form today'); S.reset();
+  await fails('delete_approve', { approval_id: ask2.approval_id, scope: 'main' }, /changed since/, 'a record changed after the request is not deleted');
+  ok(rowOf('Todos', 't1'), 'and is still there');
+  const ask3 = await call('delete_request', { table: 'Todos', id: 't1', scope: 'main' });
+  const kept = await call('delete_cancel', { approval_id: ask3.approval_id, scope: 'main' });
+  await fails('delete_approve', { approval_id: ask3.approval_id, scope: 'main' }, /expired or was already handled/, 'Keep it cancels the request');
+  ok(kept.cancelled && rowOf('Todos', 't1'), 'and the task stays');
+  setWrite(''); const ask4 = await call('delete_request', { table: 'Todos', id: 't1', scope: 'main' }); setWrite('Paul');
+  ok(ask4.dry_run && !ask4.approval_id, 'with saving switched off, a delete cannot even be requested');
   await fails('create', { table: 'Settings', fields: { id: 'app|homa2.write', value: 'Paul, Shana' }, scope: 'main' }, /can be proposed for/, 'Homa cannot change Settings (or its own switches)');
-  await fails('apply', { tool: 'delete_everything', input: {}, scope: 'main' }, /Unknown proposal type/, 'there is no delete');
+  await fails('apply', { tool: 'delete_everything', input: {}, scope: 'main' }, /Unknown proposal type/, 'there is no delete through apply');
   ok(!JSON.stringify(S.ctx.__sheets.PrivateMessages.v).includes('Homa') && rowOf('PrivateMessages', 'pm1').text === 'PRIVATE-MODE-TEXT', 'private messages are untouched');
   S.reset(); S.ctx.__sheets.Settings.v.forEach(r => { if (r[0] === 'app|homa2.on') r[1] = ''; }); delete S.ctx.__cache['homa2|on']; delete S.ctx.__cache['homa2|write'];
   sw0 = S.writes().length;
