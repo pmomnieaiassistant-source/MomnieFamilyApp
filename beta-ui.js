@@ -187,14 +187,32 @@
   A.betaAssistantOlder=()=>{const t=chatScroll(),y=t?.scrollTop||0,h=t?.scrollHeight||0;assistantLimit+=80;render();const next=chatScroll();if(next)next.scrollTop=y+next.scrollHeight-h;};
   // ---------- the shared family chat (17.72) ----------
   const famStartHTML=fs=>fs?'<div class="beta-date b3-famstart">'+ic('spark',13)+' Shared chat with Homa · started '+esc(fmtLong(fs.slice(0,10)))+'</div>':'';
-  const famFresh=()=>{const fs=famSince();return !!fs&&!homaTimeline().some(x=>!x.priv&&String(x.time||'')>=fs);};
+  let famLastSent=0;
+  const FAM_IDLE_MS=60*60*1000;
+  const famLastActivity=()=>Math.max(famLastSent,...homaTimeline().map(x=>Date.parse(String(x.time||''))).filter(Number.isFinite),0);
+  const famLiveProgress=()=>window.HOMA2?.famProgress?.()||null;
+  const famFresh=()=>Date.now()-famLastActivity()>=FAM_IDLE_MS;
+  const famShowStarters=()=>!B.draft.trim()&&!B.files.length&&!B.busy&&!B.search&&!famWorking()&&famFresh();
   const FAM_STARTERS=['What’s unanswered?','What’s coming up this week?','What did you change recently?'];
-  const famStartersHTML=()=>!B.draft.trim()&&!B.busy?'<div class="b3-starters">'+FAM_STARTERS.map((t,i)=>'<button type="button" class="b3-starter" data-a="famStarter" data-v="'+i+'">'+esc(t)+'</button>').join('')+'</div>':'';
+  const famStartersHTML=()=>famShowStarters()?'<div class="b3-starters">'+FAM_STARTERS.map((t,i)=>'<button type="button" class="b3-starter" data-a="famStarter" data-v="'+i+'">'+esc(t)+'</button>').join('')+'</div>':'';
   // A starter fills the box (tagged, so Homa answers); nothing is sent until Send.
   A.famStarter=v=>{const t=FAM_STARTERS[+v];if(!t)return;B.draft=t;render();const d=$('betaDraft');if(d){d.value=B.draft;d.focus({preventScroll:true});d.setSelectionRange(d.value.length,d.value.length);}const send=$('view').querySelector('.b3-send');if(send)send.disabled=!canSend();};
   const famAge=t=>{const ms=Date.parse(String(t||''));return Number.isFinite(ms)?Date.now()-ms:1e12;};
-  // Homa is working: an @Homa message from the last few minutes with no answer yet. Untagged messages show nothing (Homa may stay quiet).
-  const famThinkingHTML=()=>{const fs=famSince();if(!fs)return '';const answered=new Set(famRows().map(x=>String(x.m.ref||'')));const open=timeline().filter(x=>!x.c&&x.m&&String(x.time||'')>=fs&&(x.m.kind==='homa_request'||toHoma(x.text))&&!answered.has(String(x.ref))&&famAge(x.time)<4*60000);return open.length?'<article class="beta-bubblewrap theirs b3-homathinking" role="status" aria-label="Homa is working on it"><div class="homa-sender">Homa</div><div class="beta-bubble homa-agent-bubble"><span class="b3-dots"><i></i><i></i><i></i></span></div></article>':'';};
+  // Render actual server progress; an optimistic label covers the short handoff before a turn is picked up.
+  function famWorking(){
+    const p=famLiveProgress();
+    if(p&&p.stage!=='idle'&&Date.now()-p.checked<45000)return p;
+    if(B.busy)return {stage:'queued',label:'Sending…'};
+    const answered=new Set(famRows().map(x=>String(x.m.ref||'')));
+    const pending=homaTimeline().some(x=>x.m?.kind==='homa_request'&&!answered.has(String(x.ref))&&famAge(x.time)<20000);
+    if(pending)return {stage:'queued',label:'Waiting for Homa…'};
+    return null;
+  }
+  const famThinkingHTML=()=>{
+    const p=famWorking();if(!p)return '';
+    const stage=['queued','thinking','reviewing','updating','finishing','retrying'].includes(p.stage)?p.stage:'thinking';
+    return '<article class="beta-bubblewrap theirs b3-homathinking" role="status" aria-live="polite"><div class="homa-sender">Homa</div><div class="h2-activity b3-fam-progress"><div class="h2-tool b3-progress-'+stage+'"><span class="h2-dot"></span>'+esc(p.label||'Thinking…')+'</div></div></article>';
+  };
   const famMd=t=>window.HOMA2&&HOMA2.md?HOMA2.md(t):withTags(t);
   const famCanSave=()=>!!(FAM()&&HOMA2.family().write);
   function famCardHTML(c,msgId){
@@ -231,8 +249,9 @@
       noteSend(when);const newId=nid();if(files.length)B.localPics[newId]=files.map(f=>f.url);
       chatLiveSend({id:newId,kind:'m',from:ME,text:t||(files.length>1?'Photos':'Photo'),time:when,photos:files.length||undefined});
       if(reply)await write([{t:'Settings',row:{id:'app|beta.reply|'+newId,value:JSON.stringify(reply.id)}}]);
-      await originalMessageSave({id:'',_newId:newId,text:t||(files.length>1?'Photos':'Photo'),from:ME,time:when,tags:'',visibility:'adults',kind:'homa_request',answerType:'',_files:files.map(f=>f.file)},'on');
-      B.files=[];HOMA2.nudge(true);
+      const saved=await originalMessageSave({id:'',_newId:newId,text:t||(files.length>1?'Photos':'Photo'),from:ME,time:when,tags:'',visibility:'adults',kind:'homa_request',answerType:'',_files:files.map(f=>f.file)},'on');
+      if(!saved)throw Error('Message was not saved. Please try again.');
+      famLastSent=Date.now();B.files=[];HOMA2.nudge(true);
     }catch(e){if(!B.draft){B.draft=oldDraft;B.reply=oldReply;}toast(e.message||'Could not send message');}
     finally{B.busy=false;chatPinned=true;if(view==='messages')render();requestAnimationFrame(chatBottom);}
   }
@@ -271,7 +290,7 @@
   for(const ev of ['pointerup','pointercancel','scroll'])document.addEventListener(ev,stopHold,true);
   document.addEventListener('contextmenu',e=>{const target=e.target.closest?.('.b3-hold');if(!target||e.target.closest('a,button,[data-a]'))return;e.preventDefault();stopHold();if(!holdFired){holdFired=true;A.betaMessageMenu(target.dataset.message);}setTimeout(()=>holdFired=false,600);});
   document.addEventListener('keydown',e=>{const target=e.target.closest?.('.b3-hold');if(target&&(e.key==='Enter'||e.key===' ')){e.preventDefault();A.betaMessageMenu(target.dataset.message);}});
-  A.betaMessages=()=>{if(view!=='messages'){B.previous=view;B.y=viewY();}FABON=false;view='messages';B.tab='chat';if(FAM()){enterSharedHoma();HOMA2.nudge();}markSeen();render();requestAnimationFrame(chatBottom);};
+  A.betaMessages=()=>{if(view!=='messages'){B.previous=view;B.y=viewY();}FABON=false;view='messages';B.tab='chat';if(FAM()){enterSharedHoma();HOMA2.nudge();HOMA2.pollFamilyProgress?.(true);}markSeen();render();requestAnimationFrame(chatBottom);};
   A.betaBack=()=>{if(view==='meals')return A.nav('home');view=B.previous==='messages'?'feed':B.previous;render();scrollToY(B.y);};
   A.betaTab=k=>{if(k==='assistant')return A.betaAssistant();B.tab=k;chatPinned=true;render();if(k==='chat')chatBottom();else scrollToY(0);};
   A.betaSearch=()=>{const q=prompt('Search conversation',B.search);if(q!==null){B.search=q.trim();B.visible=Math.max(B.visible,80);render();scrollToY(0);}};
@@ -325,7 +344,7 @@
       el.value=el.value.slice(0,autoTag.start)+autoTag.plain+el.value.slice(autoTag.end);const p=autoTag.start+autoTag.plain.length;el.setSelectionRange(p,p);autoTag=null;el.dispatchEvent(new Event('input',{bubbles:true}));return;}
     autoTag=null;});
   document.addEventListener('input',e=>{if(e.target.id==='betaDraft'&&e.inputType)autoTagRun(e.target,e);},true);
-  document.addEventListener('input',e=>{if(e.target.id==='betaDraft'){B.draft=e.target.value;try{chatSuggest(e.target);const h=e.target.closest('.b3-composer')?.querySelector('.homa-compose-hint');if(h&&aiCanUse()){const n=parseHTML(hintHTML()).firstElementChild;if(h.outerHTML!==n.outerHTML)h.replaceWith(n);}}catch(_){}if(B.draft.trim()&&!/^\s*@?homa\b/i.test(B.draft))chatLiveTyping();const send=$('view').querySelector('.b3-send');if(send)send.disabled=!canSend();e.target.style.height='auto';e.target.style.height=Math.min(120,e.target.scrollHeight)+'px';}});
+  document.addEventListener('input',e=>{if(e.target.id==='betaDraft'){B.draft=e.target.value;if(FAM()){const composer=e.target.closest('.b3-composer'),chips=composer?.querySelector('.b3-starters');if(chips&&!famShowStarters())chips.remove();else if(composer&&!chips&&famShowStarters())composer.querySelector('.b3-inputrow')?.before(parseHTML(famStartersHTML()));}try{chatSuggest(e.target);const h=e.target.closest('.b3-composer')?.querySelector('.homa-compose-hint');if(h&&aiCanUse()){const n=parseHTML(hintHTML()).firstElementChild;if(h.outerHTML!==n.outerHTML)h.replaceWith(n);}}catch(_){}if(B.draft.trim()&&!/^\s*@?homa\b/i.test(B.draft))chatLiveTyping();const send=$('view').querySelector('.b3-send');if(send)send.disabled=!canSend();e.target.style.height='auto';e.target.style.height=Math.min(120,e.target.scrollHeight)+'px';}});
   document.addEventListener('pointerdown',e=>{if(e.target.closest?.('.b3-send,.b3-msugg button')&&document.activeElement?.id==='betaDraft')e.preventDefault();});
   const originalMessageSave=SAVE.Messages;
   const chatScroll=()=>$('view').querySelector('.beta-thread');

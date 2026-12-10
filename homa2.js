@@ -53,8 +53,28 @@
     if (!r.ok || j.ok === false) { const e = new Error(j.error || 'Homa is unavailable right now. Please try again.'); e.status = r.status; throw e; }
     return j;
   }
-  let nudgedAt = 0;
-  function nudge(force) { if (!family() || (!force && Date.now() - nudgedAt < 1500)) return; nudgedAt = Date.now(); famCall('family', { op: 'nudge' }).catch(() => {}); }
+  let nudgedAt = 0, progressBusy = false, progressAt = 0, progressOwner = '', sharedProgress = null;
+  function famProgress() { return progressOwner === ME ? sharedProgress : null; }
+  async function pollFamilyProgress(force) {
+    if (!family() || document.hidden || typeof view === 'undefined' || view !== 'messages' || progressBusy) return;
+    if (progressOwner !== ME) { progressOwner = ME; sharedProgress = null; progressAt = 0; }
+    if (!force && Date.now() - progressAt < (sharedProgress && sharedProgress.stage !== 'idle' ? 3500 : 10000)) return;
+    const owner = ME; progressBusy = true; progressAt = Date.now();
+    try {
+      const result = await famCall('family', { op: 'status' });
+      if (owner !== ME || !family()) return;
+      const next = { id: result.id || '', stage: result.stage || 'idle', label: result.label || '', checked: Date.now() };
+      const changed = !sharedProgress || ['id','stage','label'].some(k => sharedProgress[k] !== next[k]);
+      const ended = sharedProgress && sharedProgress.stage !== 'idle' && next.stage === 'idle';
+      sharedProgress = next;
+      if (ended && typeof load === 'function') { try { await load(); } catch (_) {} }
+      if ((changed || next.stage === 'idle') && view === 'messages' && typeof render === 'function') render();
+    } catch (_) { /* retain the last known state; the chat remains usable */ }
+    finally { progressBusy = false; }
+  }
+  function nudge(force) { if (!family() || (!force && Date.now() - nudgedAt < 1500)) return; nudgedAt = Date.now(); famCall('family', { op: 'nudge' }).then(()=>pollFamilyProgress(true)).catch(() => {}); }
+  setInterval(()=>pollFamilyProgress(false), 4000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden&&family()&&typeof view!=='undefined'&&view==='messages'){nudge();pollFamilyProgress(true);}});
   const famControl = (op, body) => famCall('control', Object.assign({ op }, body || {}));
   const on = () => { restore(); return !!H.cfg && !H.fam; };
   const active = () => on() && H.mode === 'homa';
@@ -463,5 +483,5 @@
     send();
   }
 
-  window.HOMA2 = { config, on, active, paint: paintInto, sendFrom, md, family, nudge, famControl, _state: H };
+  window.HOMA2 = { config, on, active, paint: paintInto, sendFrom, md, family, nudge, famControl, famProgress, pollFamilyProgress, _state: H };
 })();

@@ -27,6 +27,7 @@ module.exports = handler(async (req, res) => {
   } else {
     const who = verifyToken(bearer(req));
     if (who.scope !== 'family') throw new HttpError(403, 'Not allowed.', 'forbidden');
+    if (b && b.op === 'status') return send(res, 200, { ok: true, ...(await family.progress()) });
     if (String(b && b.op || '') !== 'nudge') throw new HttpError(400, 'Unknown action.');
   }
   waitUntil(run().catch(e => console.error('homa2 family', e && (e.message || e))));
