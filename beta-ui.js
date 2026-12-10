@@ -379,9 +379,21 @@
   A.todayFeedMode=k=>{if(!['today','feed'].includes(k))return;FMENU=false;FABON=false;if(view!=='feed')navigateTab('feed');else render();if(k==='feed')scrollToFeed();else scrollToY(0);};
 
   // Celebrate actual birthdays of household members only, even after Today switches to tomorrow's plan.
+  // Family birthdays are a shared celebration, independent of personal reminder preferences.
+  // The household's birthdays can be stored on People or separately in Birthdays.
+  function familyBirthdayNames(date=TODAY) {
+    const key=name=>String(name||'').trim().toLowerCase().replace(/\s+/g,' ');
+    const people=new Map(S.People.filter(p=>key(p.name)).map(p=>[key(p.name),p.name]));
+    const found=new Map();
+    for(const b of allBirthdays()){
+      if(b.md!==date.slice(-5)||!['People','Birthdays','Contacts'].includes(b.t))continue;
+      const k=key(b.name);
+      if(people.has(k))found.set(k,people.get(k));
+    }
+    return [...found.values()];
+  }
   function familyBirthdayGreeting(greeting, date=TODAY) {
-    if(!todayOn('birthdays'))return;
-    const names=[...new Set(allBirthdays().filter(b=>b.t==='People'&&b.md===date.slice(-5)).map(b=>b.name).filter(Boolean))];
+    const names=familyBirthdayNames(date);
     if(!names.length)return;
     greeting.classList.add('b2-birthday');
     const joined=names.length===1?names[0]:names.slice(0,-1).join(', ')+' & '+names[names.length-1];
