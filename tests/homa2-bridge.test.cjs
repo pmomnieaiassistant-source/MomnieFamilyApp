@@ -539,6 +539,16 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
     const fsess = A.sessions.find(x => x.metadata.homa_scope === 'family');
     ok(p2.state === 'sent' && p2.watch.fam === 'b1' && p2.watch.ref === 'f_b1' && A.triage.length === 0, '@Homa skips the quick check and goes to Homa');
     ok(fsess && fsess.metadata.homa_user === 'family' && fsess.agent.id === famAgent.id && fsess.created.vault_ids[0] === A.vaults.find(v => v.display_name === config.NAMES.familyVault).id && fsess.created.resources[0].memory_store_id === famStore.id, 'it goes to the one family conversation: family agent, family tool token, family memory');
+    // Status can be read by either parent, and exposes only the shared turn's current stage.
+    const queueAnswer = GW.answer;
+    GW.answer = (op, i) => op === 'family_peek' ? { active: { id: 'b1', from: 'Shana', at: Date.now() } } : queueAnswer(op, i);
+    const prog = (await run(FH, { method: 'POST', auth: FAMS, body: { op: 'status' } })).json();
+    ok(prog.ok && prog.id === 'b1' && prog.stage === 'thinking' && !prog.text, 'shared status shows active turn without exposing message contents');
+    ok((await run(FH, { method: 'POST', auth: PAUL, body: { op: 'status' } })).statusCode === 403, 'personal token cannot read shared status');
+    GW.answer = (op, i) => op === 'family_peek' ? { active: null } : queueAnswer(op, i);
+    const idleProgress = (await run(FH, { method: 'POST', auth: FAMP, body: { op: 'status' } })).json();
+    eq(idleProgress, { ok: true, stage: 'idle' }, 'idle shared chat has no live progress');
+    GW.answer = queueAnswer;
     const um = A.events.get(fsess.id).filter(e => e.type === 'user.message');
     const ut = events.textOf(um[0].content), sc = events.stripContext(ut);
     ok(um.length === 1 && sc.ref === 'f_b1' && sc.from === 'Shana' && /tagged="yes"/.test(ut) && /can_save="no"/.test(ut) && /Recent chat:\nPaul \(12-10 08:00\): Morning!/.test(ut), 'Homa gets who wrote it, whether they can save, and the recent shared chat');
