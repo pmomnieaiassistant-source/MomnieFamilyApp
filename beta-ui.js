@@ -213,8 +213,12 @@
   A.famDelOk=(v,el)=>{if(!confirm('Delete this for good? You can undo it for 6 hours.'))return;famAct('approve_delete',{approval_id:v},el,'Deleted');};
   A.famDelKeep=(v,el)=>famAct('cancel_delete',{approval_id:v},el,'Kept it');
   // Sending in the shared chat: an ordinary family message (or a private one). The server decides whether Homa answers.
+  function enterSharedHoma(){
+    if(B.priv){const hadDraft=!!(B.draft.trim()||B.files.length);B.draft='';B.reply='';B.files.forEach(f=>{try{URL.revokeObjectURL(f.url)}catch(_){}});B.files=[];B.priv=false;if(hadDraft)toast('Your unsent private draft was cleared before switching to shared Homa.');}
+    B.tab='chat';B.solo='';
+  }
   async function famSend(){
-    B.priv=false;
+    if(B.priv){enterSharedHoma();render();return;}
     const t=B.draft.trim(),files=B.files.slice();if((!t&&!files.length)||B.busy)return;
     if(B.priv){if(files.length)return toast('Photos can’t be sent privately yet. Remove the photo or turn off private mode.');
       const id=nid(),when=stamp();B.draft='';B.reply='';chatPinned=true;noteSend(when);chatLiveSend({id,kind:'p',from:ME,text:t,time:when});
@@ -267,7 +271,7 @@
   for(const ev of ['pointerup','pointercancel','scroll'])document.addEventListener(ev,stopHold,true);
   document.addEventListener('contextmenu',e=>{const target=e.target.closest?.('.b3-hold');if(!target||e.target.closest('a,button,[data-a]'))return;e.preventDefault();stopHold();if(!holdFired){holdFired=true;A.betaMessageMenu(target.dataset.message);}setTimeout(()=>holdFired=false,600);});
   document.addEventListener('keydown',e=>{const target=e.target.closest?.('.b3-hold');if(target&&(e.key==='Enter'||e.key===' ')){e.preventDefault();A.betaMessageMenu(target.dataset.message);}});
-  A.betaMessages=()=>{if(view!=='messages'){B.previous=view;B.y=viewY();}FABON=false;view='messages';B.tab='chat';if(FAM()){B.solo='';B.priv=false;HOMA2.nudge();}markSeen();render();requestAnimationFrame(chatBottom);};
+  A.betaMessages=()=>{if(view!=='messages'){B.previous=view;B.y=viewY();}FABON=false;view='messages';B.tab='chat';if(FAM()){enterSharedHoma();HOMA2.nudge();}markSeen();render();requestAnimationFrame(chatBottom);};
   A.betaBack=()=>{if(view==='meals')return A.nav('home');view=B.previous==='messages'?'feed':B.previous;render();scrollToY(B.y);};
   A.betaTab=k=>{if(k==='assistant')return A.betaAssistant();B.tab=k;chatPinned=true;render();if(k==='chat')chatBottom();else scrollToY(0);};
   A.betaSearch=()=>{const q=prompt('Search conversation',B.search);if(q!==null){B.search=q.trim();B.visible=Math.max(B.visible,80);render();scrollToY(0);}};
@@ -728,7 +732,7 @@
     // Homa 2.0 (17.59, testing): when it is on for this person, the Homa tab is the Homa 2.0 conversation (homa2.js).
     // The earlier chat stays one tap away (the list button in the header) for reading history and private messages.
     if(homaSharedExpected()&&!FAM()){v.classList.remove('b3-chat-active');v.replaceChildren(parseHTML('<div class="b3-soon"><h2>Connecting to Homa</h2><p>Refresh to reconnect to your shared conversation.</p></div>'));return;}
-    if(FAM()){B.tab='chat';B.solo='';B.priv=false;}
+    if(FAM())enterSharedHoma();
     if(window.HOMA2&&HOMA2.active()){if(B.tab!=='chat')B.tab='chat';v.classList.add('b3-chat-active');fitChatViewport();HOMA2.paint(v);return;}
     if(v.querySelector(':scope > .h2-thread'))v.replaceChildren();
     // Homa is Paul-only for now (17.25): everyone else sees a Coming soon card instead of the chat.
