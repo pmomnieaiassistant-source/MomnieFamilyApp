@@ -272,7 +272,7 @@ var HOMA2_NOT_SAVED_OFF_ = 'NOT SAVED. Saving is switched off for Homa right now
 function homa2Propose_(me, input) { return homa2DryRun_(homa2Stage_(me, input).result, 'DRY RUN. Nothing was saved. Show Paul exactly what would change.'); }
 /** Saving: on for the people named in Settings app|homa2.write (and only while Homa 2.0 is on for them). */
 function homa2WriteOn_(me) {
-  if (!homa2On_(me)) return false;
+  if (!homa2On_(me) && !homa2FamilyOn_(me)) return false;
   var cache = CacheService.getScriptCache(), v = cache.get('homa2|write');
   if (v === null) { v = String(setting_('app|homa2.write', '') || ''); cache.put('homa2|write', v, 60); }
   return list_(v).indexOf(me) >= 0;
@@ -633,7 +633,7 @@ function homa2FamilyNext_(st, input) {
   var at = thread.indexOf(next), before = thread.slice(Math.max(0, at - 20), at);
   var cell = function (m) { return { id: String(m.id), from: m.from, time: m.time, text: homaCell_(m.text, 1200) }; };
   var lv = function (k, d, max) { var n = parseInt(setting_('app|homa.' + k, ''), 10); return isNaN(n) ? d : Math.max(0, Math.min(max, n)); };
-  return { msg: Object.assign(cell(next), { photos: photos, tagged: homa2FamilyTagged_(next.text), can_save: homa2WriteOn_(next.from) }),
+  return { msg: Object.assign(cell(next), { photos: photos, tagged: next.kind === 'homa_request' || homa2FamilyTagged_(next.text), can_save: homa2WriteOn_(next.from) }),
     context: before.map(cell), people: names, jump_in: lv('jumpIn', 1, 3), initiative: lv('initiative', 0, 2), since: st.since };
 }
 /** Posts Homa's answer (or nothing, when Homa stays quiet) and closes the turn. Safe to repeat. */
