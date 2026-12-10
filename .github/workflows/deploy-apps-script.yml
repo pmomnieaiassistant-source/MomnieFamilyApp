@@ -7,7 +7,7 @@ name: Deploy Apps Script
 on:
   push:
     branches: [main]
-    paths: ['apps-script/**', '.github/workflows/deploy-apps-script.yml']
+    paths: ['apps-script/**', 'tests/**', 'lib/homa2/**', '.github/workflows/deploy-apps-script.yml']
   workflow_dispatch:
 
 concurrency:
