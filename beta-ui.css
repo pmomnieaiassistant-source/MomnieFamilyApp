@@ -644,3 +644,12 @@ input.homa-slider{width:100%!important;height:28px!important;margin:6px 0 0!impo
 
 /* Shared Homa live progress: small status pill, without a separate activity screen. */
 .b3-fam-progress{max-width:100%;padding:0}.b3-fam-progress .h2-tool{width:fit-content;border-radius:999px;padding:7px 11px;background:#e8eef9;color:#254b8a;font-weight:600}.b3-fam-progress .b3-progress-reviewing{background:#f0eafa;color:#6444a0}.b3-progress-reviewing .h2-dot{background:#8056cb}.b3-fam-progress .b3-progress-updating{background:#e1f3e9;color:#166545}.b3-progress-updating .h2-dot{background:#24965d}.b3-fam-progress .b3-progress-retrying{background:#fff0d9;color:#92550f}.b3-progress-retrying .h2-dot{background:#d3902e}
+/* Shared Homa chat: one compact top bar (17.79) */
+body.b3-famcompact header{padding-top:calc(4px + env(safe-area-inset-top));padding-bottom:4px}
+body.b3-famcompact header h1{font-size:20px;letter-spacing:-.4px;display:flex;align-items:baseline;gap:8px;min-width:0}
+body.b3-famcompact header h1 .b3-titlesub{font-size:13px;font-weight:500;letter-spacing:0;color:var(--b2-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.b3-famcompact #hdrSearch{color:var(--b2-blue)}
+#hdrSearch[hidden]{display:none!important}
+body.b3-famcompact .b3-famhead{display:none}
+body.b3-famcompact #view.b3-chat-active .b3-chathead{padding:0;border-bottom:0}
+body.b3-famcompact #view.b3-chat-active .b3-chathead > :not(.b3-famhead){margin:6px 16px;font-size:14px}
