@@ -531,6 +531,15 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
     queue = [job('a4', 'Shana', 'the car needs gas')];
     await family.pump();
     ok(replies.length === 1 && replies[0].text === '', 'if the quick check fails, Homa stays quiet');
+    // A reply right after Homa's question always reaches Homa (the quick check cannot tell it from chatter).
+    const { triage } = family;
+    const asked = [{ from: 'Homa', time: '2026-12-10T07:59:00', text: 'Want me to add it? Tell me who takes the kids.' }];
+    const tr = await triage(require('../lib/homa2/anthropic').anthropic(), job('r1', 'Paul', 'Yes take her off all of those, I will do them', { context: asked }));
+    ok(tr.speak && tr.why === 'reply to Homa', 'a reply to Homa\'s question is answered without the quick check');
+    const old = [{ from: 'Homa', time: '2026-12-09T08:00:00', text: 'Done.' }];
+    A.triageAnswer = 'quiet';
+    const tr2 = await triage(require('../lib/homa2/anthropic').anthropic(), job('r2', 'Paul', 'lol', { context: old }));
+    ok(!tr2.speak, 'but a message a day after Homa\'s last word goes through the quick check as usual');
     A.triageFail = false; replies = [];
 
     queue = [job('b1', 'Shana', '@Homa add swim to Clara\'s Tuesday and tell @Clara')];

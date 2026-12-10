@@ -188,6 +188,8 @@
   // ---------- the shared family chat (17.72) ----------
   const famStartHTML=fs=>fs?'<div class="beta-date b3-famstart">'+ic('spark',13)+' Shared chat with Homa · started '+esc(fmtLong(fs.slice(0,10)))+'</div>':'';
   let famLastSent=0;
+  // A request to Homa from the last 15 minutes that has no Homa reply yet (used by HOMA2's safety-net ping).
+  window.famUnanswered=()=>{if(!FAM())return false;const since=famSince(),now=Date.now(),answered=new Set(S.Messages.filter(m=>m.from==='Homa').map(m=>String(m.id)));return S.Messages.some(m=>m.kind==='homa_request'&&ADULTS.includes(m.from)&&String(m.time||'')>=since&&now-Date.parse(String(m.time||''))<15*60e3&&!answered.has('h2f'+m.id));};
   const FAM_IDLE_MS=60*60*1000;
   const famLastActivity=()=>Math.max(famLastSent,...homaTimeline().map(x=>Date.parse(String(x.time||''))).filter(Number.isFinite),0);
   const famLiveProgress=()=>window.HOMA2?.famProgress?.()||null;

@@ -53,7 +53,7 @@
     if (!r.ok || j.ok === false) { const e = new Error(j.error || 'Homa is unavailable right now. Please try again.'); e.status = r.status; throw e; }
     return j;
   }
-  let nudgedAt = 0, progressBusy = false, progressAt = 0, progressOwner = '', sharedProgress = null;
+  let rescueAt = 0, nudgedAt = 0, progressBusy = false, progressAt = 0, progressOwner = '', sharedProgress = null;
   function famProgress() { return progressOwner === ME ? sharedProgress : null; }
   async function pollFamilyProgress(force) {
     if (!family() || document.hidden || typeof view === 'undefined' || view !== 'messages' || progressBusy) return;
@@ -67,6 +67,9 @@
       const changed = !sharedProgress || ['id','stage','label'].some(k => sharedProgress[k] !== next[k]);
       const ended = sharedProgress && sharedProgress.stage !== 'idle' && next.stage === 'idle';
       sharedProgress = next;
+      // Safety net: a send's ping can be lost (no signal, an update in progress). While the chat is open and Homa is idle,
+      // an unanswered request is pinged again every 20 seconds; the server still answers each message only once.
+      if (next.stage === 'idle' && Date.now() - rescueAt > 20000 && typeof window.famUnanswered === 'function' && window.famUnanswered()) { rescueAt = Date.now(); nudge(true); }
       if (ended && typeof load === 'function') { try { await load(); } catch (_) {} }
       if ((changed || next.stage === 'idle') && view === 'messages' && typeof render === 'function') render();
     } catch (_) { /* retain the last known state; the chat remains usable */ }
