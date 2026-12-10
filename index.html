@@ -715,7 +715,7 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.72 · Dec 10, 2026';
+const APP_VERSION = '17.73 · Dec 10, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Notepad', 'NoteEdits', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -4003,16 +4003,16 @@ function homaJobsHTML(){
   const card=q=>{const pending=['queued','running'].includes(q.status),labels={running:'Researching',queued:'Queued',done:'Complete',question:'Needs your reply',error:'Needs attention',cancelled:'Cancelled',cleared:'Settled'};return `<div class="hj-row"><div class="hj-line"><span class="hj-symbol">${ic(pending?'spark':q.status==='error'?'info':q.status==='cancelled'?'close':'check',18)}</span><div class="grow"><b>${esc(q.text)}</b><div class="small muted">${esc(q.who)} · ${esc(ago(q.time))}</div></div><span class="hj-status ${pending?'pending':q.status==='error'?'bad':''}">${esc(labels[q.status]||q.status)}</span></div><div class="hj-summary">${esc(pending?q.summary||'Waiting to start':q.summary||q.question||'')}</div>${pending?`<div class="small muted">${Number(q.jobRounds)||0} research rounds · ${Number(q.jobCalls)||0} tool calls</div>`:''}<div class="hj-actions">${pending&&q.who===ME?`<button class="btn gray sm" data-a="homaCancelJob" data-v="${esc(q.id)}">Cancel research</button>`:''}${!pending?`<button class="btn gray sm" data-a="homaViewJob" data-v="${esc(q.id)}">${q.status==='done'||q.status==='question'?'View answer':'View details'}</button>`:''}</div></div>`;};
   return `<div class="hj-view"><div class="hj-heading">${ic('spark',24)}<div><h2>Homa activity</h2><div class="small muted">Research continues on the server, even when you leave chat.</div></div></div><div class="hj-metrics"><div><strong>${active.length}</strong><span>In progress</span></div><div><strong>${past.filter(q=>['done','question','cleared'].includes(q.status)).length}</strong><span>Completed</span></div></div><h3>In progress</h3>${active.map(card).join('')||'<div class="small muted">No research in progress.</div>'}<h3>Recent Homa activity</h3>${past.slice(0,20).map(card).join('')||'<div class="small muted">No completed activity yet.</div>'}</div>`;
 }
-A.homaJobs=()=>{if(aiCanUse())sheet(homaJobsHTML,'homa-jobs-sheet');};
+A.homaJobs=()=>{if(homa2UI()){if(HOMA2.on())A.h2Mode('homa');A.nav('messages');return;}if(aiCanUse())sheet(homaJobsHTML,'homa-jobs-sheet');};
 A.homaCancelJob=async id=>{if(!confirm('Cancel this research request?'))return;try{await api('homa_cancel',{id});refresh();}catch(e){toast(e.message);}};
-A.homaViewJob=id=>{const q=byId('ai_requests',id);if(q&&aiCanUse())sheet(()=>{const r=byId('ai_requests',id);return r?`<h2>Research answer</h2>${askChat(r)}`:null;},'homa-jobs-sheet');};
+A.homaViewJob=id=>{if(homa2UI())return A.homaJobs();const q=byId('ai_requests',id);if(q&&aiCanUse())sheet(()=>{const r=byId('ai_requests',id);return r?`<h2>Research answer</h2>${askChat(r)}`:null;},'homa-jobs-sheet');};
 
 let ASK_QUEUE_RETRY=null, HOMA_RECOVERING=false;
 function homaPendingKey(){return 'homa.pending.v1.'+ME;}
 function homaPendingRead(){try{const x=JSON.parse(store.get(homaPendingKey())||'null');return x&&x.who===ME&&typeof x.id==='string'&&typeof x.text==='string'?x:null;}catch(e){return null;}}
 function homaPendingSave(x){ASK_QUEUE_RETRY=x;store.set(homaPendingKey(),x?JSON.stringify(x):'');}
 async function homaRecoverPending(){
- if(!ME||!aiCanUse()||ASK_BUSY||HOMA_RECOVERING)return;
+ if(homa2UI()||!ME||!aiCanUse()||ASK_BUSY||HOMA_RECOVERING)return;
  const p=homaPendingRead();if(!p)return;
  if(byId('ai_requests',p.id)){homaPendingSave(null);return;}
  HOMA_RECOVERING=true;
@@ -4029,7 +4029,7 @@ function homaSoloPendingKey(){return 'homa.solo.pending.v1.'+ME;}
 function homaSoloPendingRead(){try{const a=JSON.parse(store.get(homaSoloPendingKey())||'[]');return Array.isArray(a)?a.filter(x=>x.who===ME&&typeof x.text==='string'&&/^solo_[a-zA-Z0-9]{12}_[a-zA-Z0-9_-]+$/.test(x.id)):[];}catch(_){return [];}}
 function homaSoloPendingSet(p,remove=false){const a=homaSoloPendingRead().filter(x=>x.id!==p.id);if(!remove)a.push(p);store.set(homaSoloPendingKey(),JSON.stringify(a));}
 async function homaSoloRecover(){
-  if(!ME||!aiCanUse())return;
+  if(homa2UI()||!ME||!aiCanUse())return;
   for(const p of homaSoloPendingRead()){
     const thread=p.id.split('_')[1];if(HOMA_SOLO_SENDS.has(thread))continue;
     if(byId('ai_requests',p.id)){homaSoloPendingSet(p,true);continue;}
@@ -4067,7 +4067,7 @@ function homaUnifiedReceipts(){try{const a=JSON.parse(store.get(homaUnifiedKey()
 function homaUnifiedReceipt(p,remove=false){const a=homaUnifiedReceipts().filter(x=>x.id!==p.id);if(!remove)a.push(p);store.set(homaUnifiedKey(),JSON.stringify(a));}
 const HOMA_UNIFIED_ACTIVE=new Set();
 async function homaUnifiedRecover(){
-  if(!ME||!aiCanUse())return;
+  if(homa2UI()||!ME||!aiCanUse())return;
   for(const p of homaUnifiedReceipts()){
     if(HOMA_UNIFIED_ACTIVE.has(p.id))continue;
     if(byId('ai_requests',p.id)){homaUnifiedReceipt(p,true);continue;}
@@ -4349,6 +4349,8 @@ const aiUseFor = () => { const v = (byId('Settings', 'app|ai.use') || {}).value 
 let HOMA_CHAT_TESTING = true;
 const homaChatHidden = () => ME==='Shana'&&HOMA_CHAT_TESTING;
 const aiCanUse = () => !homaChatHidden() && aiOn() && aiUseFor().includes(ME);
+// Current Homa mode is determined by authenticated backend configuration, not old request history.
+const homa2UI = () => !!(window.HOMA2 && (HOMA2.on() || HOMA2.family()));
 const aiCardFor = () => { const v = (byId('Settings', 'app|ai.card') || {}).value || 'Paul'; return v === 'none' ? [] : list(v); };
 const aiSees = name => aiWho().includes(name);
 const aiNoteFor = a => a.audience ? list(a.audience) : aiWho();
@@ -4406,7 +4408,7 @@ A.homaBankForget=(id,el)=>{if(confirm('Retire this shared household memory? Its 
 A.homaBankCancel=(id,el)=>{if(confirm('Cancel this future chat reminder?'))homaBankChange('cancel',id,el);};
 A.homaBankReschedule=(id,el)=>{const r=HOMA_BANK_DATA?.reminders.find(x=>x.id===id);if(!r)return;const parent=el.closest('dialog'),d=sheet('<h2>Change reminder date</h2><p>'+esc(r.text)+'</p><form class="homa-date-form"><label>Send on</label><input type="date" name="due" min="'+esc(TODAY)+'" value="'+esc(r.due)+'" required><div class="actions"><button class="btn" type="submit">Save date</button></div></form>');d.addEventListener('submit',async e=>{if(!e.target.matches('.homa-date-form'))return;e.preventDefault();const due=e.target.elements.due.value;try{const r=await api('homa_bank_change',{operation:'reschedule',id,due,query:HOMA_BANK_QUERY});HOMA_BANK_DATA=r.bank;d.close();if(parent?.open)parent.innerHTML=xFor(parent)+homaBankHTML();toast('Reminder rescheduled');}catch(e){toast(e.message);}});};
 
-A.homaMemoryAsk=async(v,el)=>{A.close(null,el);ASK_DRAFT='What do you remember about our household?';ASK_PICS=[];await A.askSend('Homa',true);A.homaJobs();};
+A.homaMemoryAsk=async(v,el)=>{A.close(null,el);if(homa2UI()){if(HOMA2.on())HOMA2.sendFrom('What do you remember about our household?',[]);else{A.nav('messages');toast('Ask @Homa in the shared conversation.');}return;}ASK_DRAFT='What do you remember about our household?';ASK_PICS=[];await A.askSend('Homa',true);A.homaJobs();};
 A.homaManagedTest = async (v, el) => { el.disabled = true; const label = el.textContent; el.textContent = 'Checking connection…'; try { const r = await api('homa_managed_test'), d = r.diagnostic; if (!d) throw new Error('No diagnostic returned.'); const status = x => !x.saved ? 'Missing ID' : !x.matches ? 'ID does not match' : x.accessible ? 'Accessible · HTTP 200' : x.transportError ? 'Connection/response error' : x.http == null ? 'Not tested' : 'Not accessible · HTTP ' + x.http; sheet(() => `<h2>Homa connection</h2><div class="kv"><span>API key</span>${d.keyPresent ? 'Present' : 'Missing'}</div><div class="kv"><span>Agent</span>${esc(status(d.agent))}</div><div class="kv"><span>Environment</span>${esc(status(d.environment))}</div><div class="kv"><span>Managed integration flag</span>${d.enabled ? 'On' : 'Off'}</div><p>${d.connected ? 'Connection verified. Session execution has not been tested.' : 'Connection not verified. Check the configuration above.'}</p><div class="small muted">No family records were sent or changed. This test does not activate the integration.</div>`); } catch(e) { toast(e.message || 'Connection test failed'); } finally { el.disabled = false; el.textContent = label; } };
 A.aiRun = async (v, el) => { el.disabled = true; el.textContent = 'Running the assistant…'; let r = null; try { r = await api('ai_all', { today: TODAY }); } catch (e) { toast(e.message); }
   el.disabled = false; if (!r) return refresh(); await load().catch(() => {});
@@ -4720,7 +4722,7 @@ function vHome() {
         <div style="font-size:15px;margin-top:2px">${x.busy ? ic('pin', 15) + ' ' : ''}${esc(x.now)}</div>${x.next ? `<div class="small muted" style="margin-top:2px">${ic('clock', 13)} Next: ${esc(x.next)}</div>` : ''}${locLine(p)}${flagsHTML(p)}</div></div>`; }).join('') + `</div>` +
     (care.length ? `<div class="sect">Caretakers today</div>` + care.map(c => `<div class="li" data-a="open" data-t="Childcare" data-id="${c.id}"><div class="hicon" style="--hc:${HC.care}">${ic('care')}</div><div class="grow"><div class="ti">${esc(c.confirmedId ? careName(c.confirmedId) : 'Not confirmed yet')}</div><div class="small ${c.confirmedId ? 'muted' : 'red'}">${fmtT(c.start)}–${fmtT(c.end)} · ${esc(careTitle(c))}</div></div><span class="chev">›</span></div>`).join('') : '') +
     `<div class="sect">Household</div>` +
-    (aiCanUse() ? hrow('nav', 'messages', 'spark', 'Homa', (() => { const n = S.ai_requests.filter(q => q.status === 'question' && q.who === ME).length; return n ? `${n} question${n === 1 ? '' : 's'} waiting on you` : 'Ask, plan dinners, read a flier · everything it has done'; })()) : '') +
+    (aiCanUse() && !homa2UI() ? hrow('nav', 'messages', 'spark', 'Homa', (() => { const n = S.ai_requests.filter(q => q.status === 'question' && q.who === ME).length; return n ? `${n} question${n === 1 ? '' : 's'} waiting on you` : 'Ask, plan dinners, read a flier · everything it has done'; })()) : '') +
     hrow('homeOpen', 'Schools', 'school', 'Schools', S.Schools.map(x => x.short || x.name).join(', ') || 'Hours, contacts and school calendars') +
     hrow('homeOpen', 'camps', 'tent', 'Camps', (() => { const st = campStats(), n = Object.values(st).reduce((a, s) => a + s.gapWeeks.length, 0), nb = schoolBreaks(campKids().map(k => (S.People.find(x => x.name === k) || {}).schoolId).filter(Boolean))[0]; return (nb ? (nb.date <= TODAY ? (nb.title || 'Break').trim() + ' now' : (nb.title || 'Break').trim() + ' ' + fmtDate(nb.date)) + ' · ' : '') + (n ? n + ' camp week' + (n === 1 ? '' : 's') + ' to fill' : S.Camps.length ? 'Every break week set' : 'School breaks and camps, week by week'); })()) +
     hrow('homeOpen', 'Activities', 'activity', 'Activities', grp.length ? `${grp.length} repeating, for kids and parents` : 'Repeating activities like hockey or piano') +
@@ -4774,7 +4776,7 @@ const PAGES = {
   memories: () => `<h2>Quotes and memories</h2><div class="kv">${S.Quotes.length} wedding quote${S.Quotes.length === 1 ? '' : 's'} and ${S.Memories.length} "this day" memor${S.Memories.length === 1 ? 'y' : 'ies'} saved.</div><div class="kv muted small">Add them in the Sheet: the Quotes tab (quote, author) and the Memories tab (date, note, and an optional link to a photo in Google Drive). On a day with a quote or memory, a splash screen shows the first time each of you opens the app.</div>
     <label class="check-row" style="margin-top:12px"><input type="checkbox" data-c="splashTog" ${['always'].includes(st('splashHidden', '')) ? '' : 'checked'}> Show the daily summary when I open the app</label>
     <div class="actions"><button class="btn gray" data-a="splashAgain">Show today's splash again</button></div>`,
-  ai: () => { const safe = '<div class="alert amber" style="margin-top:10px">'+ic('alert', 17)+'<span>The Assistant (Claude) reads messages and posts in this app. This is not a secure messaging app: never share passwords, account or card numbers, or other sensitive information here.</span></div>', rules = `<h3>Rules</h3><div class="small muted">Rules in plain English. Each time the assistant runs it checks them all and posts a note only when one applies, to the people that rule names.</div>` +
+  ai: () => { if(homa2UI()){const fam=HOMA2.family(),writer=list((byId('Settings','app|homa2.write')||{}).value).includes(ME);return `<h2>Homa settings</h2><div class="kv"><span>Assistant</span>Homa 2.0</div><div class="kv"><span>Conversation</span>${fam?'Shared family chat':'Personal Homa chat'}</div><div class="kv"><span>Changes to the app</span>${writer?'Can save changes':'Review only'}</div>${fam?homaSlidersHTML(): '<p class="small muted">Your family messages are separate from your personal Homa conversation.</p>'}<p class="small muted">Homa replies in the conversation and shows saved changes there. Never share passwords or other sensitive information.</p><div class="actions"><button class="btn" data-a="homaJobs">Open Homa</button></div>${ME==='Paul'?'<h3>Public tradition dates</h3><div class="small muted">Checks public, opted-in traditions every Sunday morning.</div><div class="actions"><button class="btn gray" data-a="homaPublicDatePreview">Run date check (dry run)</button></div>':''}`;} const safe = '<div class="alert amber" style="margin-top:10px">'+ic('alert', 17)+'<span>The Assistant (Claude) reads messages and posts in this app. This is not a secure messaging app: never share passwords, account or card numbers, or other sensitive information here.</span></div>', rules = `<h3>Rules</h3><div class="small muted">Rules in plain English. Each time the assistant runs it checks them all and posts a note only when one applies, to the people that rule names.</div>` +
       (S.ai_rules.map(aiRuleRow).join('') || '<div class="empty">No rules yet.</div>') + `<div class="actions">${aiAskBtn('general')}</div>`;
     if (ME !== 'Paul') return '<h2>Homa settings</h2>' + homaSlidersHTML() + safe + (aiOn() ? '' : '<div class="alert amber" style="margin-top:10px">The assistant is off, so rules are not being checked yet. Paul can turn it on here.</div>') + rules + '<div class="small muted" style="margin-top:12px">Only Paul can change the other assistant settings.</div>';
     const on = (byId('Settings', 'app|ai.on') || {}).value === '1', last = (byId('Settings', 'app|ai.last') || {}).value, topics = list((byId('Settings', 'app|ai.topics') || {}).value || AI_TOPICS.map(x => x[0]).join(', '));
