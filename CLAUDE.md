@@ -17,7 +17,7 @@
 - keep `_homa2Guard` on around every gateway operation;
 - changes are proposals (dry runs) until Paul asks for validated editing (`docs/HOMA-2.md`, "Allowing validated edits later").
 
-The switch is Settings `app|homa2.on` = `Paul`. Blank turns it off, and Paul gets the earlier Homa back at his next sync. `HOMA2_DISABLED=1` in Vercel stops the bridge. While it is on, the earlier Homa's AI paths for Paul are paused (chat answers, the hourly review, background jobs, the managed pilot). Tests: `node tests/homa2-gateway.test.cjs` and `node tests/homa2-bridge.test.cjs`. Details in `docs/HOMA-2.md`.
+The switch is Settings `app|homa2.on` = `Paul`. Blank turns it off, and Paul gets the earlier Homa back at his next sync. `HOMA2_DISABLED=1` in Vercel stops the bridge. While it is on, the earlier Homa's AI paths for Paul are paused (chat answers, the hourly review, background jobs, the managed pilot). Tests: `node tests/homa2-gateway.test.cjs` and `node tests/homa2-bridge.test.cjs` (offline); `tests/homa2-live-eval.cjs` runs 41 live assignments with a test token. Details in `docs/HOMA-2.md`.
 
 **Notepad (Paul's call, Dec 7 2026):** shared notes (`Notepad` tab, edit history in `NoteEdits`), opened from Family or the chat menu. Homa saves research and brainstorms there through the `notes` field of its answers. Paul may later move notes to another platform (he mentioned Notion); for now they live in the Sheet.
 
