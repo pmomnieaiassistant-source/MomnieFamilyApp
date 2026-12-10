@@ -543,7 +543,7 @@ function doPost(e) {
   seenMark_(me);
   if (b.action === 'ping') return json_({ ok: true, me: me, tables: {}, seen: seenAll_() });
   if (b.action === 'cal') return json_({ ok: true, me: me, tables: {}, seen: seenAll_(), cal: calCached_(b.start, b.days), calStart: b.start });
-  if (b.action === 'boot' || b.action === 'sync' || b.action === 'write') birthdayMigrationOnce_();
+  if (b.action === 'boot' || b.action === 'sync' || b.action === 'write') { try { birthdayMigrationOnce_(); } catch(err) { return json_({ok:false,error:'Birthday migration could not finish. Please retry; existing dates are preserved.'}); } }
   if (b.action === 'boot') return json_(homaChatResponse_(boot_(b, me),me,b));
   if (b.action === 'sync') { try { return json_(homaChatResponse_(syncRoute_(b, me),me,b)); } catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); } }   // read only, no lock: runs every few seconds
   if(b.action==='homa_job_receipt'){
@@ -1464,6 +1464,7 @@ function menuAiCards() { var t = today_(), night = Number(now_().slice(11, 13)) 
   var r = briefAll_(night ? addDays_(t, 1) : t, night ? 'night' : 'day'); SpreadsheetApp.getUi().alert(r.error ? 'The Today card could not be written: ' + r.error : 'Done: wrote the Today card for ' + r.done.join(' and ') + '.'); }
 /** Hourly trigger (installed by setup). */
 function tick() {
+  try { birthdayMigrationOnce_(); } catch(e) { console.error('Birthday migration will retry on the next app sync.'); }
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);
   try { jobs_(true); bumpVer_(); } finally { lock.releaseLock(); }
