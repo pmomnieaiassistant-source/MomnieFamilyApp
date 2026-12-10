@@ -17,7 +17,7 @@
 
   // ---------- configuration (sent by Apps Script with boot and sync) ----------
   function config(c) {
-    // The shared family chat (17.71): a family token replaces this person's own Homa conversation. The personal token and
+    // The shared family chat (17.72): a family token replaces this person's own Homa conversation. The personal token and
     // the copy of that conversation kept on this phone are dropped; the conversation itself stays private on the server.
     if (c && c.on && c.family && c.url && c.token) {
       const had = !!H.fam;

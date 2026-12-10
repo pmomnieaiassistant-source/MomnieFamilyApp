@@ -446,7 +446,7 @@ const fails = async (op, input, re, m) => { let e = null; try { await call(op, i
   await fails('undo', { undo_id: groc.undo_id, scope: 'main' }, /only available/, 'and undo');
   S.ctx.__sheets.Settings.v.forEach(r => { if (r[0] === 'app|homa2.on') r[1] = 'Paul'; }); delete S.ctx.__cache['homa2|on']; setWrite('');
 
-  // 13. The shared family chat (4.06): one queue, the sender is the requester, private messages never reach Homa.
+  // 13. The shared family chat (4.07): one queue, the sender is the requester, private messages never reach Homa.
   {
     S = appsScript();
     const addRow = (t, o) => { const v = S.ctx.__sheets[t].v, h = v[0].map(String); v.push(h.map(k => (o[k] === undefined ? '' : String(o[k])))); };

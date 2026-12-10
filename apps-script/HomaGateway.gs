@@ -26,7 +26,7 @@
  * bridge and this script agree when both hold the same Anthropic key. See docs/HOMA-2.md.
  */
 var _homa2Guard = false;
-var _homa2Fam = false;   // set while an operation runs for the shared family chat (4.06)
+var _homa2Fam = false;   // set while an operation runs for the shared family chat (4.07)
 var HOMA2_USERS_ = ['Paul'];
 var HOMA2_URL_DEFAULT_ = 'https://momnie-family-beta.vercel.app';
 var HOMA2_TOKEN_MS_ = 2 * 3600 * 1000;
@@ -67,7 +67,7 @@ function homa2ClientConfig_(me) {
   try {
     var cache = CacheService.getScriptCache(), url = cache.get('homa2|url');
     if (url === null) { url = String(setting_('app|homa2.url', '') || HOMA2_URL_DEFAULT_); cache.put('homa2|url', url, 300); }
-    // The shared family chat (4.06): a family token instead of the personal one. It cannot open anyone's own Homa conversation.
+    // The shared family chat (4.07): a family token instead of the personal one. It cannot open anyone's own Homa conversation.
     if (fam) return { on: true, family: true, url: url, token: homa2Token_(me, 'family', false), exp: Date.now() + HOMA2_TOKEN_MS_, since: homa2FamilySince_(), write: homa2WriteOn_(me) };
     return { on: true, url: url, token: homa2Token_(me, 'main', false), exp: Date.now() + HOMA2_TOKEN_MS_ };
   } catch (e) { return { on: false, error: 'Homa 2.0 is not configured on the server yet.' }; }
@@ -90,7 +90,7 @@ function homa2EvalToken_(b) {
     var lock = LockService.getScriptLock(); lock.waitLock(20000);
     try { delete _cache.Settings; if (String(setting_('app|homa2.evalNonce', '')) !== row) return { ok: false, error: 'Not authorized.' }; put_('Settings', { id: 'app|homa2.evalNonce', value: '' }); }
     finally { lock.releaseLock(); }
-    // 4.06: the same one-time code can also give family-chat tokens for Paul and Shana, so the bridge's family boundaries
+    // 4.07: the same one-time code can also give family-chat tokens for Paul and Shana, so the bridge's family boundaries
     // (no personal history, stream or send; Undo / Approve as that parent) can be checked live. They expire in an hour.
     var fam = b.family === true ? { Paul: homa2Token_('Paul', 'family', false, 3600 * 1000), Shana: homa2Token_('Shana', 'family', false, 3600 * 1000) } : undefined;
     return { ok: true, token: homa2Token_('Paul', 'eval', true, 4 * 3600 * 1000), family: fam };
@@ -138,7 +138,7 @@ function homa2Op_(op, input) {
   var me = HOMA2_USERS_[0];
   input = input && typeof input === 'object' ? input : {};
   if (op === 'notify') return homa2Notify_(me, input);              // push to Paul's phone; no household data
-  // The shared family chat (4.06): calls from the family conversation (tools) or from a parent's family token (control).
+  // The shared family chat (4.07): calls from the family conversation (tools) or from a parent's family token (control).
   var via = String(input._via || ''), asUser = String(input.as_user || '');
   delete input._via; delete input.as_user;
   var fam = via === 'family' || input.scope === 'family';
@@ -556,7 +556,7 @@ function homa2DeleteCancel_(me, input) {
   return { cancelled: true, approval_id: aid, summary: 'Kept it. Nothing was deleted.' };
 }
 
-// ---------- The shared family chat (4.06, Paul's call Dec 10 2026) ----------
+// ---------- The shared family chat (4.07, Paul's call Dec 10 2026) ----------
 // Homa is the third person in one Paul, Shana & Homa chat. Messages stay in the Messages tab as before; the bridge takes
 // them one at a time (family_next), Homa answers in a separate family conversation, and its reply is posted back as a
 // Messages row from "Homa" (family_reply). Private mode (PrivateMessages) is never read here.

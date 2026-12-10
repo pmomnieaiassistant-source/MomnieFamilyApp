@@ -76,7 +76,7 @@ Saving chat history, session data and Homa's own memory is allowed; those live w
 
 Each message may spend about $10 of model time (`TURN_CAP_CENTS` in `lib/homa2/config.js`). If a task reaches that, Homa pauses and the app shows **Continue** (one more turn's worth) and **Stop**. Paul gets a push if he is away. Cost is otherwise not limited.
 
-## Shared family chat (script 4.06, app 17.71)
+## Shared family chat (script 4.07, app 17.72)
 
 Settings `app|homa2.family` lists the parents who share one chat with Homa (for example `Paul, Shana`). Blank means off: everyone keeps the screens they had. When it names someone, the center Homa tab opens one **Paul, Shana & Homa** timeline for them. There is no Homa 2.0 / Family Chat switch and no assistant menu, only Search, a labelled Private lock, the message box, **+** and Send.
 

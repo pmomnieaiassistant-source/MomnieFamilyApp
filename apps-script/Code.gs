@@ -1,7 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 4.06 (2026-12-10)
- *   4.06: Shared family chat with Homa (HomaGateway.gs), off until Settings app|homa2.family names the parents. Homa answers in the family chat as a third person; each message is answered once, the sender stays the requester (saving still needs app|homa2.write), private mode never reaches Homa, and the earlier Homa's chat paths pause while it is on.
+ * Version 4.07 (2026-12-10)
+ *   4.07: Shared family chat with Homa (HomaGateway.gs), off until Settings app|homa2.family names the parents. Homa answers in the family chat as a third person; each message is answered once, the sender stays the requester (saving still needs app|homa2.write), private mode never reaches Homa, and the earlier Homa's chat paths pause while it is on.
  *   4.01: Close the Loop's AI review is retired (beta_conversation returns nothing); questions are still tracked in the app.
  *   4.00: Homa 2.0 gateway (HomaGateway.gs), off until Settings app|homa2.on names Paul. A Claude Managed Agent reached through the Vercel bridge reads household data and proposes changes through signed read and dry-run operations; a write guard makes the Sheet helpers refuse while it runs. While it is on for Paul, the earlier Homa's chat actions, hourly review and background jobs pause for him. See docs/HOMA-2.md.
  *   3.98: Homa decides for itself how to handle each message (HomaBrain.gs): a fast triage picks question/change/research, how much thinking it needs (quick to deep, which picks the model and effort), background or not, and web or not; the word rules are the fallback. Homa can raise its own level mid-task (think_harder), open specific web pages (web fetch), learns lasting preferences and decisions on its own (learn_preference and an AI hourly review), and no longer edits its instructions mid-task.
@@ -499,7 +499,7 @@ function homaChatTestToggle_(b,me){
   return {homaTesting:b.enabled};
 }
 function homaChatMessage_(m){return m&&['Assistant','Homa','AI assistant'].indexOf(m.from)>=0&&!homaFamilyRow_(m);}
-// Homa's replies in the shared family chat (4.06): rows from Homa with kind homa and an h2f id. Only the gateway writes them.
+// Homa's replies in the shared family chat (4.07): rows from Homa with kind homa and an h2f id. Only the gateway writes them.
 function homaFamilyRow_(m){return !!m&&m.from==='Homa'&&m.kind==='homa'&&/^h2f[A-Za-z0-9]+$/.test(String(m.id||''));}
 function homaSoloThread_(id){var m=String(id||'').match(/^solo_([a-zA-Z0-9]{12})_/);return m?m[1]:'';}
 function homaChatResponse_(res,me,b){
@@ -537,6 +537,11 @@ function doPost(e) {
   if (b.action === 'homa2_eval_token') return json_(homa2EvalToken_(b));   // Homa 2.0 test runs: one-time code from the Settings tab
   var me = auth_(b.passcode);
   if (!me) return json_({ ok: false, error: 'Wrong passcode' });
+  if (b.action === 'homa_public_date_preview') {
+    if (me !== 'Paul') return json_({ok:false,error:'Only Paul can run this check.'});
+    try { return json_({ok:true,preview:homaPublicDateDryRun_()}); }
+    catch (_) { return json_({ok:false,error:'The public tradition date check could not finish.'}); }
+  }
   if(homaChatHidden_(me)&&['ai_do','ai_answer','ai_event','homa_enqueue','homa_cancel','homa_offer'].indexOf(b.action)>=0)return json_({ok:false,error:'Homa chat is temporarily unavailable.'});
   if(homa2LegacyBlocked_(b,me))return json_({ok:false,error:'Homa 2.0 testing is on, so the earlier Homa is paused for you. Talk to Homa in the Homa conversation.'});
   homaManagedIdsOnce_();
@@ -796,7 +801,7 @@ function write_(b, me) {
   mailDateRows_(b.ops);
   (b.ops || []).forEach(function (op) {
     if (!T[op.t] || homaInternalTable_(op.t)) throw new Error('Unknown or restricted table ' + op.t);
-    // Only Homa writes Homa's messages (the gateway, HomaGateway.gs): the app cannot post or edit as Homa (4.06).
+    // Only Homa writes Homa's messages (the gateway, HomaGateway.gs): the app cannot post or edit as Homa (4.07).
     if (op.t === 'Messages' && ((op.row && (op.row.from === 'Homa' || op.row.kind === 'homa')) || (op.row && homaFamilyRow_(get_('Messages', op.row.id))))) throw new Error('Only Homa can post as Homa.');
     if(homaChatHidden_(me)&&(op.t==='ai_requests'||op.t==='Messages'&&(homaChatMessage_(op.row)||homaChatMessage_(get_('Messages',op.del||(op.row||{}).id)))))throw Error('Homa chat is temporarily unavailable.');
     if(op.t==='ai_requests'){var prior=get_('ai_requests',op.del||(op.row||{}).id);if(homaSoloThread_(op.del||(op.row||{}).id)&&((prior&&prior.who!==me)||(op.row&&op.row.who&&op.row.who!==me)))throw Error('Private conversation.');if(prior&&prior.job==='1'&&['queued','running'].indexOf(prior.status)>=0)throw Error('Use Homa Activity to manage an active research request.');if(op.row&&['job','jobUpdated','jobRounds','jobCalls'].some(function(k){return Object.prototype.hasOwnProperty.call(op.row,k);}))throw Error('Research metadata is managed by the server.');}
@@ -1473,6 +1478,9 @@ function tick() {
   var lock = LockService.getScriptLock();
   lock.waitLock(25000);
   try { jobs_(true); bumpVer_(); } finally { lock.releaseLock(); }
+  // Organizer fetch/analysis runs outside the shared write lock.
+  try { hpdQueuedPreview_(); } catch (_) { console.error('Public tradition preview deferred.'); }
+  try { homaPublicDateWeekly_(); } catch (_) { console.error('Weekly public tradition date check deferred.'); }
 }
 function daily_(t) {
   var qs = rows_('Quotes').filter(function (q) { return q.quote; }), q = null;
@@ -2652,6 +2660,7 @@ function onOpen() {
     .addItem('Refresh the app\'s copy', 'refreshAppCopy')
     .addSeparator()
     .addItem('Run the assistant now (Feed notes)', 'menuAiNotes')
+    .addItem('Homa: Check public tradition dates (dry run)', 'menuHomaPublicDateDryRun')
     .addItem('Write AI Today cards now', 'menuAiCards')
     .addItem('Add a sample stacked post', 'menuStackDemo')
     .addItem('Add a sample school post', 'menuSourceDemo')

@@ -47,6 +47,7 @@ jobs:
           node tests/homa2-gateway.test.cjs
           node tests/homa2-bridge.test.cjs
           node tests/birthdays.test.cjs
+          node tests/homa-public-dates.test.cjs
 
       - name: Check setup
         id: check
