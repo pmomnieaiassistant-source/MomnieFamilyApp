@@ -96,6 +96,7 @@ function homaToolCanEdit_(text,kind){
   if(/\b(?:do not|don't|dont|without|no changes|read.only|just report|only report|not change|no edits)\b/i.test(s))return false;
   if(['event','meal','grocery','task_status'].indexOf(kind)>=0)return homaOpsIntent_(text,kind);
   if(kind==='contact')return homaContactIntent_(text);
+  if(kind==='birthday')return /\b(?:birthday|date of birth|born)\b/i.test(s)&&/\b(?:change|correct|update|set|save|fix)\b/i.test(s);
   if(kind==='list')return /^(?:(?:please|can you|could you|would you|will you)\s+)*(?:split|separate|move|indent|nest|group|organize|reorganize|add|check off|uncheck|tick|rename|make|turn|put|mark)\b/i.test(s)&&/\b(?:list|checklist|sub.?items?|teachers?|gifts?|checkbox|check off|tick)\b/i.test(s);
   if(kind==='task')return /^(?:(?:please|can you|could you|would you|will you)\s+)*(?:update|change|move|assign|reassign|rename|reschedule|set|push|delay)\b/i.test(s)&&/\b(?:task|to.do|todo|bill|due|deadline|assign|assignee)\b/i.test(s);
   return false;
@@ -141,6 +142,12 @@ function homaToolTarget_(state,t,id,kind){
 }
 function homaToolStage_(state,t,r,patch,description){
   state.pending={table:t,id:r.id,patch:patch,before:Object.assign({},r),description:description};return {staged:true,committed:false,table:t,id:r.id,description:description,preview:homaToolPack_(t,Object.assign({},r,patch),homaToolFields_(t)),note:'This is a proposed change only. Finish with mode action to commit; do not claim it was saved until the server verifies it.'};
+}
+function homaToolBirthdayEdit_(state,input){
+  var r=homaToolTarget_(state,'Birthdays',String(input.birthday_id||''),'birthday'), date=birthdayDate_(input.date);
+  if(!date)throw Error('Supply a birthday in YYYY-MM-DD or MM-DD format.');
+  if(r.date===date)throw Error('That birthday is already correct.');
+  return homaToolStage_(state,'Birthdays',r,{date:date},'Updated the birthday for '+homaCell_(r.name,120)+'.');
 }
 function homaToolListEdit_(state,input){
   var id=String(input.list_id||''),r=homaToolTarget_(state,'Lists',id,'list'),a=checklistNormalize(jsonList_(r.items)),ops=input.operations;
@@ -301,6 +308,7 @@ function homaToolDefinitions_(state,discover){
   if(discover||homaMemoryIntent_(state.request))tools.push({name:'remember_household',description:'Stage a durable household memory using the latest authenticated user’s actual words. Operations remember, correct (existing ID), retire (existing ID), complete (existing assignment ID). Never store sensitive information, guesses, temporary arrangements or past instructions. Kind preference/fact/assignment and area classify the statement. An assignment is internal working memory, not an app task. Finish mode action to commit.',input_schema:obj({operation:{type:'string',enum:['remember','correct','retire','complete']},id:S,kind:{type:'string',enum:['preference','fact','assignment']},area:{type:'string',enum:HOMA_MEMORY_AREAS_},due:S},['operation'])});
   if(discover||homaAgentCanEdit_(state,'contact'))tools.push({name:'save_contacts_and_mailing',description:'Stage a verified address-book update and/or add households to an existing active mailing. Read Households, Contacts and Mailings first. Match existing IDs exactly. May include several households in one operation. For new households supply full first/last names; a missing address is allowed. Address fields only from the person’s own recent messages (address_source user_text) or a photo attached now or opened with view_photos (user_photo); never infer or search private home addresses. Do not mark envelopes sent. Set confirm_first=true when the recipient identity or a user-supplied address needs confirmation; the server will show the exact proposal before committing. Otherwise stage the authorized update.',input_schema:obj({mailing_id:S,confirm_first:B,households:{type:'array',items:obj({household_id:S,people:{type:'array',items:obj({first:S,last:S},['first','last'])},address:obj({street:S,street2:S,city:S,state:S,zip:S,country:S}),address_source:{type:'string',enum:['user_text','user_photo']}},['household_id','people'])}},['households'])});
   if(discover||homaAgentCanEdit_(state,'list'))tools.push({name:'edit_checklist',description:'Stage one existing checklist edit. Read the list first. Operations: split (key, heading, children[] in original word order, preserving all content), add (text, optional parent), move (key,target,where before/after/inside), check (key,done), rename (key,text). Up to 30 operations in one list. No deletion. Return mode action to commit.',input_schema:obj({list_id:S,operations:{type:'array',items:obj({kind:{type:'string',enum:['split','add','move','check','rename']},key:S,heading:S,children:{type:'array',items:S},text:S,parent:S,target:S,where:{type:'string',enum:['before','after','inside']},done:B},['kind'])}},['list_id','operations'])});
+  if(discover||homaAgentCanEdit_(state,'birthday'))tools.push({name:'edit_birthday',description:'Correct an existing canonical birthday. Query Birthdays first and use its exact record ID; date YYYY-MM-DD or MM-DD. Changes propagate to linked profiles, Today and Planner. Do not create a duplicate.',input_schema:obj({birthday_id:S,date:S},['birthday_id','date'])});
   if(discover||homaAgentCanEdit_(state,'task'))tools.push({name:'edit_task',description:'Stage a change to the title, due date or assignee of one existing open task. Read it first. No bill amount, completion, deletion or recurrence changes.',input_schema:obj({task_id:S,changes:obj({title:S,due:S,assignee:S})},['task_id','changes'])});
   if(discover||homaAgentCanEdit_(state,'event'))tools.push({name:'edit_event',description:'Edit one existing confirmed, current or future event. Query it first. Date/time/title/location or ride changes only; linked nonrecurring calendar event is synchronized. Preserve duration unless an end is specified. Do not create a duplicate.',input_schema:obj({event_id:S,changes:obj({title:S,date:S,start:S,end:S,location:S,dropoff:S,pickup:S})},['event_id','changes'])});
   if(discover||homaAgentCanEdit_(state,'meal'))tools.push({name:'edit_dinner',description:'Edit one existing current/future dinner after querying Menus. Query Recipes before setting recipeId. Choose recipeId or note, or set cook/skipped. Do not create duplicate dinners.',input_schema:obj({menu_id:S,changes:obj({recipeId:S,note:S,cook:S,skipped:{type:'string',enum:['1','']}})},['menu_id','changes'])});
@@ -330,6 +338,7 @@ function homaToolDispatch_(state,name,input){
   if(name==='learn_preference')return homaLearnPropose_(state,input);
   if(name==='edit_checklist')return homaToolListEdit_(state,input);
   if(name==='edit_task')return homaToolTaskEdit_(state,input);
+  if(name==='edit_birthday')return homaToolBirthdayEdit_(state,input);
   throw Error('Unknown tool.');
 }
 function homaAgentLoop_(system,content,schema,state,send){
