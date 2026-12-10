@@ -24,6 +24,10 @@
 
 Blank `app|homa2.on` turns Homa 2.0 off, and Paul gets the earlier Homa back at his next sync. `HOMA2_DISABLED=1` in Vercel stops the bridge. While it is on, the earlier Homa's AI paths for Paul are paused (chat answers, the hourly review, background jobs, the managed pilot). Tests: `node tests/homa2-gateway.test.cjs` and `node tests/homa2-bridge.test.cjs` (offline); `tests/homa2-live-eval.cjs` runs the live assignments with a test token. Details in `docs/HOMA-2.md`.
 
+**Notifications only when tagged (Paul's call, Dec 10 2026, script 4.04):** people named in Settings `app|notify.tagOnly` (now `Shana`) get a phone notification only when someone tags them in a message or comment, or sends them a private message. Nothing else notifies them (changes, reminders, daily notes, Homa, weather, untagged or urgent chat). The in-app chat pop-up follows the same rule. Blank the setting to undo. Test: `node tests/notify-tagonly.test.cjs`.
+
+**No chats in the Feed (Paul's call, Dec 10 2026, app 17.66):** the Feed shows actions only: people's household changes and Homa's (`homa_edit`). Messages, comments, questions, private messages and chat photos stay in the chat. Homa's notes are off in the Feed by default ("Homa's notes" in the Feed menu turns them on).
+
 **Notepad (Paul's call, Dec 7 2026):** shared notes (`Notepad` tab, edit history in `NoteEdits`), opened from Family or the chat menu. Homa saves research and brainstorms there through the `notes` field of its answers. Paul may later move notes to another platform (he mentioned Notion); for now they live in the Sheet.
 
 **Live chat (Paul's call, Dec 6 2026):** chat messages go through Firebase Realtime Database (`chat/main`) as well as the Sheet, so they arrive instantly. This replaces the old rule that Firebase holds only the change number: chat text is allowed there, nothing else. See `docs/APPS-SCRIPT-DEPLOY.md`.

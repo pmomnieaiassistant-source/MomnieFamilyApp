@@ -320,7 +320,10 @@
     if(B.lastMe!==ME){B.lastMe=ME;B.known=s;if(!store.get(key('homa.seen')))markSeen();if(analyzerOn()&&analysisActive())setTimeout(()=>scan(),3000);return;}
     const fresh=tl.filter(x=>x.who!==ME&&!B.known.has(x.id));B.known=s;
     if(view==='messages'&&B.tab==='chat'&&!typingNow())markSeen();
-    else if(fresh.length&&!document.hidden){const x=fresh[fresh.length-1];$('betaBanner')?.remove();const b=document.createElement('button');b.id='betaBanner';b.className='beta-banner';b.dataset.a='betaMessages';b.innerHTML='<b>'+esc(x.who)+'</b><span>'+esc(x.text.slice(0,110))+'</span>';document.body.append(b);setTimeout(()=>b.remove(),6500);}
+    // Tag-only people (Settings app|notify.tagOnly, Paul's call Dec 10 2026) get the pop-up only for messages that tag them.
+    const tagOnly=list((byId('Settings','app|notify.tagOnly')||{}).value).includes(ME),forMe=x=>!tagOnly||list(x.m&&x.m.tags).includes(ME)||new RegExp('@'+ME+'\\b','i').test(x.text||'');
+    const shown=fresh.filter(forMe);
+    if(!(view==='messages'&&B.tab==='chat'&&!typingNow())&&shown.length&&!document.hidden){const x=shown[shown.length-1];$('betaBanner')?.remove();const b=document.createElement('button');b.id='betaBanner';b.className='beta-banner';b.dataset.a='betaMessages';b.innerHTML='<b>'+esc(x.who)+'</b><span>'+esc(x.text.slice(0,110))+'</span>';document.body.append(b);setTimeout(()=>b.remove(),6500);}
     if(analyzerOn()&&analysisActive()){clearTimeout(B.timer);B.timer=setTimeout(()=>scan(),3000);}
   }
 

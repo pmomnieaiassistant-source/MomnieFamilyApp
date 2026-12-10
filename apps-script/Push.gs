@@ -25,6 +25,7 @@ const PUSH_DEFAULT_BUNDLE_MIN = 5;
 function pushQueue_(name, title, body, urgent) {
   name = String(name || '');
   if(homaNotificationHidden_(name,title,body))return 'suppressed';
+  if (typeof pushAllowed_ === 'function' && !pushAllowed_(name)) return 'suppressed';   // tag-only people (Code.gs)
   const tokens = pushTokens_(name);
   if (!tokens.length) return '';
   const isUrgent = urgent === true || urgent === '1' || (urgent && typeof urgent === 'object' && (urgent.urgent === true || urgent.urgent === '1'));
@@ -34,7 +35,7 @@ function pushQueue_(name, title, body, urgent) {
   let q = null;
   try { q = JSON.parse(props.getProperty(key) || 'null'); } catch (e) { q = null; }
   if (!q || !q.items) q = { first: Date.now(), items: [] };
-  q.items.push({ title: String(title || ''), body: String(body || ''), at: Date.now() });
+  q.items.push({ title: String(title || ''), body: String(body || ''), at: Date.now(), tag: typeof _tagPush !== 'undefined' && _tagPush ? 1 : 0 });
   if (q.items.length > 40) q.items = q.items.slice(-40);
   props.setProperty(key, JSON.stringify(q));
   return 'app push';
@@ -52,7 +53,7 @@ function pushFlush() {
       if (!q || !q.items || !q.items.length) { props.deleteProperty(k); return; }
       if (Date.now() - q.first < pushBundleMin_(name) * 60000) return;
       props.deleteProperty(k);
-      const it = q.items.filter(x=>!homaNotificationHidden_(name,x.title,x.body));
+      const it = q.items.filter(x=>!homaNotificationHidden_(name,x.title,x.body)&&(typeof tagOnly_ !== 'function' || !tagOnly_(name) || x.tag === 1));
       if(!it.length)return;
       if (it.length === 1) { pushSendAll_(name, it[0].title, it[0].body, false); return; }
       const lines = it.slice(0, 6).map(x => '• ' + (x.body ? x.body : x.title));
