@@ -249,7 +249,8 @@
       noteSend(when);const newId=nid();if(files.length)B.localPics[newId]=files.map(f=>f.url);
       chatLiveSend({id:newId,kind:'m',from:ME,text:t||(files.length>1?'Photos':'Photo'),time:when,photos:files.length||undefined});
       if(reply)await write([{t:'Settings',row:{id:'app|beta.reply|'+newId,value:JSON.stringify(reply.id)}}]);
-      await originalMessageSave({id:'',_newId:newId,text:t||(files.length>1?'Photos':'Photo'),from:ME,time:when,tags:'',visibility:'adults',kind:'homa_request',answerType:'',_files:files.map(f=>f.file)},'on');
+      const saved=await originalMessageSave({id:'',_newId:newId,text:t||(files.length>1?'Photos':'Photo'),from:ME,time:when,tags:'',visibility:'adults',kind:'homa_request',answerType:'',_files:files.map(f=>f.file)},'on');
+      if(!saved)throw Error('Message was not saved. Please try again.');
       famLastSent=Date.now();B.files=[];HOMA2.nudge(true);
     }catch(e){if(!B.draft){B.draft=oldDraft;B.reply=oldReply;}toast(e.message||'Could not send message');}
     finally{B.busy=false;chatPinned=true;if(view==='messages')render();requestAnimationFrame(chatBottom);}
