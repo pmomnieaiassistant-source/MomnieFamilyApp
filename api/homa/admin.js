@@ -71,7 +71,8 @@ const actions = {
     return {
       session: s.id, status: s.status, usage: s.usage, budget: s.budget,
       events: raw.filter(e => !/^span\.|^event_/.test(e.type)).map(e => {
-        const o = { type: e.type, at: e.processed_at };
+        const o = { type: e.type, id: e.id, at: e.processed_at };
+        if (e.mcp_tool_use_id || e.tool_use_id) o.for = e.mcp_tool_use_id || e.tool_use_id;
         if (e.name) o.name = e.name;
         if (e.input) o.input = trim(e.input, n);
         if (e.content) o.text = trim(textOf(e.content) || e.content.map(x => x.type).join(','), e.type === 'agent.message' ? 20000 : n);
