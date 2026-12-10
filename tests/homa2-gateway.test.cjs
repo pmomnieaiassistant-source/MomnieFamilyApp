@@ -1,0 +1,331 @@
+// Homa 2.0 gateway (apps-script/HomaGateway.gs), run against the real Apps Script code with a fake spreadsheet that
+// records every write. Proves the read-only testing rule is enforced by the server: reads and dry runs change nothing,
+// write helpers refuse while the guard is on, requests must be signed, and private data stays out.
+// Run: node tests/homa2-gateway.test.cjs   (no credentials, no network)
+'use strict';
+const fs = require('node:fs'), path = require('node:path'), vm = require('node:vm'), crypto = require('node:crypto'), assert = require('node:assert/strict');
+const ROOT = path.join(__dirname, '..');
+const KEY = 'test-anthropic-key-0001';
+process.env.ANTHROPIC_API_KEY = KEY;
+delete process.env.HOMA_BRIDGE_SECRET; delete process.env.HOMA2_DISABLED;
+
+let n = 0;
+const ok = (c, m) => { assert.ok(c, m); n++; };
+const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
+
+// ---------- fake Google services, evaluated inside the script's own realm ----------
+const FAKES = String.raw`
+var __writes = [], __fetches = [], __cache = {}, __props = {}, __sheets = {}, __pushes = [];
+function __w(kind, tab) { __writes.push(kind + ':' + tab); }
+function FakeRange(sh, r, c, nr, nc) { this.sh = sh; this.r = r; this.c = c; this.nr = nr || 1; this.nc = nc || 1; }
+FakeRange.prototype = {
+  getValues: function () { var out = []; for (var i = 0; i < this.nr; i++) { var row = this.sh.v[this.r - 1 + i] || [], o = []; for (var j = 0; j < this.nc; j++) o.push(row[this.c - 1 + j] === undefined ? '' : row[this.c - 1 + j]); out.push(o); } return out; },
+  getDisplayValues: function () { return this.getValues().map(function (r) { return r.map(String); }); },
+  getValue: function () { return this.getValues()[0][0]; },
+  setValues: function (v) { __w('setValues', this.sh.n); for (var i = 0; i < v.length; i++) { var row = this.sh.v[this.r - 1 + i] || (this.sh.v[this.r - 1 + i] = []); for (var j = 0; j < v[i].length; j++) row[this.c - 1 + j] = v[i][j]; } return this; },
+  setValue: function (x) { return this.setValues([[x]]); },
+  setNumberFormat: function () { __w('setNumberFormat', this.sh.n); return this; },
+  setNumberFormats: function () { __w('setNumberFormats', this.sh.n); return this; },
+  clearContent: function () { __w('clearContent', this.sh.n); return this; },
+  getNumRows: function () { return this.nr; }, getNumColumns: function () { return this.nc; }, getRow: function () { return this.r; }, getColumn: function () { return this.c; }
+};
+function FakeSheet(name, rows) { this.n = name; this.v = rows; }
+FakeSheet.prototype = {
+  getName: function () { return this.n; },
+  getLastRow: function () { return this.v.length; },
+  getLastColumn: function () { return this.v.reduce(function (m, r) { return Math.max(m, r.length); }, 0); },
+  getMaxColumns: function () { return Math.max(26, this.getLastColumn()); },
+  getMaxRows: function () { return Math.max(1000, this.v.length); },
+  getDataRange: function () { return new FakeRange(this, 1, 1, Math.max(1, this.getLastRow()), Math.max(1, this.getLastColumn())); },
+  getRange: function (r, c, nr, nc) { if (typeof r !== 'number') throw Error('A1 ranges are not faked'); return new FakeRange(this, r, c, nr, nc); },
+  insertColumnsAfter: function () { __w('insertColumnsAfter', this.n); }, setFrozenRows: function () { __w('setFrozenRows', this.n); }, getFrozenRows: function () { return 1; },
+  deleteRow: function (r) { __w('deleteRow', this.n); this.v.splice(r - 1, 1); }, deleteRows: function (r, k) { __w('deleteRows', this.n); this.v.splice(r - 1, k); },
+  appendRow: function (row) { __w('appendRow', this.n); this.v.push(row.slice()); }, clear: function () { __w('clear', this.n); }, clearContents: function () { __w('clearContents', this.n); },
+  sort: function () { __w('sort', this.n); }, getSheetId: function () { return 1; }
+};
+var __ss = {
+  getSheetByName: function (n) { return __sheets[n] || null; },
+  getSheets: function () { return Object.keys(__sheets).map(function (k) { return __sheets[k]; }); },
+  insertSheet: function (n) { __w('insertSheet', n); return __sheets[n] = new FakeSheet(n, []); },
+  getId: function () { return 'fake-sheet'; }, getName: function () { return 'Momnie'; }, getSpreadsheetTimeZone: function () { return 'America/New_York'; }
+};
+var SpreadsheetApp = { getActiveSpreadsheet: function () { return __ss; }, openById: function () { return __ss; }, flush: function () {} };
+var __cacheApi = { get: function (k) { return Object.prototype.hasOwnProperty.call(__cache, k) ? __cache[k] : null; }, put: function (k, v) { __cache[k] = String(v); },
+  remove: function (k) { delete __cache[k]; }, getAll: function (ks) { var o = {}; ks.forEach(function (k) { if (k in __cache) o[k] = __cache[k]; }); return o; },
+  putAll: function (o) { Object.keys(o).forEach(function (k) { __cache[k] = String(o[k]); }); }, removeAll: function (ks) { ks.forEach(function (k) { delete __cache[k]; }); } };
+var CacheService = { getScriptCache: function () { return __cacheApi; }, getUserCache: function () { return __cacheApi; }, getDocumentCache: function () { return __cacheApi; } };
+var __propsApi = { getProperty: function (k) { return Object.prototype.hasOwnProperty.call(__props, k) ? __props[k] : null; }, setProperty: function (k, v) { __w('setProperty', k); __props[k] = String(v); return this; },
+  getProperties: function () { return Object.assign({}, __props); }, deleteProperty: function (k) { __w('deleteProperty', k); delete __props[k]; return this; }, getKeys: function () { return Object.keys(__props); } };
+var PropertiesService = { getScriptProperties: function () { return __propsApi; }, getUserProperties: function () { return __propsApi; }, getDocumentProperties: function () { return __propsApi; } };
+var __lock = { waitLock: function () {}, tryLock: function () { return true; }, releaseLock: function () {}, hasLock: function () { return true; } };
+var LockService = { getScriptLock: function () { return __lock; }, getUserLock: function () { return __lock; }, getDocumentLock: function () { return __lock; } };
+var Session = { getScriptTimeZone: function () { return 'America/New_York'; }, getActiveUser: function () { return { getEmail: function () { return ''; } }; }, getEffectiveUser: function () { return { getEmail: function () { return ''; } }; } };
+var ContentService = { MimeType: { JSON: 'JSON', TEXT: 'TEXT' }, createTextOutput: function (s) { return { s: s, setMimeType: function () { return this; }, getContent: function () { return this.s; } }; } };
+var UrlFetchApp = { fetch: function (u) { __fetches.push(String(u)); throw Error('Network is disabled in tests.'); }, fetchAll: function (a) { __fetches.push('fetchAll'); throw Error('Network is disabled in tests.'); } };
+var ScriptApp = { getProjectTriggers: function () { return []; }, deleteTrigger: function () { __w('deleteTrigger', ''); },
+  newTrigger: function () { __w('newTrigger', ''); var b = { timeBased: function () { return b; }, everyMinutes: function () { return b; }, everyHours: function () { return b; }, after: function () { return b; }, at: function () { return b; }, create: function () { return {}; } }; return b; } };
+var MailApp = { sendEmail: function () { __w('sendEmail', ''); } }, GmailApp = {}, HtmlService = {}, Logger = { log: function () {} };
+var DriveApp = { getFileById: function () { throw Error('Drive is not faked.'); } };
+var CalendarApp = { getCalendarById: function () { return null; }, getDefaultCalendar: function () { return null; } };
+var console = { log: function () {}, info: function () {}, warn: function () {}, error: function () {} };
+var Utilities = {
+  Charset: { UTF_8: 'UTF-8' }, DigestAlgorithm: { SHA_256: 'sha256', MD5: 'md5', SHA_1: 'sha1' },
+  computeHmacSha256Signature: function (v, k) { return Array.from(__node.hmac(String(k), String(v))); },
+  computeDigest: function (alg, v) { return Array.from(__node.digest(alg, v)); },
+  base64EncodeWebSafe: function (s) { return __node.b64(s, true); }, base64Encode: function (s) { return __node.b64(s, false); },
+  base64Decode: function (s) { return Array.from(__node.unb64(s)); }, base64DecodeWebSafe: function (s) { return Array.from(__node.unb64(s)); },
+  getUuid: function () { return __node.uuid(); }, sleep: function () {},
+  formatDate: function (d, tz, p) { return __node.fmt(d.getTime(), tz, p); },
+  newBlob: function (data, type, name) { return { getDataAsString: function () { return String(data); }, getBytes: function () { return []; }, getContentType: function () { return type; }, getName: function () { return name; } }; }
+};
+function __seed(tabs) {
+  Object.keys(T).forEach(function (t) { var head = cols_(t); __sheets[t] = new FakeSheet(t, [head.slice()]); });
+  Object.keys(tabs).forEach(function (t) {
+    var head = T[t] ? cols_(t) : Object.keys(tabs[t][0] || { id: '' });
+    if (!__sheets[t]) __sheets[t] = new FakeSheet(t, [head.slice()]);
+    tabs[t].forEach(function (o) { __sheets[t].v.push(head.map(function (k) { return o[k] === undefined ? '' : String(o[k]); })); });
+  });
+}
+function __snapshot() { var o = {}; Object.keys(__sheets).sort().forEach(function (k) { o[k] = __sheets[k].v; }); return JSON.stringify(o); }
+`;
+
+// Node helpers the fakes call (crypto and dates).
+function fmt(ms, tz, pattern) {
+  const d = new Date(ms), get = o => new Intl.DateTimeFormat('en-US', Object.assign({ timeZone: tz }, o)).format(d);
+  const p = {};
+  new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }).formatToParts(d).forEach(x => { p[x.type] = x.value; });
+  const tok = { yyyy: p.year, yy: p.year.slice(2), MMMM: get({ month: 'long' }), MMM: get({ month: 'short' }), MM: p.month, M: String(+p.month), dd: p.day, d: String(+p.day), HH: p.hour, H: String(+p.hour),
+    hh: String((+p.hour + 11) % 12 + 1).padStart(2, '0'), h: String((+p.hour + 11) % 12 + 1), mm: p.minute, ss: p.second, EEEE: get({ weekday: 'long' }), EEE: get({ weekday: 'short' }), a: +p.hour < 12 ? 'AM' : 'PM' };
+  let out = '', i = 0;
+  while (i < pattern.length) {
+    if (pattern[i] === "'") { const j = pattern.indexOf("'", i + 1); out += pattern.slice(i + 1, j); i = j + 1; continue; }
+    const m = /^(yyyy|yy|MMMM|MMM|MM|M|dd|d|HH|H|hh|h|mm|ss|EEEE|EEE|a)/.exec(pattern.slice(i));
+    if (!m) { out += pattern[i++]; continue; }
+    out += tok[m[1]]; i += m[1].length;
+  }
+  return out;
+}
+const bytesOf = v => (Array.isArray(v) ? Buffer.from(v.map(b => b & 255)) : Buffer.from(String(v), 'utf8'));
+const signedBytes = buf => Array.from(buf, b => (b > 127 ? b - 256 : b));
+const NODE = {
+  hmac: (k, v) => signedBytes(crypto.createHmac('sha256', Buffer.from(k, 'utf8')).update(Buffer.from(v, 'utf8')).digest()),
+  digest: (alg, v) => signedBytes(crypto.createHash(alg).update(bytesOf(v)).digest()),
+  b64: (s, safe) => { const b = bytesOf(s).toString('base64'); return safe ? b.replace(/\+/g, '-').replace(/\//g, '_') : b; },
+  unb64: s => signedBytes(Buffer.from(String(s), 'base64')),
+  uuid: () => crypto.randomUUID(),
+  fmt,
+};
+
+const TODAY = fmt(Date.now(), 'America/New_York', 'yyyy-MM-dd');
+const day = k => fmt(Date.parse(TODAY + 'T12:00:00Z') + k * 86400000, 'UTC', 'yyyy-MM-dd');
+
+function seedTabs() {
+  return {
+    People: [{ id: 'Paul', name: 'Paul', kind: 'adult' }, { id: 'Shana', name: 'Shana', kind: 'adult' }, { id: 'Clara', name: 'Clara', kind: 'kid' }, { id: 'Conrad', name: 'Conrad', kind: 'kid' }, { id: 'Charlie', name: 'Charlie', kind: 'kid' }],
+    Settings: [{ id: 'app|ai.on', value: '1' }, { id: 'app|ai.use', value: 'Paul, Shana' }, { id: 'app|homa2.on', value: 'Paul' },
+      { id: 'Paul|pin', value: 'secret-pin-4821' }, { id: 'Paul|push', value: 'push-token-abc' }, { id: 'app|anthropicKey', value: 'sk-should-never-leak' }],
+    Events: [{ id: 'e1', title: 'Dentist', date: day(2), start: '10:00', end: '11:00', category: 'Kids', people: 'Charlie', allDay: '' },
+      { id: 'e2', title: 'Tree lighting', date: day(5), allDay: '1', category: 'Family', location: 'Town green' }],
+    Todos: [{ id: 't1', type: 'task', title: 'Sign field trip form', due: day(1), status: 'Open', assignee: 'Shana' },
+      { id: 't2', type: 'bill', title: 'Pay daycare', amount: '420', due: day(0), status: 'Open' }],
+    Recipes: [{ id: 'r1', name: 'Tacos' }, { id: 'r2', name: 'Chili' }],
+    Menus: [{ id: 'm1', week: day(0), day: 'Mon', date: day(1), recipeId: 'r1' }],
+    Lists: [{ id: 'l1', title: 'Packing', items: JSON.stringify([{ k: 'a1', t: 'Socks', d: 0 }]) }],
+    Messages: [{ id: 'msg1', time: day(-1) + 'T08:00:00', from: 'Paul', text: 'Who is driving Clara on Friday?', visibility: '' },
+      { id: 'msg2', time: day(-1) + 'T09:00:00', from: 'Shana', text: 'SHANA-ONLY-NOTE', visibility: 'Shana' }],
+    PrivateMessages: [{ id: 'pm1', time: day(-1) + 'T10:00:00', from: 'Paul', to: 'Shana', text: 'PRIVATE-MODE-TEXT' }],
+    gifts: [{ id: 'g1', recipient: 'Paul', added_by: 'Shana', name: 'SURPRISE-FOR-PAUL' }, { id: 'g2', recipient: 'Clara', added_by: 'Paul', name: 'Bike helmet' },
+      { id: 'g3', recipient: 'Paul', added_by: 'Paul', name: 'Paul wish list item' }],
+    Households: [{ id: 'h1', style: 'together', together: 'Jim Grout & Colleen Grout', street: 'PO Box 331', city: 'Westminster', state: 'VT', zip: '05158', country: 'United States' }],
+    Contacts: [{ id: 'c1', household: 'h1', first: 'Jim', last: 'Grout', role: 'adult' }],
+    Mailings: [{ id: 'mail1', title: 'Holiday cards', status: 'active', tags: '' }],
+    GroceryList: [{ id: 'gl1', name: 'Milk', status: 'open' }],
+    ai_rules: [{ id: 'ar1', text: 'Shared rule: pizza Fridays', audience: '', area: 'dinner', active: '1' }, { id: 'ar2', text: 'PRIVATE-RULE', audience: 'Shana', area: 'gifts', active: '1' }],
+    homa_jobs: [{ id: 'job1', status: 'queued', who: 'Paul', text: 'Old queued job that writes things' }],
+  };
+}
+
+function appsScript(props = {}) {
+  const ctx = { __node: NODE };
+  vm.createContext(ctx);
+  vm.runInContext(FAKES, ctx, { filename: 'fakes.js' });
+  const files = fs.readdirSync(path.join(ROOT, 'apps-script')).filter(f => f.endsWith('.gs')).sort();
+  for (const f of files) vm.runInContext(fs.readFileSync(path.join(ROOT, 'apps-script', f), 'utf8'), ctx, { filename: f });
+  Object.assign(ctx.__props, { ANTHROPIC_API_KEY: KEY }, props);
+  ctx.__seed(JSON.parse(JSON.stringify(seedTabs())));
+  ctx.pushQueue_ = (who, title, body) => { ctx.__pushes.push({ who, title, body }); return 'app push'; };
+  const reset = () => { ctx._cache = {}; ctx._dirty = {}; };
+  return { ctx, reset, writes: () => Array.from(ctx.__writes), fetches: () => Array.from(ctx.__fetches), snap: () => ctx.__snapshot() };   // outer-realm arrays for deepEqual
+}
+
+// The bridge's own gateway client, with fetch pointed at the script's doPost.
+const freshRequire = m => { delete require.cache[require.resolve(m)]; return require(m); };
+const { gateway } = freshRequire(path.join(ROOT, 'lib/homa2/gateway.js'));
+const { verifyToken } = freshRequire(path.join(ROOT, 'lib/homa2/http.js'));
+let S, lastBody = null;
+global.fetch = async (url, opts) => {
+  lastBody = opts.body;
+  S.reset();
+  const out = S.ctx.doPost({ postData: { contents: opts.body } }).getContent();
+  return { status: 200, text: async () => out };
+};
+const raw = body => { S.reset(); return JSON.parse(S.ctx.doPost({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).getContent()); };
+const call = async (op, input) => (await gateway(op, input || {})).result;
+const fails = async (op, input, re, m) => { let e = null; try { await call(op, input); } catch (x) { e = x; } ok(e && re.test(e.message), m + ' (got: ' + (e ? e.message : 'no error') + ')'); };
+
+(async () => {
+  S = appsScript();
+  const startSnap = S.snap();
+
+  // 1. Signed requests only.
+  {
+    const ping = await call('ping', {});
+    ok(ping.user === 'Paul' && ping.on === true && ping.guard === true, 'ping runs as Paul with the write guard on');
+    ok(ping.shanaHidden === true, 'Shana\'s Homa access stays off while testing mode is on');
+    ok(S.ctx._homa2Guard === false, 'the guard is switched off again after the operation');
+    const b = JSON.parse(lastBody);
+    eq(raw(lastBody).code, 'replay', 'the same signed request cannot be replayed');
+    const tampered = Object.assign({}, b, { nonce: crypto.randomBytes(12).toString('hex'), op: 'catalog' });
+    eq(raw(tampered).code, 'signature', 'changing the operation breaks the signature');
+    const otherInput = Object.assign({}, b, { nonce: crypto.randomBytes(12).toString('hex'), input: '{"x":1}' });
+    eq(raw(otherInput).code, 'signature', 'changing the input breaks the signature');
+    const stale = Object.assign({}, b, { ts: Date.now() - 10 * 60000, nonce: crypto.randomBytes(12).toString('hex') });
+    eq(raw(stale).code, 'bad_request', 'requests older than five minutes are refused');
+    eq(raw({ action: 'homa_gateway', op: 'ping', ts: Date.now(), nonce: crypto.randomBytes(12).toString('hex'), input: '{}', sig: 'f'.repeat(64) }).code, 'signature', 'a made-up signature is refused');
+    const other = appsScript({ ANTHROPIC_API_KEY: 'a-different-key' }), keep = S; S = other;
+    await fails('ping', {}, /Signature mismatch/, 'a bridge holding a different key is refused');
+    S = keep;
+    eq(raw({ action: 'homa_gateway', op: 'nope', ts: Date.now(), nonce: 'x', input: '{}', sig: '' }).code, 'bad_request', 'malformed requests are refused before any work');
+  }
+
+  // 2. Everything the agent can do reads or dry-runs: no Sheet writes, no outside calls, data unchanged.
+  const before = S.writes().length;
+  const cat = await call('catalog', {});
+  ok(JSON.stringify(cat).includes('Events') && !JSON.stringify(cat).includes('PrivateMessages'), 'the catalog lists household tables and not private messages');
+  const ev = await call('query', { table: 'Events', filters: [{ field: 'date', op: 'gte', value: TODAY }] });
+  ok(JSON.stringify(ev).includes('Dentist'), 'query finds events');
+  const many = await call('query_many', { queries: [{ table: 'Todos' }, { table: 'Recipes', search: 'taco' }] });
+  ok(many.results.length === 2 && JSON.stringify(many.results[1]).includes('Tacos'), 'query_many runs several lookups');
+  const brief = await call('briefing', { start: TODAY, days: 7 });
+  ok(brief.events.some(e => e.id === 'e1') && brief.tasks_due.some(t => t.id === 't2'), 'the briefing gathers events and tasks');
+  await call('schedule', { start: TODAY, days: 3 });
+  await call('tool_schemas', {});
+  const mem = await call('memory_export', {});
+  ok(!JSON.stringify(mem).includes('PRIVATE-RULE') && JSON.stringify(mem).includes('pizza Fridays'), 'the memory export carries shared rules and never private ones');
+  try { await call('memory_search', { query: 'pizza' }); } catch (e) { /* allowed to find nothing */ }
+  try { await call('mailing_history', { names: ['Grout'] }); } catch (e) { /* the fake sheet has no mailing history */ }
+  const fp1 = await call('fingerprint', {});
+
+  // Proposals: validated by the app's own staging rules, returned as structured changes, never saved.
+  const pe = await call('propose', { tool: 'propose_event_edit', input: { event_id: 'e1', changes: { start: '11:00' } } });
+  ok(pe.dry_run === true && pe.applied === false && pe.changes[0].table === 'Events' && pe.changes[0].before.start === '10:00' && pe.changes[0].after.start === '11:00', 'an event change comes back as a dry run with before and after');
+  ok(pe.changes[0].after.end === '12:00', 'the end time moves with the start, as in the app');
+  const pt = await call('propose', { tool: 'propose_task_completion', input: { task_id: 't1', done: true } });
+  ok(pt.dry_run && pt.changes[0].after.status === 'Done', 'completing a task is a dry run');
+  await fails('propose', { tool: 'propose_task_completion', input: { task_id: 't2', done: true } }, /complete recurring, linked, payment/, 'bills keep the app\'s own rule (completed in the app)');
+  await fails('propose', { tool: 'propose_event_edit', input: { event_id: 'e1', changes: { start: '25:00' } } }, /HH:MM/, 'invalid times are rejected by the app\'s validation');
+  await fails('propose', { tool: 'delete_everything', input: {} }, /Unknown proposal type/, 'only the listed proposal types exist');
+  const pm = await call('propose', { tool: 'propose_dinner_edit', input: { menu_id: 'm1', changes: { recipeId: 'r2' } } });
+  ok(pm.dry_run && pm.changes[0].after.recipeId === 'r2', 'a dinner change is a dry run');
+  const pg = await call('propose', { tool: 'propose_grocery_change', input: { operation: 'add', name: 'Eggs' } });
+  ok(pg.dry_run && pg.changes[0].action === 'create', 'a grocery addition is a dry run');
+  const pc = await call('propose', { tool: 'propose_contacts_and_mailing', input: { user_words: 'Add Ann Lee at 12 Elm St, Newton MA 02458', households: [{ household_id: '', people: [{ first: 'Ann', last: 'Lee' }], address: { street: '12 Elm St', city: 'Newton', state: 'MA', zip: '02458' }, address_source: 'user_text' }] } });
+  ok(pc.dry_run && pc.changes.some(c => c.table === 'Households' && c.action === 'create') && pc.changes.some(c => c.table === 'Contacts'), 'an address book addition is a dry run with households and people');
+  await fails('propose', { tool: 'propose_contacts_and_mailing', input: { user_words: 'Add Ann Lee', households: [{ household_id: '', people: [{ first: 'Bo', last: 'Ray' }], address: { street: '9 Secret Rd' }, address_source: 'user_text' }] } }, /Address/, 'addresses must come from Paul\'s own words');
+  const pl = await call('propose', { tool: 'propose_checklist_edit', input: { list_id: 'l1', operations: [{ kind: 'add', text: 'Hats' }] } });
+  ok(pl.dry_run, 'a checklist change is a dry run');
+  const pn = await call('propose_new', { table: 'Todos', fields: { title: 'Call the plumber', due: day(3), assignee: 'Paul' } });
+  ok(pn.dry_run && pn.changes[0].id === '(new)' && pn.changes[0].after.title === 'Call the plumber', 'a new task is proposed, not created');
+  await fails('propose_new', { table: 'Todos', fields: { title: 'Sign field trip form', due: day(1) } }, /already exists/, 'duplicates are caught');
+  await fails('propose_new', { table: 'Events', fields: { title: 'Party', date: 'next Friday' } }, /YYYY-MM-DD/, 'dates are checked');
+  await fails('propose_new', { table: 'Settings', fields: { id: 'app|homa2.on', value: 'Paul, Shana' } }, /New records can be proposed for/, 'settings cannot be proposed');
+  await fails('propose_new', { table: 'Todos', fields: { title: 'x', status: 'Done' } }, /cannot be set/, 'only allowlisted fields can be proposed');
+  await fails('propose_new', { table: 'Events', fields: { title: 'Lesson', date: day(4), dropoff: 'Mallory' } }, /dropoff must be one of/, 'drivers must be real people');
+
+  const fp2 = await call('fingerprint', {});
+  eq(S.writes().slice(before), [], 'no Sheet writes happened during reads and proposals');
+  eq(S.fetches(), [], 'no outside network calls were made');
+  ok(S.snap() === startSnap, 'every household tab is byte-for-byte unchanged');
+  ok(fp1.combined === fp2.combined && fp1.tables.Events && fp1.tables.Events.rows === 2, 'the fingerprint is stable when nothing changed');
+
+  // 3. The write helpers refuse while the guard is on, whatever calls them.
+  S.reset(); S.ctx._homa2Guard = true;
+  for (const [what, fn] of [['put_', () => S.ctx.put_('Events', { id: 'e1', start: '09:00' })], ['del_', () => S.ctx.del_('Todos', 't1')], ['new tab', () => S.ctx.sh_('BrandNewTab')]]) {
+    let e = null; try { fn(); } catch (x) { e = x; }
+    ok(e && /read-only testing|Table not found/.test(e.message), what + ' refuses under the guard');
+  }
+  S.ctx._homa2Guard = false;
+  ok(S.snap() === startSnap && S.writes().length === before, 'refused writes left no trace');
+  S.reset(); S.ctx.__sheets.Events.v.push(['e9', 'New row typed in']);
+  const fp3 = await call('fingerprint', {});
+  ok(fp3.combined !== fp2.combined, 'the fingerprint changes when the data changes');
+  S.ctx.__sheets.Events.v.pop();
+  const idRow = ['', 'Typed straight into the Sheet'];
+  S.ctx.__sheets.Events.v.push(idRow.concat());
+  const w0 = S.writes().length;
+  await call('query', { table: 'Events' });
+  eq(S.writes().slice(w0), [], 'rows without an id get one in memory only (the usual id write is skipped under the guard)');
+  S.ctx.__sheets.Events.v.pop();
+
+  // 4. Privacy: private messages, private rules, secrets and surprises stay out.
+  await fails('query', { table: 'PrivateMessages' }, /restricted/, 'private-mode messages are not readable');
+  const settings = JSON.stringify(await call('query', { table: 'Settings' }));
+  ok(!/secret-pin|push-token|sk-should-never-leak|homa2/.test(settings), 'settings expose only the allowlisted rows, never passcodes, tokens or keys');
+  const msgs = JSON.stringify(await call('query', { table: 'Messages' }));
+  ok(msgs.includes('Who is driving') && !msgs.includes('SHANA-ONLY-NOTE'), 'messages meant for one parent stay out');
+  const gifts = JSON.stringify(await call('query', { table: 'gifts' }));
+  ok(gifts.includes('Bike helmet') && gifts.includes('Paul wish list item') && !gifts.includes('SURPRISE-FOR-PAUL'), 'gift ideas others added for Paul stay hidden from him, as in the app');
+  const rules = JSON.stringify(await call('query', { table: 'ai_rules' }));
+  ok(rules.includes('pizza Fridays') && !rules.includes('PRIVATE-RULE'), 'private assistant rules stay out');
+
+  // 5. Push notifications (the only side effect, and not household data): deduplicated by reference.
+  const p1 = await call('notify', { title: 'Homa', body: 'Done: the week is planned.', ref: 'h2:c_abc:end_turn' });
+  const p2 = await call('notify', { title: 'Homa', body: 'Done: the week is planned.', ref: 'h2:c_abc:end_turn' });
+  ok(p1.sent === true && p2.duplicate === true && S.ctx.__pushes.length === 1 && S.ctx.__pushes[0].who === 'Paul', 'a finished turn sends one push to Paul');
+  await fails('notify', { title: 'Homa', body: '   ' }, /Nothing to send/, 'empty pushes are refused');
+
+  // 6. Tokens: minted by Apps Script, verified by the bridge (same key, two implementations).
+  S.reset();
+  const cfg = S.ctx.homa2ClientConfig_('Paul');
+  ok(cfg && cfg.on === true && cfg.url === 'https://momnie-family-beta.vercel.app' && cfg.exp > Date.now(), 'Paul gets the bridge address and a token at boot');
+  eq(verifyToken(cfg.token), { user: 'Paul', scope: 'main', admin: false }, 'the bridge accepts the Apps Script token');
+  ok(S.ctx.homa2ClientConfig_('Shana') === null, 'Shana gets no Homa 2.0 configuration');
+  const [h2, payload, sig] = cfg.token.split('.');
+  const forged = Buffer.from(JSON.stringify(Object.assign(JSON.parse(Buffer.from(payload, 'base64url').toString()), { a: 1 }))).toString('base64url');
+  assert.throws(() => verifyToken([h2, forged, sig].join('.')), /sign in/); n++;
+  const shanaTok = S.ctx.homa2Token_('Shana', 'main', false);
+  assert.throws(() => verifyToken(shanaTok), e => e.status === 403); n++;
+  const expired = S.ctx.homa2Token_('Paul', 'main', false, -1000);
+  assert.throws(() => verifyToken(expired), e => e.status === 401 && e.code === 'expired'); n++;
+
+  // 7. The on/off switch is a Settings row; turning it off sends Paul back to the earlier Homa.
+  S.reset(); S.ctx.__sheets.Settings.v.forEach(r => { if (r[0] === 'app|homa2.on') r[1] = ''; });
+  ok(S.ctx.homa2ClientConfig_('Paul') !== null, 'the switch is cached for a minute');
+  delete S.ctx.__cache['homa2|on'];
+  ok(S.ctx.homa2ClientConfig_('Paul') === null && S.ctx.homa2LegacyBlocked_({ action: 'ai_answer' }, 'Paul') === false, 'off: no configuration, and the earlier Homa works again');
+  S.ctx.__sheets.Settings.v.forEach(r => { if (r[0] === 'app|homa2.on') r[1] = 'Paul'; });
+  delete S.ctx.__cache['homa2|on']; S.reset();
+
+  // 8. Earlier Homa paths are paused for Paul while Homa 2.0 is on.
+  const L = (a, src, who) => S.ctx.homa2LegacyBlocked_({ action: a, source: src }, who || 'Paul');
+  ok(['ai_answer', 'ai_after', 'homa_enqueue', 'homa_offer', 'ai_convo', 'ai_all'].every(a => L(a) === true), 'the earlier Homa\'s actions are blocked for Paul');
+  ok(L('ai_do', 'chat') === true && L('ai_do', 'New to-do') === false, 'only the form helpers that save nothing stay available');
+  ok(L('ai_answer', '', 'Shana') === false, 'Shana is not affected by Paul\'s switch (her Homa is hidden by testing mode)');
+  const w1 = S.writes().length, f1 = S.fetches().length;
+  S.ctx.homaJobWorker();
+  ok(S.writes().length === w1 && S.fetches().length === f1, 'the earlier Homa\'s minute worker does nothing while Homa 2.0 is on');
+
+  // 9. Test-run (eval) tokens need a fresh one-time code written to the Sheet by someone with access.
+  const code = crypto.randomBytes(18).toString('base64url');
+  const setNonce = v => { S.reset(); const r = S.ctx.__sheets.Settings.v.find(x => x[0] === 'app|homa2.evalNonce'); if (r) r[1] = v; else S.ctx.__sheets.Settings.v.push(['app|homa2.evalNonce', v]); };
+  setNonce(code + '|' + Date.now());
+  const et = raw({ action: 'homa2_eval_token', nonce: code });
+  ok(et.ok && verifyToken(et.token).scope === 'eval' && verifyToken(et.token).admin === true, 'a fresh code gives a test token');
+  ok(raw({ action: 'homa2_eval_token', nonce: code }).ok === false, 'the code works once');
+  setNonce(code + '|' + (Date.now() - 31 * 60000));
+  ok(raw({ action: 'homa2_eval_token', nonce: code }).ok === false, 'an old code does not work');
+  setNonce('short|' + Date.now());
+  ok(raw({ action: 'homa2_eval_token', nonce: 'short' }).ok === false, 'short codes are refused');
+
+  console.log(n + ' Homa 2.0 gateway checks passed');
+})().catch(e => { console.error(e); process.exit(1); });
