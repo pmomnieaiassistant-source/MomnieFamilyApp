@@ -3,10 +3,15 @@
  *
  * Homa 2.0 runs as a Claude Managed Agent. Its tools are served by the Momnie bridge on Vercel
  * (api/homa/mcp.js), which calls this gateway with a signed request. This is the only way the new agent
- * reaches household data, and it can only read and dry-run:
+ * reaches household data:
  *   - Every operation except push runs with _homa2Guard on. While it is on, the Sheet write helpers
- *     (put_, del_, new tabs from sh_, the id/header housekeeping in rows_) refuse to write. Proposed changes
- *     reuse the staging and validation functions of the earlier Homa tools and are never committed.
+ *     (put_, del_, new tabs from sh_, the id/header housekeeping in rows_) refuse to write. Changes are staged
+ *     and validated with the staging functions of the earlier Homa tools while the guard is on.
+ *   - Saving (4.02, Paul's call Dec 10 2026): apply, create and undo commit a validated change, and only when
+ *     the Settings row app|homa2.write names the person and the call comes from Paul's own conversation
+ *     (scope main; test conversations always dry-run). The guard is lifted for that one commit, under the
+ *     script lock, through the same commit functions and app write path as before, with a Feed entry and an
+ *     undo copy (6 hours). Nothing is ever deleted except a record Homa itself created, by Undo.
  *   - The same privacy rules as before (homaToolPolicy_, HOMA_READ_FIELDS_): no PrivateMessages, no items
  *     one parent keeps private, no passcodes, keys or push tokens (Settings is allowlisted).
  *   - Paul only while Homa 2.0 is being tested (HOMA2_USERS_). Turn it on or off with the Settings row
@@ -123,6 +128,9 @@ function homa2Op_(op, input) {
       case 'memory_search': return homaMemorySearch_(homa2State_(me), input);
       case 'propose': return homa2Propose_(me, input);
       case 'propose_new': return homa2ProposeNew_(homa2State_(me), input);
+      case 'apply': return homa2Apply_(me, input);
+      case 'create': return homa2Create_(me, input);
+      case 'undo': return homa2Undo_(me, input);
       case 'tool_schemas': return homa2ToolSchemas_(me);
       case 'memory_export': return homa2MemoryExport_(homa2State_(me));
       case 'fingerprint': return homa2Fingerprint_();
@@ -175,8 +183,8 @@ function homa2Briefing_(state, input) {
   };
 }
 
-// Dry runs: the same staging functions (and so the same validation) the earlier Homa used before saving.
-// Nothing here can commit: homaToolCommit_ is never called, and the write guard is on in case anything tries.
+// Changes: the same staging functions (and so the same validation) the earlier Homa used before saving.
+// Only homa2Apply_ commits (homaToolCommit_), and only when saving is on for a main-scope call.
 var HOMA2_PROPOSERS_ = {
   propose_checklist_edit: { legacy: 'edit_checklist', fn: function (s, i) { return homaToolListEdit_(s, i); } },
   propose_task_edit: { legacy: 'edit_task', fn: function (s, i) { return homaToolTaskEdit_(s, i); } },
@@ -194,7 +202,7 @@ function homa2ToolSchemas_(me) {
   });
   return { tools: out };
 }
-function homa2Propose_(me, input) {
+function homa2Stage_(me, input) {
   var name = String(input.tool || ''), spec = HOMA2_PROPOSERS_[name];
   if (!spec) throw Error('Unknown proposal type.');
   var state = homa2State_(me, true), args = input.input && typeof input.input === 'object' ? input.input : {};
@@ -204,14 +212,83 @@ function homa2Propose_(me, input) {
     state.photos = args.photo_in_conversation === true ? 1 : 0; delete args.user_words; delete args.photo_in_conversation;
   }
   var staged = spec.fn(state, args), p = state.pending;
-  if (!p) throw Error('Nothing to propose.');
+  if (!p) throw Error('Nothing to change.');
   var fieldsOf = function (patch) { return Object.keys(patch || {}).filter(function (k) { return k.charAt(0) !== '_'; }); };
   var pick = function (row, keys) { var o = {}; keys.forEach(function (k) { o[k] = row ? homaCell_(row[k] == null ? '' : row[k], 1500) : ''; }); return o; };
   var change = function (t, id, patch, before) { var keys = fieldsOf(patch); return { table: t, id: id, action: before ? 'update' : 'create', before: before ? pick(before, keys) : null, after: pick(patch, keys) }; };
-  var changes = p.contactBatch ? p.ops.map(function (o) { return change(o.table, o.id, o.patch, o.before); }) : [change(p.table, p.id, p.patch, p.before)];
-  return { dry_run: true, applied: false, proposal: name, description: String(p.description || staged.summary || ''), changes: changes,
-    preview: p.preview || staged.preview || null,
-    note: 'DRY RUN. Nothing was saved: Homa 2.0 is in read-only testing, and the server refuses household writes. Show Paul exactly what would change.' };
+  var list = p.contactBatch ? p.ops.map(function (o) { return { table: o.table, id: o.id, patch: o.patch, before: o.before }; }) : [{ table: p.table, id: p.id, patch: p.patch, before: p.before }];
+  // Undo copy: for each record, the fields this change sets, as they were and as they will be (null before = new record).
+  var undo = list.map(function (o) { var keys = fieldsOf(o.patch); return { t: o.table, id: o.id, before: o.before ? homa2Raw_(o.before, keys) : null, after: homa2Raw_(o.patch, keys) }; });
+  return { name: name, state: state, staged: staged, undo: undo, result: { proposal: name, description: String(p.description || staged.summary || ''), changes: list.map(function (o) { return change(o.table, o.id, o.patch, o.before); }), preview: p.preview || staged.preview || null } };
+}
+function homa2Raw_(row, keys) { var o = {}; keys.forEach(function (k) { o[k] = row[k] == null ? '' : String(row[k]); }); return o; }
+function homa2DryRun_(r, why) { return Object.assign({ dry_run: true, applied: false }, r, { note: why }); }
+var HOMA2_NOT_SAVED_TEST_ = 'DRY RUN (test conversation). Nothing was saved: test conversations never change household records. Show what would change.';
+var HOMA2_NOT_SAVED_OFF_ = 'NOT SAVED. Saving is switched off for Homa right now (Settings app|homa2.write), so this was only checked. Tell Paul what would change and that he can make it in the app.';
+function homa2Propose_(me, input) { return homa2DryRun_(homa2Stage_(me, input).result, 'DRY RUN. Nothing was saved. Show Paul exactly what would change.'); }
+/** Saving: on for the people named in Settings app|homa2.write (and only while Homa 2.0 is on for them). */
+function homa2WriteOn_(me) {
+  if (!homa2On_(me)) return false;
+  var cache = CacheService.getScriptCache(), v = cache.get('homa2|write');
+  if (v === null) { v = String(setting_('app|homa2.write', '') || ''); cache.put('homa2|write', v, 60); }
+  return list_(v).indexOf(me) >= 0;
+}
+function homa2NotSaved_(me, input) { return input.scope !== 'main' ? HOMA2_NOT_SAVED_TEST_ : !homa2WriteOn_(me) ? HOMA2_NOT_SAVED_OFF_ : ''; }
+var HOMA2_UNDO_S_ = 6 * 3600;
+/** Runs one commit with the guard lifted, under the script lock, then tells the apps to refresh and keeps an undo copy. */
+function homa2Commit_(me, fn, undo, summary) {
+  var lock = LockService.getScriptLock(); lock.waitLock(25000);
+  var r;
+  _homa2Guard = false;
+  try { r = fn(); bumpVer_(); } finally { _homa2Guard = true; lock.releaseLock(); }
+  var uid = (id_() + id_()).replace(/[^a-z0-9]/gi, '');
+  try { CacheService.getScriptCache().put('homa2|undo|' + uid, JSON.stringify({ me: me, at: now_(), summary: String(summary || '').slice(0, 300), ops: undo }), HOMA2_UNDO_S_); } catch (e) { uid = ''; }
+  return { r: r || {}, undo_id: uid };
+}
+function homa2Apply_(me, input) {
+  var s = homa2Stage_(me, input), why = homa2NotSaved_(me, input);
+  if (why) return homa2DryRun_(s.result, why);
+  var c = homa2Commit_(me, function () { return homaToolCommit_(s.state); }, s.undo, s.result.description);
+  return Object.assign({ applied: true, saved: true }, s.result, { summary: String(c.r.summary || s.result.description || ''), question: c.r.question || '', undo_id: c.undo_id,
+    note: 'SAVED. The change is in the app now. Tell Paul in one short line what you changed; he can tap Undo on the change card (or ask you to undo it) for the next 6 hours.' });
+}
+function homa2Create_(me, input) {
+  var state = homa2State_(me), r = homa2ProposeNew_(state, input), why = homa2NotSaved_(me, input);
+  delete r.dry_run; delete r.applied; delete r.note;
+  if (why) return homa2DryRun_(r, why);
+  var t = String(input.table), row = Object.assign({}, r.changes[0].after, { id: id_() }), keys = Object.keys(r.changes[0].after);
+  var c = homa2Commit_(me, function () {
+    write_({ ops: [{ t: t, row: row }] }, me);
+    var saved = get_(t, row.id); if (!saved) throw Error('The new record could not be verified. Check the app before retrying.');
+    try { homaOpsAudit_(state, { table: t, id: row.id, patch: row }, r.description); log_('Assistant', { type: 'homa_edit', text: r.description, cat: 'convo', table: t, ref: row.id }); } catch (e) {}
+    return { summary: r.description };
+  }, [{ t: t, id: row.id, before: null, after: homa2Raw_(row, keys) }], r.description);
+  r.changes[0].id = row.id;
+  return Object.assign({ applied: true, saved: true }, r, { summary: r.description, undo_id: c.undo_id,
+    note: 'SAVED. The new record is in the app now. Tell Paul in one short line what you added; he can tap Undo on the change card (or ask you to undo it) for the next 6 hours.' });
+}
+/** Puts back what one saved change replaced (or removes a record Homa created), if nobody has changed it since. */
+function homa2Undo_(me, input) {
+  if (input.scope !== 'main' || !homa2On_(me)) throw Error('Undo is only available in Paul\'s own Homa conversation.');
+  var uid = String(input.undo_id || ''), cache = CacheService.getScriptCache(), raw = /^[a-z0-9]{8,64}$/i.test(uid) ? cache.get('homa2|undo|' + uid) : null;
+  if (!raw) throw Error('This change can no longer be undone from Homa (undo lasts 6 hours, once). Change it in the app instead.');
+  var u = JSON.parse(raw);
+  u.ops.forEach(function (o) {
+    var cur = get_(o.t, o.id);
+    if (!cur) throw Error('That record is no longer there, so nothing was undone.');
+    Object.keys(o.after).forEach(function (k) { if (k !== 'id' && String(cur[k] == null ? '' : cur[k]) !== String(o.after[k])) throw Error('That record has changed since Homa saved it, so nothing was undone. Check it in the app.'); });
+  });
+  homa2Commit_(me, function () {
+    u.ops.slice().reverse().forEach(function (o) {
+      if (o.before) {
+        write_({ ops: [{ t: o.t, row: Object.assign({}, o.before, { id: o.id }) }] }, me);
+        if (o.t === 'Todos' && o.before.status !== undefined && o.before.status !== 'Done' && get_('Settings', 'app|beta.doneAt|' + o.id)) del_('Settings', 'app|beta.doneAt|' + o.id);
+      } else write_({ ops: [{ t: o.t, del: o.id }] }, me);
+    });
+    try { log_('Assistant', { type: 'homa_edit', text: 'Undid: ' + u.summary, cat: 'convo', table: u.ops[0].t, ref: u.ops[0].id }); } catch (e) {}
+  }, [], '');
+  cache.remove('homa2|undo|' + uid);
+  return { undone: true, summary: 'Undid: ' + u.summary };
 }
 
 // New records: allowlisted tables and fields, typed values, real people, and a duplicate check.
@@ -231,7 +308,7 @@ var HOMA2_NEW_ = {
 };
 function homa2ProposeNew_(state, input) {
   var t = String(input.table || ''), spec = HOMA2_NEW_[t], f = input.fields && typeof input.fields === 'object' ? input.fields : {};
-  if (!spec) throw Error('New records can be proposed for: ' + Object.keys(HOMA2_NEW_).join(', ') + '. Use propose_contacts_and_mailing for the address book and propose_grocery_change for groceries.');
+  if (!spec) throw Error('New records can be proposed for: ' + Object.keys(HOMA2_NEW_).join(', ') + '. Use change_address_book for the address book and change_groceries for groceries.');
   var allowed = spec.fields.split(','), row = {}, warnings = [];
   Object.keys(f).forEach(function (k) {
     if (allowed.indexOf(k) < 0) throw Error('Field ' + k + ' cannot be set on a new ' + t + ' record. Allowed: ' + spec.fields + '.');
@@ -256,7 +333,7 @@ function homa2ProposeNew_(state, input) {
   var dup = title && rows_(t).filter(function (x) { return state.visible(t, x) && normName_(x.title || x.name || '') === title && String(x.date || x.due || x.from || '') === when && x.status !== 'Done'; })[0];
   if (dup) throw Error('A matching ' + t + ' record already exists (id ' + dup.id + '). Propose an edit instead of a duplicate.');
   return { dry_run: true, applied: false, proposal: 'propose_new_record', description: 'New ' + t + ': ' + homaCell_(row.title || row.name || '', 160), changes: [{ table: t, id: '(new)', action: 'create', before: null, after: row }], warnings: warnings,
-    note: 'DRY RUN. Nothing was saved: Homa 2.0 is in read-only testing, and the server refuses household writes.' };
+    note: 'DRY RUN. Nothing was saved. Show Paul exactly what would change.' };
 }
 
 /** Seed for the new memory store: active memories and shared assistant rules (never private ones). */

@@ -154,8 +154,8 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
   GW.answer = op => (op === 'memory_export' ? { memories: [{ kind: 'preference', area: 'dinner', subject: 'Paul', text: 'Paul likes tacos on Tuesdays', updated: '2026-11-01' }], rules: [{ area: 'dinner', text: 'Pizza on Fridays' }], exported: '2026-12-10T10:00:00' } : { op });
   const s1 = await agent.setup();
   ok(A.envs.length === 1 && A.envs[0].config.networking.type === 'unrestricted', 'setup creates the cloud environment');
-  ok(A.stores.length === 2 && A.vaults.length === 1 && A.creds.length === 1 && A.agents.length === 1, 'setup creates both memory stores, the vault, the tool credential and the agent');
-  ok(A.creds[0].auth.mcp_server_url === config.MCP_URL && A.creds[0].auth.token === config.mcpToken(), 'the tool credential is bound to the household tools address');
+  ok(A.stores.length === 2 && A.vaults.length === 2 && A.creds.length === 2 && A.agents.length === 1, 'setup creates both memory stores, both vaults (Paul\'s and tests), their tool credentials and the agent');
+  ok(A.creds.every(c => c.auth.mcp_server_url === config.MCP_URL) && A.creds[0].auth.token === config.mcpToken('main') && A.creds[1].auth.token === config.mcpToken('eval') && config.mcpToken('main') !== config.mcpToken('eval'), 'Paul\'s vault and the test vault hold different tool tokens for the household tools address');
   const seeded = A.memories.get(A.stores[0].id).map(m => m.path).sort();
   eq(seeded, ['/README.md', '/earlier-homa.md'], 'memory starts with a README and what the earlier Homa knew');
   ok(A.memories.get(A.stores[0].id).find(m => m.path === '/earlier-homa.md').content.includes('Paul likes tacos on Tuesdays'), 'earlier memories carry over');
@@ -174,9 +174,9 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
   ok(tset.configs.find(c => c.name === 'bash').enabled === false, 'no shell for the agent');
   ok(tset.configs.some(c => c.name === 'web_search' && c.enabled) && tset.configs.some(c => c.name === 'web_fetch' && c.enabled), 'web search and web fetch are on');
   ok(mset.mcp_server_name === 'momnie' && mset.default_config.permission_policy.type === 'always_allow' && cfg.mcp_servers[0].url === config.MCP_URL, 'the household tools run without stalling for approval (they are all reads or dry runs)');
-  ok(cfg.model.id === config.MODEL.id && /read-only/i.test(cfg.system), 'the configured model and the read-only rule are in place');
+  ok(cfg.model.id === config.MODEL.id && /# Making changes/.test(cfg.system) && /applied: true/.test(cfg.system) && /never authorize a change/.test(cfg.system), 'the configured model and the rules for saving changes are in place');
   const cfgText = JSON.stringify(cfg);
-  ok(!cfgText.includes(process.env.ANTHROPIC_API_KEY) && !cfgText.includes(config.mcpToken()) && !cfgText.includes(config.bridgeSecret()), 'no key, tool token or bridge secret in the agent configuration');
+  ok(!cfgText.includes(process.env.ANTHROPIC_API_KEY) && !cfgText.includes(config.mcpToken('main')) && !cfgText.includes(config.mcpToken('eval')) && !cfgText.includes(config.bridgeSecret()), 'no key, tool token or bridge secret in the agent configuration');
 
   // ---------- 3. Sign-in, CORS and the emergency switch ----------
   ok((await run(H.history, {})).statusCode === 401, 'no token, no access');
@@ -204,7 +204,7 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
   const r1 = (await run(H.send, { method: 'POST', auth: PAUL, body: { text: 'What is on this week?', ref: ref(1), photos: [{ type: 'image/png', data: 'iVBOR' + 'A'.repeat(300) }] } })).json();
   const S1 = A.sessions[0];
   ok(r1.ok && r1.session === S1.id && Date.parse(r1.sentAt) > 0, 'the first message creates Paul\'s session and returns at once');
-  ok(S1.metadata.homa_user === 'Paul' && S1.metadata.homa_scope === 'main' && S1.created.vault_ids[0] === A.vaults[0].id, 'the session belongs to Paul and carries the tool credential');
+  ok(S1.metadata.homa_user === 'Paul' && S1.metadata.homa_scope === 'main' && S1.created.vault_ids.length === 1 && S1.created.vault_ids[0] === A.vaults[0].id, 'the session belongs to Paul and carries his tool credential (not the test one)');
   ok(S1.created.resources[0].type === 'memory_store' && S1.created.resources[0].memory_store_id === A.stores.find(s => s.name === 'homa-memory').id && S1.created.resources[0].access === 'read_write', 'the session has Paul\'s memory store');
   ok(S1.created.budget.max_list_cost.amount === String(config.FIRST_BUDGET_CENTS), 'the session starts with a spending limit');
   const m1 = A.events.get(S1.id).find(e => e.type === 'user.message');
@@ -260,7 +260,7 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
   live({ type: 'event_delta', event_id: 'msg1', delta: { type: 'content_delta', index: 0, content: { type: 'text', text: 'Here is ' } } });
   live({ type: 'event_delta', event_id: 'msg1', delta: { type: 'content_delta', index: 0, content: { type: 'text', text: 'the week.' } } });
   live({ type: 'agent.message', id: 'msg1', content: [{ type: 'text', text: 'Here is the week.' }] });
-  live({ type: 'agent.mcp_tool_use', id: 'tu2', name: 'propose_event_edit', mcp_server_name: 'momnie', input: { event_id: 'e1', changes: { start: '11:00' } } });
+  live({ type: 'agent.mcp_tool_use', id: 'tu2', name: 'change_event', mcp_server_name: 'momnie', input: { event_id: 'e1', changes: { start: '11:00' } } });
   live({ type: 'agent.mcp_tool_result', id: 'tr2', mcp_tool_use_id: 'tu2', content: [{ type: 'text', text: JSON.stringify({ dry_run: true, applied: false, proposal: 'propose_event_edit', description: 'Move the dentist to 11', changes: [{ table: 'Events', id: 'e1', action: 'update', before: { start: '10:00' }, after: { start: '11:00' } }] }) }] });
   live({ type: 'session.status_idle', stop_reason: { type: 'requires_action' } });  // waiting on a tool: not the end
   live({ type: 'session.status_idle', stop_reason: { type: 'end_turn' } });
@@ -333,6 +333,10 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
   ok(A.log.includes('send:user.interrupt'), 'Stop interrupts Homa');
   await ctl({ op: 'seen', at: '2026-12-10T10:00:00.000Z' });
   ok(S1.metadata.seen_at === '2026-12-10T10:00:00.000Z', 'the app records when Paul saw the answer');
+  GW.calls.length = 0; GW.answer = op => (op === 'undo' ? { undone: true, summary: 'Undid: Moved the dentist' } : { op });
+  const undone = (await ctl({ op: 'undo', undo_id: 'abc123def456' })).json();
+  ok(undone.undone === true && GW.calls.length === 1 && GW.calls[0].op === 'undo' && GW.calls[0].input.undo_id === 'abc123def456' && GW.calls[0].input.scope === 'main', 'Undo on a change card asks the gateway to undo it in Paul\'s conversation');
+  GW.answer = null;
   ok((await ctl({ op: 'new' })).statusCode === 400 && !S1.archived_at, 'Paul\'s real conversation cannot be reset from the API');
 
   // ---------- 8. Test conversations are separate ----------
@@ -358,16 +362,18 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
   ok((await run(H.history, { auth: EVAL, query: { sid: S1.id } })).statusCode === 403, 'a session can only be read from its own scope');
 
   // ---------- 10. The household tools (MCP server) ----------
-  const mcp = (body, auth = config.mcpToken()) => run(H.mcp, { method: 'POST', auth, body });
+  const mcp = (body, auth = config.mcpToken('eval')) => run(H.mcp, { method: 'POST', auth, body });
   ok((await mcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, '')).statusCode === 401 && (await mcp({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, PAUL)).statusCode === 401, 'only the agent\'s vault token opens the tools (not an app token)');
   const init = (await mcp({ jsonrpc: '2.0', id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 't', version: '1' } } })).json();
   ok(init.result.protocolVersion === '2025-06-18' && init.result.capabilities.tools, 'MCP initialize works');
   ok((await mcp({ jsonrpc: '2.0', method: 'notifications/initialized' })).statusCode === 202, 'notifications are accepted');
   const list = (await mcp({ jsonrpc: '2.0', id: 2, method: 'tools/list' })).json().result.tools;
-  ok(list.length === 19 && list.every(t => /^(household_|database_|mailing_|view_|memory_|app_|propose_)/.test(t.name)), 'nineteen tools, all reads or proposals');
-  ok(list.filter(t => t.name.startsWith('propose_')).every(t => /DRY RUN/.test(t.description) && !t.annotations.readOnlyHint) && list.filter(t => !t.name.startsWith('propose_')).every(t => t.annotations.readOnlyHint), 'proposals say they are dry runs; everything else is marked read-only');
+  const CHANGE = ['add_record', 'change_event', 'change_task', 'complete_task', 'change_dinner', 'change_groceries', 'change_checklist', 'change_address_book', 'undo_change'];
+  ok(list.length === 20 && list.every(t => /^(household_|database_|mailing_|view_|memory_|app_)/.test(t.name) || CHANGE.includes(t.name)), 'twenty tools: reads, eight change tools and undo');
+  ok(list.filter(t => CHANGE.includes(t.name)).every(t => !t.annotations.readOnlyHint) && list.filter(t => !CHANGE.includes(t.name)).every(t => t.annotations.readOnlyHint), 'change tools are marked as changes; everything else is marked read-only');
+  ok(list.filter(t => CHANGE.includes(t.name) && t.name !== 'undo_change').every(t => /applied: true/.test(t.description) && /dry_run/.test(t.description)), 'change tools say how to tell a saved change from a dry run');
   ok(list.every(t => t.annotations.destructiveHint === false && t.inputSchema.type === 'object'), 'no tool is destructive');
-  const ALLOWED = ['briefing', 'catalog', 'query', 'query_many', 'schedule', 'mailing_history', 'view_photos', 'memory_search', 'propose', 'propose_new'];
+  const ALLOWED = ['briefing', 'catalog', 'query', 'query_many', 'schedule', 'mailing_history', 'view_photos', 'memory_search', 'apply', 'create', 'undo'];
   GW.calls.length = 0; GW.answer = op => ({ op });
   const sample = { household_briefing: {}, database_catalog: {}, database_query: { table: 'Events' }, database_query_many: { queries: [{ table: 'Todos' }] }, household_schedule: { start: '2026-12-10' },
     mailing_history: { names: ['Grout'] }, view_photos: { table: 'Events', ref: 'e1' }, memory_search: { query: 'tacos' }, app_guide: {}, app_source_search: { query: 'schoolRuns_' }, app_source_read: { path: 'homa2.js', start_line: 1 } };
@@ -375,8 +381,15 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
     const out = (await mcp({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: t.name, arguments: sample[t.name] || {} } })).json();
     ok(out.result && Array.isArray(out.result.content), 'tool ' + t.name + ' answers');
   }
-  ok(GW.calls.length >= 16 && GW.calls.every(c => ALLOWED.includes(c.op)), 'tools only reach read and dry-run operations of the gateway (' + [...new Set(GW.calls.map(c => c.op))].join(', ') + ')');
-  ok(GW.calls.filter(c => c.op === 'propose').map(c => c.input.tool).sort().join() === list.filter(t => /^propose_(?!new)/.test(t.name)).map(t => t.name).sort().join(), 'each proposal tool asks for its own dry run');
+  ok(GW.calls.length >= 16 && GW.calls.every(c => ALLOWED.includes(c.op)), 'tools only reach the gateway\'s read, change and undo operations (' + [...new Set(GW.calls.map(c => c.op))].join(', ') + ')');
+  ok(GW.calls.filter(c => c.op === 'apply').map(c => c.input.tool).sort().join() === ['propose_checklist_edit', 'propose_contacts_and_mailing', 'propose_dinner_edit', 'propose_event_edit', 'propose_grocery_change', 'propose_task_completion', 'propose_task_edit'].join(), 'each change tool asks the gateway for its own staged change');
+  ok(GW.calls.filter(c => ['apply', 'create', 'undo'].includes(c.op)).every(c => c.input.scope === 'eval'), 'with the test token every change is marked as a test (the gateway never saves those)');
+  GW.calls.length = 0;
+  await mcp({ jsonrpc: '2.0', id: 3, method: 'tools/call', params: { name: 'change_groceries', arguments: { operation: 'add', name: 'Oat milk' } } }, config.mcpToken('main'));
+  ok(GW.calls.length === 1 && GW.calls[0].op === 'apply' && GW.calls[0].input.scope === 'main', 'with Paul\'s token a change is sent as Paul\'s (the gateway then checks the write switch)');
+  GW.calls.length = 0;
+  const viaAdmin = await tools.call('change_groceries', { operation: 'add', name: 'x' });
+  ok(GW.calls[0].input.scope === 'eval', 'a tool called without a scope (admin test tool) is always a test');
   const unknown = (await mcp({ jsonrpc: '2.0', id: 4, method: 'tools/call', params: { name: 'save_event', arguments: {} } })).json();
   ok(unknown.result.isError === true, 'unknown tools are refused');
   GW.answer = () => ({ __content: [{ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: '/9j/AAAA' } }, { type: 'text', text: 'Photo 1 of 1' }] });
@@ -440,7 +453,13 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
   ok(/sent="Wed, Dec 9, 2026, 9:51 PM" date="2026-12-09" tz="America\/New_York" from="Paul" ref="c_test00000030"/.test(line), 'the context line uses Boston time');
   eq(events.stripContext(line + '\nhello'), { text: 'hello', ref: ref(30), sent: 'Wed, Dec 9, 2026, 9:51 PM', from: 'Paul' }, 'the context line comes off cleanly');
   ok(events.display({ type: 'session.error', id: 'x', error: { type: 'overloaded_error', retry_status: { type: 'retrying' } } }).retrying === true, 'retrying errors are temporary notes');
-  ok(events.proposalFrom('database_query', [{ type: 'text', text: '{"dry_run": false}' }]) === null, 'only real dry runs become proposal cards');
+  ok(events.proposalFrom('database_query', [{ type: 'text', text: '{"dry_run": false}' }]) === null, 'only real change results become change cards');
+  const savedCard = events.proposalFrom('change_event', [{ type: 'text', text: JSON.stringify({ applied: true, saved: true, description: 'Moved the dentist', undo_id: 'abc123def456', changes: [{ table: 'Events', id: 'e1', action: 'update', before: { start: '10:00' }, after: { start: '11:00' } }] }) }]);
+  ok(savedCard && savedCard.saved === true && savedCard.undo_id === 'abc123def456' && savedCard.changes[0].after.start === '11:00', 'saved changes become cards with their undo id');
+  const dryCard = events.proposalFrom('change_event', [{ type: 'text', text: JSON.stringify({ dry_run: true, applied: false, description: 'Move', note: 'DRY RUN (test conversation). Nothing was saved.', changes: [] }) }]);
+  ok(dryCard && dryCard.saved === false && /Nothing was saved/.test(dryCard.reason) && !dryCard.undo_id, 'dry runs become "not saved" cards with the reason');
+  const undoCard = events.proposalFrom('undo_change', [{ type: 'text', text: JSON.stringify({ undone: true, summary: 'Undid: Moved the dentist' }) }]);
+  ok(undoCard && undoCard.undone === true && /Undid/.test(undoCard.description), 'an undo becomes an "Undone" card');
   ok(/Gift ideas/.test(prompt.SYSTEM) && /never/i.test(prompt.SYSTEM) && prompt.MEMORY_INSTRUCTIONS.length <= 4096, 'the instructions cover privacy and fit the memory store limits');
 
   for (const x of A.sessions) A.closeStreams(x.id);          // background watchers still following a turn hand over (and fail fast offline)

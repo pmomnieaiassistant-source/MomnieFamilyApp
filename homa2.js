@@ -1,7 +1,7 @@
 /* Homa 2.0 (testing, Paul only): the Homa conversation, talking to the Homa 2.0 bridge (api/homa on Vercel).
    Homa's words stream in as they are written and the app shows what Homa is checking. The work itself runs in
    Anthropic's cloud, so it carries on if the app closes; reopening the app catches up and reconnects.
-   Nothing here saves household records: during testing Homa only proposes changes. */
+   Homa saves the changes Paul asks for (when Settings app|homa2.write names him); each saved change shows a card with Undo. */
 (() => {
   'use strict';
   const H = {
@@ -265,8 +265,14 @@
         return '<div class="h2-field"><span>' + esc(k) + '</span>' + (c.action !== 'create' && before ? '<s>' + esc(before.slice(0, 140)) + '</s> → ' : '') + esc(after.slice(0, 240) || '(blank)') + '</div>';
       }).join('') + '</div>';
     }).join('');
-    return '<article class="h2-proposal"><div class="h2-proposal-head">' + ic('list', 16) + ' Proposed change, not saved</div>' + (x.description ? '<div class="h2-proposal-desc">' + esc(x.description) + '</div>' : '') + rows +
-      '<div class="h2-proposal-foot">Homa 2.0 is in read-only testing, so this was checked but not saved.</div></article>';
+    if (x.undone) return '<article class="h2-proposal undone"><div class="h2-proposal-head">' + ic('undo', 16) + ' Undone</div>' + (x.description ? '<div class="h2-proposal-desc">' + esc(x.description) + '</div>' : '') + '</article>';
+    if (x.saved) {
+      const done = undoneIds().includes(x.undo_id), fresh = x.at && Date.now() - Date.parse(x.at) < 6 * 3600e3;
+      const foot = done ? '<div class="h2-proposal-foot">Undone.</div>' : x.undo_id && (fresh || !x.at) ? '<div class="h2-proposal-foot row" style="gap:8px;align-items:center"><button class="btn gray sm" data-a="h2Undo" data-v="' + esc(x.undo_id) + '">' + ic('undo', 14) + ' Undo</button><span>Saved by Homa</span></div>' : '<div class="h2-proposal-foot">Saved by Homa. Change it in the app if needed.</div>';
+      return '<article class="h2-proposal saved' + (done ? ' undone' : '') + '"><div class="h2-proposal-head">' + ic('check', 16) + ' Saved</div>' + (x.description ? '<div class="h2-proposal-desc">' + esc(x.description) + '</div>' : '') + rows + foot + '</article>';
+    }
+    return '<article class="h2-proposal"><div class="h2-proposal-head">' + ic('list', 16) + ' Not saved</div>' + (x.description ? '<div class="h2-proposal-desc">' + esc(x.description) + '</div>' : '') + rows +
+      '<div class="h2-proposal-foot">' + esc(String(x.reason || 'This was checked but not saved.').replace(/^(DRY RUN[^.]*|NOT SAVED)\.\s*/, '')) + '</div></article>';
   }
   function activityHTML() {
     const t = H.turn;
@@ -289,12 +295,12 @@
       else if (x.kind === 'proposal') html += proposalHTML(x);
       else if (x.kind === 'note' || x.kind === 'error') html += '<div class="h2-note' + (x.kind === 'error' ? ' bad' : '') + '">' + esc(x.text) + '</div>';
     }
-    if (!H.items.length) html += H.loaded || H.error ? '<div class="h2-empty"><b>Homa 2.0</b><p>Ask anything about the household, or give Homa something to work on. Homa can check every part of the app, research on the web and read photos.</p><p class="small muted">Testing: Homa can propose changes but cannot save them yet.</p></div>' : '<div class="h2-empty"><p class="small muted">Loading the conversation…</p></div>';
+    if (!H.items.length) html += H.loaded || H.error ? '<div class="h2-empty"><b>Homa 2.0</b><p>Ask anything about the household, or give Homa something to work on. Homa can check every part of the app, research on the web and read photos.</p><p class="small muted">Homa can make the changes you ask for. Each one shows a card with Undo.</p></div>' : '<div class="h2-empty"><p class="small muted">Loading the conversation…</p></div>';
     if (H.error) html += '<div class="h2-note bad">' + esc(H.error) + ' <button class="beta-link" data-a="h2Reload">Try again</button></div>';
     return html + activityHTML();
   }
   function headHTML() {
-    return '<div class="homa-chat-header"><div class="homa-avatars"><span class="h2-avatar">' + ic('spark', 18) + '</span></div><div><b>Homa</b><small>Homa 2.0 testing · read-only</small></div>' +
+    return '<div class="homa-chat-header"><div class="homa-avatars"><span class="h2-avatar">' + ic('spark', 18) + '</span></div><div><b>Homa</b><small>Homa 2.0</small></div>' +
       '<button class="b3-chat-icon h2-mode" data-a="h2Mode" data-v="family" aria-label="Open the earlier chat">' + ic('list', 19) + '</button></div>';
   }
   function picsHTML() {
@@ -349,6 +355,16 @@
   // ---------- actions ----------
   A.h2Send = () => send();
   A.h2Retry = ref => send(ref);
+  const undoneIds = () => { try { return JSON.parse(localStorage.getItem('homa2.undone.' + ME) || '[]'); } catch (_) { return []; } };
+  A.h2Undo = async (id, el) => {
+    if (!id || undoneIds().includes(id)) return;
+    if (el) el.disabled = true;
+    try {
+      const j = await call('control', { op: 'undo', undo_id: id });
+      try { localStorage.setItem('homa2.undone.' + ME, JSON.stringify(undoneIds().concat(id).slice(-200))); } catch (_) {}
+      toast(j.summary || 'Undone'); paint(true);
+    } catch (e) { if (el) el.disabled = false; toast(e.message); }
+  };
   A.h2Stop = async () => { try { await call('control', { op: 'stop' }); H.paused = false; if (!H.turn) paint(); } catch (e) { toast(e.message); } };
   A.h2Continue = async () => { try { await call('control', { op: 'continue' }); H.paused = false; H.turn = newTurn(); paint(true); follow(true); } catch (e) { toast(e.message); } };
   A.h2Older = () => { if (!H.cursor || H.loading) return; H.older = true; const t = threadEl(), h = t ? t.scrollHeight : 0, y = t ? t.scrollTop : 0; history(true).then(() => { const u = threadEl(); if (u) u.scrollTop = y + u.scrollHeight - h; }); paint(); };
