@@ -76,6 +76,30 @@ Saving chat history, session data and Homa's own memory is allowed; those live w
 
 Each message may spend about $10 of model time (`TURN_CAP_CENTS` in `lib/homa2/config.js`). If a task reaches that, Homa pauses and the app shows **Continue** (one more turn's worth) and **Stop**. Paul gets a push if he is away. Cost is otherwise not limited.
 
+## Shared family chat (script 4.07, app 17.72)
+
+Settings `app|homa2.family` lists the parents who share one chat with Homa (for example `Paul, Shana`). Blank means off: everyone keeps the screens they had. When it names someone, the center Homa tab opens one **Paul, Shana & Homa** timeline for them. There is no Homa 2.0 / Family Chat switch and no assistant menu, only Search, a labelled Private lock, the message box, **+** and Send.
+
+How a message reaches Homa:
+1. The app saves the message as an ordinary `Messages` row, then sends a short nudge (family token, no message text) to `/api/homa/family`.
+2. The bridge asks the gateway for the next message (`family_next`). The gateway hands out only shared-chat rows from listed parents written after the thread started (`since`), never `PrivateMessages`, never Homa's own rows, and never a message it already handled. It keeps the queue in Script property `HOMA2_FAMILY` (`since`, the active turn, the last 300 handled ids), under the script lock, so one message gets at most one turn even after a retry or reconnect.
+3. Untagged messages go through a quick triage (speak or stay quiet, using the `app|homa.jumpIn` and `app|homa.initiative` sliders). `@Homa` always gets an answer.
+4. The family agent ("Momnie Homa family chat", its own memory store and vault) runs with the last 20 shared messages as context. It never sees Paul's earlier Homa 2.0 conversations or memory.
+5. When the turn ends, `family_reply` posts Homa's reply as one `Messages` row (`h2f<id>`, kind `homa`) with its save cards in Settings `app|homa2.cards|h2f<id>`. A quiet turn posts nothing.
+
+Who may do what:
+- each tool call runs as the person who sent the message. Saving still needs `app|homa2.write` to name that person (now Paul only); Shana's requests come back as "not saved" proposals;
+- Undo, Approve and Keep it run as the person tapping, from their own family token; only people with saving turned on see them;
+- reads are limited to what both parents may see: gift ideas for an adult added by someone else, and anyone's solo Homa requests, are hidden;
+- family tokens cannot reach the personal history, stream, send or Stop endpoints, so neither parent can open Paul's earlier Homa transcript;
+- only the gateway can write Homa's rows: the app's normal save refuses a `Messages` row from Homa or with kind `homa`.
+
+Notifications: a tag of Shana in a message notifies her under the tag-only rules. Kids can be tagged to say who a message is about; that never notifies them, assigns them anything or permits a change. Homa's reply notifies the person who asked only when the turn took over 45 seconds, and others only if Homa tags them.
+
+While `app|homa2.family` names someone, the earlier Homa's hourly review and background jobs are paused for everyone. Admin actions `family_state` and `family_eval` (test token only) show the queue and run the triage and family agent on a sample message in the test vault, which never saves.
+
+Turning it off: clear `app|homa2.family`. Within a minute the app returns to the earlier screens. Homa's shared replies stay in `Messages`, and Paul's earlier Homa 2.0 history is untouched.
+
 ## Configuration
 
 | Where | Setting | What it does |
@@ -84,6 +108,7 @@ Each message may spend about $10 of model time (`TURN_CAP_CENTS` in `lib/homa2/c
 | Vercel | `HOMA_BRIDGE_SECRET` | Optional. If set, set the same value as a Script property in Apps Script. |
 | Vercel | `HOMA2_DISABLED=1` | Emergency stop: every Homa 2.0 endpoint refuses. |
 | Sheet, Settings tab | `app|homa2.on` | Who has Homa 2.0: `Paul`, or blank for nobody. Takes effect within a minute. |
+| Sheet, Settings tab | `app|homa2.family` | Parents who share the Paul, Shana & Homa chat (blank: off). |
 | Sheet, Settings tab | `app|homa2.url` | Optional. A different bridge address (default `https://momnie-family-beta.vercel.app`). |
 
 After the key is in Vercel, setup runs once through the admin endpoint (it creates the environment, memory stores, vault and agent, and is safe to run again).
@@ -115,7 +140,8 @@ It compares the household fingerprint before and after, and writes a JSON log an
 ## Files
 
 - `homa2.js`: the Homa 2.0 conversation in the app. Hooks in `beta-ui.js` (Homa tab, `@Homa` from the family chat) and `index.html` (configuration from boot and sync).
-- `api/homa/`: `send`, `stream`, `history`, `control`, `watch`, `mcp`, `admin`, `health`.
+- `api/homa/`: `send`, `stream`, `history`, `control`, `watch`, `mcp`, `admin`, `health`, `family` (shared chat nudges).
+- `lib/homa2/family.js`: the shared chat queue, triage and reply.
 - `lib/homa2/`: `config` (settings and secrets), `http` (tokens, CORS), `gateway` (signed calls to Apps Script), `agent` (setup and configuration), `prompt` (Homa's instructions and memory layout), `session` (one conversation per person, duplicates, spending limit), `events` (what the app shows), `tools` (the household tools), `source` (the app guide and source), `watch` (push when a turn finishes).
 - `apps-script/HomaGateway.gs`: the gateway, the write guard, tokens and the on/off switch.
 - `tests/homa2-gateway.test.cjs`, `tests/homa2-bridge.test.cjs` (offline), `tests/homa2-live-eval.cjs` and `tests/fixtures/` (live evaluation).

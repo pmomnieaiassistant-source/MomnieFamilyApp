@@ -29,6 +29,9 @@
     },
     "api/homa/health.js": {
       "maxDuration": 10
+    },
+    "api/homa/family.js": {
+      "maxDuration": 300
     }
   },
   "headers": [

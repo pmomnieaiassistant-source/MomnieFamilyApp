@@ -45,10 +45,12 @@ module.exports = async (req, res) => {
   cors(req, res);
   if (disabled()) return reply(res, 503, fail(null, -32000, 'Homa 2.0 is switched off.'));
   if (req.method !== 'POST') { res.setHeader('Allow', 'POST'); return reply(res, 405, fail(null, -32000, 'Method not allowed')); }
-  let main, test;
-  try { main = mcpToken('main'); test = mcpToken('eval'); } catch (_) { return reply(res, 503, fail(null, -32000, 'Not configured.')); }
+  let main, test, family;
+  try { main = mcpToken('main'); test = mcpToken('eval'); family = mcpToken('family'); } catch (_) { return reply(res, 503, fail(null, -32000, 'Not configured.')); }
   const auth = String(req.headers.authorization || ''), given = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
-  const scope = given && safeEqual(given, main) ? 'main' : given && safeEqual(given, test) ? 'eval' : '';
+  // The family chat's agent holds its own token: its calls are read with both parents' shared visibility, and a change
+  // is saved only for the parent whose message Homa is answering (checked by the gateway).
+  const scope = given && safeEqual(given, main) ? 'main' : given && safeEqual(given, test) ? 'eval' : given && safeEqual(given, family) ? 'family' : '';
   if (!scope) {
     res.setHeader('WWW-Authenticate', 'Bearer');
     return reply(res, 401, fail(null, -32001, 'Unauthorized'));

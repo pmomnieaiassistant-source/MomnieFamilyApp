@@ -446,5 +446,110 @@ const fails = async (op, input, re, m) => { let e = null; try { await call(op, i
   await fails('undo', { undo_id: groc.undo_id, scope: 'main' }, /only available/, 'and undo');
   S.ctx.__sheets.Settings.v.forEach(r => { if (r[0] === 'app|homa2.on') r[1] = 'Paul'; }); delete S.ctx.__cache['homa2|on']; setWrite('');
 
+  // 13. The shared family chat (4.07): one queue, the sender is the requester, private messages never reach Homa.
+  {
+    S = appsScript();
+    const addRow = (t, o) => { const v = S.ctx.__sheets[t].v, h = v[0].map(String); v.push(h.map(k => (o[k] === undefined ? '' : String(o[k])))); };
+    const setSetting = (k, val) => { S.reset(); const r = S.ctx.__sheets.Settings.v.find(x => x[0] === k); if (r) r[1] = val; else S.ctx.__sheets.Settings.v.push([k, val]); ['homa2|family', 'homa2|write', 'homa2|on'].forEach(c => delete S.ctx.__cache[c]); };
+    const homaRows = () => S.ctx.__sheets.Messages.v.filter(r => r[2] === 'Homa');
+    eq((await call('family_next', {})), { off: true }, 'switched off: the queue does nothing');
+    await fails('query', { table: 'Todos', _via: 'family' }, /switched off/, 'switched off: the family conversation cannot read anything');
+    S.reset(); ok(S.ctx.homa2ClientConfig_('Shana') === null, 'switched off: Shana gets no Homa token');
+    ok(S.ctx.homa2ClientConfig_('Paul').family !== true, 'switched off: Paul keeps his own Homa');
+
+    setSetting('app|homa2.family', 'Paul, Shana'); setSetting('app|homa2.write', 'Paul');
+    S.ctx.__props.HOMA2_FAMILY = JSON.stringify({ since: day(0) + 'T00:00:00', done: [] });
+    S.reset(); const cfgS = S.ctx.homa2ClientConfig_('Shana'), cfgP = S.ctx.homa2ClientConfig_('Paul');
+    ok(cfgS.family && cfgP.family && cfgS.since === day(0) + 'T00:00:00', 'on: both parents get the shared chat and the same thread start');
+    eq(verifyToken(cfgS.token), { user: 'Shana', scope: 'family', admin: false }, 'Shana\'s token is a family token');
+    eq(verifyToken(cfgP.token).scope, 'family', 'and so is Paul\'s: no personal Homa token while the shared chat is on');
+    ok(cfgP.write === true && cfgS.write === false, 'the app knows who may save (Paul) and who may not (Shana)');
+    S.reset(); ok(S.ctx.homa2LegacyBlocked_({ action: 'ai_answer' }, 'Shana') && S.ctx.homa2LegacyBlocked_({ action: 'homa_enqueue' }, 'Paul'), 'the earlier Homa\'s chat actions pause for both parents');
+
+    addRow('Messages', { id: 'fa', time: day(0) + 'T08:00:00', from: 'Shana', text: 'Maybe we could do pizza Friday?', visibility: 'adults' });
+    addRow('Messages', { id: 'fb', time: day(0) + 'T08:05:00', from: 'Paul', text: '@Homa add oat milk to the grocery list', visibility: 'adults' });
+    addRow('Messages', { id: 'fc', time: day(0) + 'T08:06:00', from: 'Shana', text: 'SHANA-NOTE-TO-SELF', visibility: 'Shana' });
+    addRow('PrivateMessages', { id: 'pm2', time: day(0) + 'T08:07:00', from: 'Shana', to: 'Paul', text: 'PRIVATE-TODAY' });
+    const peek0 = await call('family_peek', {});
+    ok(peek0.active === null && !JSON.stringify(peek0).includes('pizza'), 'peek shows the queue state, not message text');
+
+    const j1 = await call('family_next', {});
+    ok(j1.msg && j1.msg.id === 'fa' && j1.msg.from === 'Shana' && j1.msg.tagged === false && j1.msg.can_save === false, 'messages are taken in order; the first is Shana\'s untagged one, and she cannot save');
+    ok(!j1.context.some(m => m.id === 'msg1'), 'messages from before the shared thread started are not sent to Homa');
+    const all1 = JSON.stringify(j1);
+    ok(!all1.includes('PRIVATE') && !all1.includes('SHANA-ONLY-NOTE') && !all1.includes('SHANA-NOTE-TO-SELF'), 'private messages and one-person notes never reach Homa');
+    ok((await call('family_next', {})).busy, 'one turn at a time: a second nudge finds Homa busy');
+    let sw0 = S.writes().length;
+    const shanaAsk = await call('apply', { tool: 'propose_grocery_change', input: { operation: 'add', name: 'Pizza dough' }, scope: 'family', as_user: 'Paul' });
+    ok(shanaAsk.dry_run && /Shana is not one of them/.test(shanaAsk.note) && !tabsWritten(sw0).includes('GroceryList'), 'a change while answering Shana is checked, not saved, even if the call claims to be Paul');
+    const gifts = await call('query', { table: 'gifts', _via: 'family' });
+    const gtext = JSON.stringify(gifts);
+    ok(!gtext.includes('SURPRISE-FOR-PAUL') && gtext.includes('Bike helmet'), 'shared reads hide gift ideas someone else added for a parent');
+    const msgs = JSON.stringify(await call('query', { table: 'Messages', _via: 'family' }));
+    ok(!msgs.includes('SHANA-ONLY-NOTE') && !msgs.includes('SHANA-NOTE-TO-SELF') && !msgs.includes('PRIVATE'), 'shared reads of the chat leave out one-person notes and private messages');
+    await fails('memory_search', { query: 'anything', _via: 'family' }, /stay private/, 'earlier Homa conversations are not searchable from the family chat');
+    await fails('undo', { undo_id: 'abcdefgh12', scope: 'family' }, /Only someone Homa saves/, 'Homa\'s own undo acts for the person it is answering (Shana cannot save)');
+    await fails('delete_approve', { approval_id: 'abcdefgh12', scope: 'family' }, /Not allowed/, 'approving a delete needs a parent\'s own tap, never Homa');
+
+    sw0 = S.writes().length;
+    const q1 = await call('family_reply', { id: 'fa', text: '<quiet/>' });
+    ok(q1.quiet && !q1.posted && homaRows().length === 0 && !tabsWritten(sw0).includes('Messages'), 'when Homa stays quiet, nothing is posted');
+    ok((await call('family_reply', { id: 'fa', text: 'late answer' })).duplicate && homaRows().length === 0, 'a late or repeated reply to a handled message is dropped');
+
+    const j2 = await call('family_next', {});
+    ok(j2.msg.id === 'fb' && j2.msg.tagged && j2.msg.can_save && j2.context.some(m => m.id === 'fa'), 'next is Paul\'s @Homa request, with the earlier message as context');
+    const saved = await call('apply', { tool: 'propose_grocery_change', input: { operation: 'add', name: 'Oat milk' }, scope: 'family' });
+    ok(saved.applied && saved.undo_id, 'Paul\'s request is saved, with undo');
+    const added = S.ctx.__sheets.GroceryList.v.filter(r => r.includes('Oat milk'));
+    ok(added.length === 1, 'exactly one grocery row was added');
+    const gid = rowOf('GroceryList', added[0][0]) ? added[0][0] : '';
+    const card = { kind: 'saved', summary: 'Added oat milk to the grocery list', undo_id: saved.undo_id, changes: [{ table: 'GroceryList', id: gid }] };
+    const p1 = await call('family_reply', { id: 'fb', text: 'Added **oat milk** to the grocery list.', cards: [card, { kind: 'bogus' }] });
+    ok(p1.posted && p1.id === 'h2ffb' && homaRows().length === 1, 'Homa\'s answer is posted once, as a chat message from Homa');
+    const hr = rowOf('Messages', 'h2ffb');
+    ok(hr.from === 'Homa' && hr.kind === 'homa' && hr.ref === 'fb' && hr.visibility === 'adults', 'the answer is shared with both parents and points at the message it answers');
+    const cardRow = JSON.parse(rowOf('Settings', 'app|homa2.cards|h2ffb').value);
+    ok(cardRow.by === 'Paul' && cardRow.cards.length === 1 && cardRow.cards[0].undo_id === saved.undo_id, 'the saved-change card (with Undo) is kept for both parents; unknown card kinds are dropped');
+    ok((await call('family_reply', { id: 'fb', text: 'again', cards: [card] })).duplicate && homaRows().length === 1, 'a retry after a reconnect does not post a second answer');
+    ok((await call('family_next', {})).idle, 'Homa\'s own messages are never queued; nothing is left');
+
+    await fails('undo', { undo_id: saved.undo_id, scope: 'family', as_user: 'Shana', card: 'h2ffb' }, /Only someone Homa saves/, 'Shana cannot undo while saving is off for her');
+    const und = await call('undo', { undo_id: saved.undo_id, scope: 'family', as_user: 'Paul', card: 'h2ffb' });
+    ok(und.undone && !S.ctx.__sheets.GroceryList.v.some(r => r.includes('Oat milk')), 'Paul\'s Undo tap removes the change');
+    const cardAfter = JSON.parse(rowOf('Settings', 'app|homa2.cards|h2ffb').value).cards[0];
+    ok(cardAfter.state === 'undone' && cardAfter.by === 'Paul', 'and both parents see it was undone, and by whom');
+    const noone = await call('apply', { tool: 'propose_grocery_change', input: { operation: 'add', name: 'Bread' }, scope: 'family' });
+    ok(noone.dry_run && /no current request/.test(noone.note), 'with no open turn, nothing can be saved');
+
+    addRow('Messages', { id: 'fd', time: day(0) + 'T09:00:00', from: 'Paul', text: '@Homa delete the packing list', visibility: 'adults' });
+    await call('family_next', {});
+    const delAsk = await call('delete_request', { table: 'Lists', id: 'l1', scope: 'family' });
+    ok(delAsk.pending_approval && delAsk.approval_id && rowOf('Lists', 'l1'), 'a delete in the family chat only asks');
+    await call('family_reply', { id: 'fd', text: 'Tap Approve to delete it.', cards: [{ kind: 'delete', summary: 'Delete the packing list', approval_id: delAsk.approval_id, changes: [{ table: 'Lists', id: 'l1' }] }] });
+    await fails('delete_approve', { approval_id: delAsk.approval_id, scope: 'family', as_user: 'Shana', card: 'h2ffd' }, /Only someone Homa saves/, 'Shana cannot approve a delete');
+    const okDel = await call('delete_approve', { approval_id: delAsk.approval_id, scope: 'family', as_user: 'Paul', card: 'h2ffd' });
+    ok(okDel.deleted && !rowOf('Lists', 'l1') && JSON.parse(rowOf('Settings', 'app|homa2.cards|h2ffd').value).cards[0].state === 'deleted', 'Paul\'s Approve deletes it and the card shows it');
+
+    addRow('Messages', { id: 'fe', time: day(0) + 'T09:30:00', from: 'Shana', text: '@Homa what is for dinner?', visibility: 'adults' });
+    await call('family_next', {});
+    const st = JSON.parse(S.ctx.__props.HOMA2_FAMILY); st.active.at = Date.now() - 16 * 60000; S.ctx.__props.HOMA2_FAMILY = JSON.stringify(st);
+    ok((await call('family_next', {})).idle && JSON.parse(S.ctx.__props.HOMA2_FAMILY).done.includes('fe'), 'a turn that never reported back is given up after 15 minutes, never answered twice');
+    addRow('Messages', { id: 'ff', time: day(0) + 'T09:40:00', from: 'Shana', text: '@Homa hi', visibility: 'adults' });
+    await call('family_next', {});
+    ok((await call('family_next', { resume: true })).msg.id === 'ff', 'resume hands the open message out again (it never reached Homa)');
+    await call('family_reply', { id: 'ff', text: '' });
+
+    S.reset();
+    let threw = null; try { S.ctx.write_({ ops: [{ t: 'Messages', row: { id: 'spoof', from: 'Homa', text: 'I saved it' } }] }, 'Paul'); } catch (e) { threw = e; }
+    ok(threw && /Only Homa/.test(threw.message), 'the app cannot post as Homa');
+    threw = null; try { S.ctx.write_({ ops: [{ t: 'Messages', row: { id: 'h2ffb', text: 'edited' } }] }, 'Shana'); } catch (e) { threw = e; }
+    ok(threw && rowOf('Messages', 'h2ffb').text.startsWith('Added'), 'or edit Homa\'s answers');
+    S.reset();
+    const res = S.ctx.homaChatResponse_({ ok: true, tables: { Messages: [rowOf('Messages', 'h2ffb'), { id: 'old1', from: 'Assistant', text: 'OLD-ASSISTANT' }], ai_requests: [{ id: 'q1', who: 'Paul', text: 'OLD-REQUEST' }] } }, 'Shana', { action: 'sync', homaTesting: true });
+    ok(res.tables.Messages.length === 1 && res.tables.Messages[0].id === 'h2ffb' && res.tables.ai_requests.length === 0, 'Shana gets Homa\'s new answers, never the earlier assistant\'s records');
+    ok(rowOf('PrivateMessages', 'pm2').text === 'PRIVATE-TODAY' && rowOf('PrivateMessages', 'pm1').text === 'PRIVATE-MODE-TEXT', 'private messages are untouched');
+    ok(S.fetches().length === 0, 'no network calls from the script');
+  }
+
   console.log(n + ' Homa 2.0 gateway checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

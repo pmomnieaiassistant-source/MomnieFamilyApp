@@ -629,3 +629,15 @@ input.homa-slider{width:100%!important;height:28px!important;margin:6px 0 0!impo
 @keyframes b2-birthday-sway{from{transform:rotate(var(--sway-a,-5deg))}to{transform:rotate(var(--sway-b,4deg))}}
 @media(max-width:355px){.b2-today .b2-greeting.b2-birthday{padding-right:89px;padding-left:12px}.b2-birthday-balloons{width:89px;right:1px;top:-5px}.b2-birthday-wish b{font-size:15px}}
 @media(prefers-reduced-motion:reduce){.b2-birthday-balloons .b2-balloon{animation:none}}
+/* Shared family chat (17.72): Paul, Shana & Homa */
+.b3-famhead .grow{flex:1;min-width:0}
+.b3-privlabelled{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--b2-line,#e2e8f0);background:transparent;color:var(--b2-muted);border-radius:999px;padding:6px 10px;font:600 13px/1 inherit;opacity:1}
+.b3-privlabelled.on{background:var(--b2-blue);border-color:var(--b2-blue);color:#fff}
+.b3-famstart{display:flex;align-items:center;justify-content:center;gap:6px;color:var(--b2-muted)}
+.b3-famhoma .h2-proposal{margin-top:6px}
+.b3-famcard.saved{border:1px solid #86efac;background:#f0fdf4}
+.b3-famcard.delete{border:1px solid #fca5a5;background:#fef2f2}
+.b3-famcard.undone,.b3-famcard.kept,.b3-famcard.deleted{opacity:.8}
+.b3-starters{display:flex;gap:8px;flex-wrap:wrap;padding:0 4px 8px}
+.b3-starter{border:1px solid var(--b2-line,#e2e8f0);background:var(--b2-surface,#fff);color:var(--b2-ink);border-radius:999px;padding:8px 12px;font:500 14px/1.2 inherit}
+.homa-avatars .homa-avatar{background:#294679!important;display:inline-flex}

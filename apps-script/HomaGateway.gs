@@ -26,6 +26,7 @@
  * bridge and this script agree when both hold the same Anthropic key. See docs/HOMA-2.md.
  */
 var _homa2Guard = false;
+var _homa2Fam = false;   // set while an operation runs for the shared family chat (4.07)
 var HOMA2_USERS_ = ['Paul'];
 var HOMA2_URL_DEFAULT_ = 'https://momnie-family-beta.vercel.app';
 var HOMA2_TOKEN_MS_ = 2 * 3600 * 1000;
@@ -61,16 +62,19 @@ function homa2Token_(user, scope, admin, ttl) {
 }
 /** Sent with boot and sync: where the bridge is and a short-lived token. Null when Homa 2.0 is off for this person. */
 function homa2ClientConfig_(me) {
-  if (!homa2On_(me)) return null;
+  var fam = homa2FamilyOn_(me);
+  if (!fam && !homa2On_(me)) return null;
   try {
     var cache = CacheService.getScriptCache(), url = cache.get('homa2|url');
     if (url === null) { url = String(setting_('app|homa2.url', '') || HOMA2_URL_DEFAULT_); cache.put('homa2|url', url, 300); }
+    // The shared family chat (4.07): a family token instead of the personal one. It cannot open anyone's own Homa conversation.
+    if (fam) return { on: true, family: true, url: url, token: homa2Token_(me, 'family', false), exp: Date.now() + HOMA2_TOKEN_MS_, since: homa2FamilySince_(), write: homa2WriteOn_(me) };
     return { on: true, url: url, token: homa2Token_(me, 'main', false), exp: Date.now() + HOMA2_TOKEN_MS_ };
   } catch (e) { return { on: false, error: 'Homa 2.0 is not configured on the server yet.' }; }
 }
 /** While Homa 2.0 is on for someone, the earlier Homa paths that act for them are paused (read-only testing). */
 function homa2LegacyBlocked_(b, me) {
-  if (!homa2On_(me)) return false;
+  if (!homa2On_(me) && !homa2FamilyOn_(me)) return false;
   var a = String(b.action || '');
   if (['ai_answer', 'ai_after', 'homa_enqueue', 'homa_offer', 'ai_convo', 'ai_all'].indexOf(a) >= 0) return true;
   // "Fill it in" on a new to-do, activity or caretaker request saves nothing until the person taps Save, so it stays.
@@ -86,7 +90,10 @@ function homa2EvalToken_(b) {
     var lock = LockService.getScriptLock(); lock.waitLock(20000);
     try { delete _cache.Settings; if (String(setting_('app|homa2.evalNonce', '')) !== row) return { ok: false, error: 'Not authorized.' }; put_('Settings', { id: 'app|homa2.evalNonce', value: '' }); }
     finally { lock.releaseLock(); }
-    return { ok: true, token: homa2Token_('Paul', 'eval', true, 4 * 3600 * 1000) };
+    // 4.07: the same one-time code can also give family-chat tokens for Paul and Shana, so the bridge's family boundaries
+    // (no personal history, stream or send; Undo / Approve as that parent) can be checked live. They expire in an hour.
+    var fam = b.family === true ? { Paul: homa2Token_('Paul', 'family', false, 3600 * 1000), Shana: homa2Token_('Shana', 'family', false, 3600 * 1000) } : undefined;
+    return { ok: true, token: homa2Token_('Paul', 'eval', true, 4 * 3600 * 1000), family: fam };
   } catch (e) { return { ok: false, error: 'Not authorized.' }; }
 }
 
@@ -112,6 +119,17 @@ function homa2State_(me, write) {
   var read = typeof Proxy === 'function' ? new Proxy({}, { get: function () { return true; }, set: function () { return true; } }) : Object.create(null);
   // Gift ideas follow the app's rule: nobody sees the ideas others added for them (surprises).
   var policy = homaToolPolicy_(me), visible = function (t, x) { return t === 'gifts' && x.recipient === me && x.added_by !== me ? false : policy(t, x); };
+  if (_homa2Fam) {
+    // The shared family chat: both parents read Homa's answers, so Homa sees only what both of them may see. No gift ideas
+    // someone else added for a parent (surprises), and no one-person Homa conversations (solo threads), whoever asks.
+    var pols = ADULTS.map(function (p) { return homaToolPolicy_(p); });
+    visible = function (t, x) {
+      if (t === 'gifts' && ADULTS.indexOf(x.recipient) >= 0 && x.added_by !== x.recipient) return false;
+      if (t === 'ai_requests' && homaSoloThread_(x.id)) return false;
+      return pols.every(function (f) { return f(t, x); });
+    };
+    me = me || ADULTS[0];
+  }
   return { me: me, request: write ? 'Please make this change.' : '', nativeContact: false, readOnly: !write, job: null, visible: visible, read: read,
     memoryRead: Object.create(null), photos: 0, turnId: 'h2' + id_(), pending: null, triage: null, escalations: [], learned: [], homa2: true };
 }
@@ -120,8 +138,25 @@ function homa2Op_(op, input) {
   var me = HOMA2_USERS_[0];
   input = input && typeof input === 'object' ? input : {};
   if (op === 'notify') return homa2Notify_(me, input);              // push to Paul's phone; no household data
+  // The shared family chat (4.07): calls from the family conversation (tools) or from a parent's family token (control).
+  var via = String(input._via || ''), asUser = String(input.as_user || '');
+  delete input._via; delete input.as_user;
+  var fam = via === 'family' || input.scope === 'family';
+  if (fam) {
+    if (!homa2FamilyOn_()) throw Error('The shared family chat with Homa is switched off.');
+    if (['apply', 'create', 'complete', 'undo', 'delete_request', 'delete_approve', 'delete_cancel'].indexOf(op) >= 0) input.scope = 'family';
+    // Who is asking: a parent's own app token for Undo / Approve / Keep it (as_user, set by the bridge from the token),
+    // otherwise the sender of the message Homa is answering right now. Never anyone the agent names.
+    me = HOMA2_FAMILY_CONTROL_OPS_.indexOf(op) >= 0 && asUser ? (homa2FamilyOn_(asUser) ? asUser : '') : homa2FamilyRequester_();
+    // Approve / Keep it only ever come from a parent's tap (their own token); Homa's tools have no way to approve.
+    if ((HOMA2_FAMILY_CONTROL_OPS_.indexOf(op) >= 0 && !me) || ((op === 'delete_approve' || op === 'delete_cancel') && !asUser)) throw Error('Not allowed.');
+  }
+  if (op === 'family_next' || op === 'family_reply' || op === 'family_peek') return homa2FamilyOp_(op, input);
   _homa2Guard = true;
   try {
+    _homa2Fam = fam;
+    // The family chat starts fresh: no earlier Homa conversations or notes (they may hold one parent's own requests).
+    if (fam && ['memory_search', 'memory_export', 'notify'].indexOf(op) >= 0) throw Error('Not available in the shared family chat. Earlier Homa conversations stay private.');
     switch (op) {
       case 'ping': return { time: now_(), today: today_(), timeZone: tz_(), user: me, on: homa2On_(me), guard: _homa2Guard, shanaHidden: homaChatHidden_('Shana') };
       case 'catalog': return homaToolCatalog_(homa2State_(me));
@@ -146,7 +181,7 @@ function homa2Op_(op, input) {
       case 'fingerprint': return homa2Fingerprint_();
     }
     throw Error('Unknown operation.');
-  } finally { _homa2Guard = false; }
+  } finally { _homa2Guard = false; _homa2Fam = false; }
 }
 
 function homa2QueryMany_(input) {
@@ -242,7 +277,12 @@ function homa2WriteOn_(me) {
   if (v === null) { v = String(setting_('app|homa2.write', '') || ''); cache.put('homa2|write', v, 60); }
   return list_(v).indexOf(me) >= 0;
 }
-function homa2NotSaved_(me, input) { return input.scope !== 'main' ? HOMA2_NOT_SAVED_TEST_ : !homa2WriteOn_(me) ? HOMA2_NOT_SAVED_OFF_ : ''; }
+function homa2NotSaved_(me, input) {
+  if (input.scope === 'family') return !me ? HOMA2_NOT_SAVED_NOBODY_ : !homa2WriteOn_(me) ? HOMA2_NOT_SAVED_PERSON_.replace(/\{who\}/g, me) : '';
+  return input.scope !== 'main' ? HOMA2_NOT_SAVED_TEST_ : !homa2WriteOn_(me) ? HOMA2_NOT_SAVED_OFF_ : '';
+}
+var HOMA2_NOT_SAVED_NOBODY_ = 'NOT SAVED. There is no current request from Paul or Shana, so nothing can be saved. Say what would change.';
+var HOMA2_NOT_SAVED_PERSON_ = 'NOT SAVED. Homa saves changes only for the people named in Settings (app|homa2.write), and {who} is not one of them. Nothing was changed. Tell {who} what would change and that they can make it in the app (or ask Paul).';
 var HOMA2_UNDO_S_ = 6 * 3600;
 /** Runs one commit with the guard lifted, under the script lock, then tells the apps to refresh and keeps an undo copy. */
 function homa2Commit_(me, fn, undo, summary) {
@@ -278,7 +318,7 @@ function homa2Create_(me, input) {
 }
 /** Puts back what one saved change replaced (or removes a record Homa created), if nobody has changed it since. */
 function homa2Undo_(me, input) {
-  if (input.scope !== 'main' || !homa2On_(me)) throw Error('Undo is only available in Paul\'s own Homa conversation.');
+  if (input.scope === 'family' ? !homa2WriteOn_(me) : (input.scope !== 'main' || !homa2On_(me))) throw Error(input.scope === 'family' ? 'Only someone Homa saves changes for can undo them.' : 'Undo is only available in Paul\'s own Homa conversation.');
   var uid = String(input.undo_id || ''), cache = CacheService.getScriptCache(), raw = /^[a-z0-9]{8,64}$/i.test(uid) ? cache.get('homa2|undo|' + uid) : null;
   if (!raw) throw Error('This change can no longer be undone from Homa (undo lasts 6 hours, once). Change it in the app instead.');
   var u = JSON.parse(raw);
@@ -302,6 +342,7 @@ function homa2Undo_(me, input) {
     try { log_('Assistant', { type: 'homa_edit', text: 'Undid: ' + u.summary, cat: 'convo', table: u.ops[0].t, ref: u.ops[0].id }); } catch (e) {}
   }, [], '');
   cache.remove('homa2|undo|' + uid);
+  if (input.scope === 'family') homa2FamilyCardMark_(input.card, 'undo_id', uid, { state: 'undone', by: me });
   return { undone: true, summary: 'Undid: ' + u.summary };
 }
 
@@ -489,7 +530,7 @@ function homa2DeleteRequest_(me, input) {
     note: 'NOT DELETED YET. Paul must tap Approve on the card in the app (within 24 hours). Tell him in one short line what will be deleted and to tap Approve. You cannot approve it yourself.' });
 }
 function homa2DeleteApprove_(me, input) {
-  if (input.scope !== 'main' || !homa2WriteOn_(me)) throw Error('Deleting is switched off for Homa right now.');
+  if ((input.scope !== 'main' && input.scope !== 'family') || !homa2WriteOn_(me)) throw Error(input.scope === 'family' ? 'Only someone Homa saves changes for can approve a delete.' : 'Deleting is switched off for Homa right now.');
   var aid = String(input.approval_id || ''), cache = CacheService.getScriptCache(), raw = /^[a-z0-9]{8,64}$/i.test(aid) ? cache.get('homa2|del|' + aid) : null;
   if (!raw) throw Error('This request has expired or was already handled. Nothing was deleted.');
   var d = JSON.parse(raw);
@@ -505,10 +546,144 @@ function homa2DeleteApprove_(me, input) {
     try { homaOpsAudit_(homa2State_(me), { table: d.t, id: d.id, patch: { deleted: '1' } }, d.desc); log_('Assistant', { type: 'homa_edit', text: 'Deleted with Paul\'s approval: ' + d.desc.replace(/^Delete /, ''), cat: 'convo', table: d.t, ref: d.id }); } catch (e) {}
   }, d.rows.map(function (g) { return { t: g.t, id: g.row.id, before: g.row, after: {}, deleted: true }; }), 'Deleted: ' + d.desc.replace(/^Delete /, ''));
   cache.remove('homa2|del|' + aid);
+  if (input.scope === 'family') homa2FamilyCardMark_(input.card, 'approval_id', aid, { state: 'deleted', by: me, undo_id: c.undo_id });
   return { deleted: true, approval_id: aid, undo_id: c.undo_id, summary: 'Deleted ' + d.desc.replace(/^Delete /, '') };
 }
 function homa2DeleteCancel_(me, input) {
   var aid = String(input.approval_id || '');
   if (/^[a-z0-9]{8,64}$/i.test(aid)) CacheService.getScriptCache().remove('homa2|del|' + aid);
+  if (input.scope === 'family') homa2FamilyCardMark_(input.card, 'approval_id', aid, { state: 'kept', by: me });
   return { cancelled: true, approval_id: aid, summary: 'Kept it. Nothing was deleted.' };
+}
+
+// ---------- The shared family chat (4.07, Paul's call Dec 10 2026) ----------
+// Homa is the third person in one Paul, Shana & Homa chat. Messages stay in the Messages tab as before; the bridge takes
+// them one at a time (family_next), Homa answers in a separate family conversation, and its reply is posted back as a
+// Messages row from "Homa" (family_reply). Private mode (PrivateMessages) is never read here.
+//   - Switch: Settings app|homa2.family names the parents in the shared chat (blank = off, the earlier screens return).
+//   - One turn at a time. The sender of the message being answered is the requester for every tool call in that turn:
+//     saving still needs app|homa2.write to name that person (so Shana's requests are checked, not saved, until Paul
+//     says otherwise), deletes still wait for an Approve tap, and Undo / Approve come from the tapping parent's own token.
+//   - Each message is answered at most once: handled ids are kept, Homa's reply id is derived from the message id.
+var HOMA2_FAMILY_ACTIVE_MS_ = 15 * 60000;      // a turn that has not reported back by then is given up
+var HOMA2_FAMILY_CONTROL_OPS_ = ['undo', 'delete_approve', 'delete_cancel'];
+var HOMA2_FAMILY_KEY_ = 'HOMA2_FAMILY';
+
+function homa2FamilyList_() {
+  var cache = CacheService.getScriptCache(), v = cache.get('homa2|family');
+  if (v === null) { v = String(setting_('app|homa2.family', '') || ''); cache.put('homa2|family', v, 60); }
+  return list_(v).filter(function (n) { return ADULTS.indexOf(n) >= 0; });
+}
+/** Is the shared chat on (for this person, or at all)? */
+function homa2FamilyOn_(me) { var l = homa2FamilyList_(); return me ? l.indexOf(me) >= 0 : l.length > 0; }
+function homa2FamilyLoad_() {
+  var st; try { st = JSON.parse(PropertiesService.getScriptProperties().getProperty(HOMA2_FAMILY_KEY_) || '{}'); } catch (e) { st = {}; }
+  if (!Array.isArray(st.done)) st.done = [];
+  return st;
+}
+function homa2FamilySave_(st) { st.done = st.done.slice(-300); PropertiesService.getScriptProperties().setProperty(HOMA2_FAMILY_KEY_, JSON.stringify(st)); }
+/** When the shared thread started: messages before it are never sent to Homa. Set the first time anyone needs it. */
+function homa2FamilySince_() {
+  var st = homa2FamilyLoad_();
+  if (!st.since && homa2FamilyOn_()) { st.since = now_(); homa2FamilySave_(st); }
+  return st.since || '';
+}
+/** The parent whose message Homa is answering now, or '' when no turn is running. */
+function homa2FamilyRequester_() {
+  var a = homa2FamilyLoad_().active;
+  return a && Date.now() - Number(a.at) < HOMA2_FAMILY_ACTIVE_MS_ && homa2FamilyOn_(a.from) ? a.from : '';
+}
+function homa2FamilyTagged_(text) { return /(^|[^\w@])@homa\b/i.test(String(text || '')) || /^\s*homa\s*[,:]/i.test(String(text || '')); }
+function homa2FamilyOp_(op, input) {
+  if (!homa2FamilyOn_()) return { off: true };
+  var lock = LockService.getScriptLock(); lock.waitLock(20000);
+  _homa2Guard = true; _homa2Fam = true;
+  try {
+    var st = homa2FamilyLoad_();
+    if (!st.since) st.since = now_();
+    if (op === 'family_peek') return { since: st.since, active: st.active || null, done: st.done.length };
+    if (op === 'family_next') return homa2FamilyNext_(st, input);
+    return homa2FamilyReply_(st, input);
+  } finally { _homa2Guard = false; _homa2Fam = false; lock.releaseLock(); }
+}
+function homa2FamilyShared_(m, state) { return !!m && !!m.text && String(m.time || '') >= state.since && state.visible('Messages', m); }
+function homa2FamilyNext_(st, input) {
+  var now = Date.now(), names = homa2FamilyList_(), state = homa2State_(''), all = rows_('Messages'), done = {};
+  state.since = st.since;
+  var order = function (a, b) { return String(a.time || '').localeCompare(String(b.time || '')) || String(a.id).localeCompare(String(b.id)); };
+  var thread = all.filter(function (m) { return (names.indexOf(m.from) >= 0 || m.from === 'Homa') && homa2FamilyShared_(m, state); }).sort(order);
+  var next = null;
+  if (st.active) {
+    var age = now - Number(st.active.at);
+    if (age < HOMA2_FAMILY_ACTIVE_MS_) {
+      // Busy. With resume (the bridge found the open turn never reached Homa), the same message is handed out again.
+      next = input.resume ? thread.filter(function (m) { return String(m.id) === st.active.id; })[0] : null;
+      if (!next) { if (input.resume) { st.done.push(st.active.id); st.active = null; homa2FamilySave_(st); return { idle: true, dropped: true }; }
+        homa2FamilySave_(st); return { busy: true, active: st.active, age_ms: age }; }
+    } else { st.done.push(st.active.id); st.active = null; }       // given up: never answered twice
+  }
+  if (!next) {
+    st.done.forEach(function (id) { done[id] = 1; });
+    next = thread.filter(function (m) { return names.indexOf(m.from) >= 0 && !done[m.id] && m.kind !== 'homa'; })[0];
+    if (!next) { homa2FamilySave_(st); return { idle: true }; }
+    st.active = { id: String(next.id), from: next.from, at: now };
+    homa2FamilySave_(st);
+  }
+  var photos = rows_('Photos').filter(function (p) { return p.table === 'Messages' && p.ref === next.id; }).length;
+  var at = thread.indexOf(next), before = thread.slice(Math.max(0, at - 20), at);
+  var cell = function (m) { return { id: String(m.id), from: m.from, time: m.time, text: homaCell_(m.text, 1200) }; };
+  var lv = function (k, d, max) { var n = parseInt(setting_('app|homa.' + k, ''), 10); return isNaN(n) ? d : Math.max(0, Math.min(max, n)); };
+  return { msg: Object.assign(cell(next), { photos: photos, tagged: homa2FamilyTagged_(next.text), can_save: homa2WriteOn_(next.from) }),
+    context: before.map(cell), people: names, jump_in: lv('jumpIn', 1, 3), initiative: lv('initiative', 0, 2), since: st.since };
+}
+/** Posts Homa's answer (or nothing, when Homa stays quiet) and closes the turn. Safe to repeat. */
+function homa2FamilyReply_(st, input) {
+  var id = String(input.id || ''), active = st.active && st.active.id === id ? st.active : null;
+  if (!active) return { duplicate: st.done.indexOf(id) >= 0, posted: false, note: 'No open turn for that message.' };
+  var text = String(input.text || '').replace(/<quiet\s*\/?>/gi, '').trim().slice(0, 6000), rowId = 'h2f' + id.replace(/[^A-Za-z0-9]/g, '').slice(0, 40), posted = false;
+  var cards = (Array.isArray(input.cards) ? input.cards : []).slice(0, 12).map(homa2FamilyCard_).filter(Boolean);
+  if ((text || cards.length) && !get_('Messages', rowId)) {
+    _homa2Guard = false;
+    try {
+      put_('Messages', { id: rowId, time: now_(), from: 'Homa', text: text || 'Done.', visibility: 'adults', kind: 'homa', ref: id });
+      if (cards.length) put_('Settings', { id: 'app|homa2.cards|' + rowId, value: JSON.stringify({ msg: rowId, for: id, by: active.from, cards: cards }) });
+      bumpVer_();
+    } finally { _homa2Guard = true; }
+    posted = true;
+    homa2FamilyNotify_(active.from, text || cards.map(function (c) { return c.summary; }).join(' '), Number(input.elapsed_ms) || 0);
+  }
+  st.done.push(id); st.active = null; homa2FamilySave_(st);
+  return { posted: posted, id: posted ? rowId : '', quiet: !posted };
+}
+function homa2FamilyCard_(c) {
+  if (!c || typeof c !== 'object') return null;
+  var idOk = function (v) { return /^[a-z0-9]{8,64}$/i.test(String(v || '')) ? String(v) : ''; };
+  var kind = ['saved', 'not_saved', 'delete', 'undone'].indexOf(String(c.kind)) >= 0 ? String(c.kind) : '';
+  if (!kind) return null;
+  var changes = (Array.isArray(c.changes) ? c.changes : []).slice(0, 8).map(function (x) { return { table: String(x && x.table || '').slice(0, 40), id: String(x && x.id || '').slice(0, 60) }; }).filter(function (x) { return T[x.table] && x.id; });
+  return { kind: kind, summary: homaCell_(String(c.summary || ''), 400), undo_id: kind === 'saved' ? idOk(c.undo_id) : '', approval_id: kind === 'delete' ? idOk(c.approval_id) : '', changes: changes, state: '' };
+}
+/** Marks a card done (Undone / Deleted / Kept) so both parents see it. card = the Homa message id the card belongs to. */
+function homa2FamilyCardMark_(msgId, key, value, patch) {
+  try {
+    var sid = 'app|homa2.cards|' + String(msgId || ''), row = /^h2f[A-Za-z0-9]{1,40}$/.test(String(msgId || '')) && get_('Settings', sid);
+    if (!row) return;
+    var o = JSON.parse(row.value || '{}'), hit = false;
+    (o.cards || []).forEach(function (c) { if (c[key] === value) { Object.assign(c, patch, { at: now_() }); hit = true; } });
+    if (!hit) return;
+    var g = _homa2Guard; _homa2Guard = false;
+    try { put_('Settings', { id: sid, value: JSON.stringify(o) }); bumpVer_(); } finally { _homa2Guard = g; }
+  } catch (e) { console.error(e); }
+}
+/** Homa's answer reaches the person who asked when the answer took a while (they may have left the app), under the
+ *  usual rules (quiet hours, tag-only); anyone else only when Homa tagged them. */
+function homa2FamilyNotify_(asker, text, elapsed) {
+  var body = String(text || '').replace(/[*_`#>]+/g, '').replace(/\s+/g, ' ').trim().slice(0, 170);
+  if (!body) return;
+  ADULTS.forEach(function (p) {
+    var tagged = new RegExp('(^|[^\\w])@' + p + '\\b', 'i').test(text);
+    if (!tagged && !(p === asker && elapsed > 45000)) return;
+    _tagPush = tagged;
+    try { notify_(p, 'Homa', body, false); } finally { _tagPush = false; }
+  });
 }

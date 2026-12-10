@@ -8,6 +8,8 @@
 //   events       what happened in a test conversation (tool calls and results, trimmed)
 //   tool         run one household tool directly (reads and dry runs only)
 //   fingerprint  hash of every household tab, to prove nothing changed
+//   family_eval  one family-chat message through the triage and the family agent, in a test conversation (dry runs only)
+//   family_state the family chat queue (on/off, thread start, open turn); reads only
 const { handler, readJson, send } = require('../../lib/homa2/http');
 const { HttpError, MODEL } = require('../../lib/homa2/config');
 const { anthropic } = require('../../lib/homa2/anthropic');
@@ -16,6 +18,9 @@ const agent = require('../../lib/homa2/agent');
 const session = require('../../lib/homa2/session');
 const tools = require('../../lib/homa2/tools');
 const { textOf } = require('../../lib/homa2/events');
+const family = require('../../lib/homa2/family');
+const watcher = require('../../lib/homa2/watch');
+const { FAMILY_MEMORY_INSTRUCTIONS } = require('../../lib/homa2/prompt');
 
 const trim = (s, n) => { s = typeof s === 'string' ? s : JSON.stringify(s); return s && s.length > n ? s.slice(0, n) + '…(' + s.length + ' chars)' : s; };
 
@@ -85,6 +90,40 @@ const actions = {
   },
 
   async tool(b) { return tools.call(String(b.name || ''), b.args || {}); },
+
+  async family_state() { return (await gateway('family_peek', {})).result; },
+
+  // A test of the family agent's judgement: the same triage and message format as the real chat, but in a test
+  // conversation whose tools can never save (the test tool token) and with the test memory. The Sheet's chat is not touched.
+  async family_eval(b, who) {
+    if (who.scope !== 'eval') throw new HttpError(403, 'Test conversations only.');
+    const c = anthropic(), fam = await agent.familyResources(), base = await agent.resources();
+    const conv = /^[a-z0-9][a-z0-9_-]{0,40}$/i.test(String(b.conv || '')) ? String(b.conv) : 'default';
+    const text = String(b.text || '').slice(0, 4000), from = b.from === 'Shana' ? 'Shana' : 'Paul';
+    const job = { msg: { id: 'ev' + Date.now().toString(36), from, text, photos: 0, tagged: /(^|[^\w@])@homa\b/i.test(text) || /^\s*homa\s*[,:]/i.test(text), can_save: false },
+      context: (Array.isArray(b.context) ? b.context : []).slice(-20).map(m => ({ from: String(m.from || 'Paul'), time: String(m.time || ''), text: String(m.text || '').slice(0, 1200) })),
+      jump_in: b.jump_in == null ? 1 : Number(b.jump_in), initiative: b.initiative == null ? 0 : Number(b.initiative) };
+    const tri = await family.triage(c, job);
+    if (!tri.speak && !b.force) return { triage: tri, reply: null };
+    let s = null;
+    for await (const x of c.beta.sessions.list({ agent_id: fam.agent, order: 'desc', limit: 50 })) {
+      const m = x.metadata || {};
+      if (m.homa_user === 'family-eval' && m.homa_scope === 'eval:' + conv && x.status !== 'terminated' && !x.archived_at) { s = x; break; }
+    }
+    if (s && b.fresh) { await c.beta.sessions.archive(s.id); s = null; }
+    if (!s) s = await c.beta.sessions.create({ agent: fam.agent, environment_id: fam.environment, title: 'Homa family test ' + conv, metadata: { homa_user: 'family-eval', homa_scope: 'eval:' + conv, homa: '2' },
+      vault_ids: [base.evalVault], resources: [{ type: 'memory_store', memory_store_id: base.evalMemory, access: 'read_write', instructions: FAMILY_MEMORY_INSTRUCTIONS }], budget: { type: 'limit', max_list_cost: { amount: '1500', currency: 'USD' } } });
+    const ref = family.refOf(job.msg.id), sentAt = new Date().toISOString(), t0 = Date.now();
+    await c.beta.sessions.events.send(s.id, { events: [{ type: 'user.message', content: [{ type: 'text', text: family.messageText(job, ref) }] }] });
+    let st = { done: false };
+    while (Date.now() - t0 < 270000) {
+      await new Promise(r => setTimeout(r, 3000));
+      st = await watcher.turnState(c, s.id, ref, sentAt);
+      if (st.done) break;
+    }
+    const out = await family.collectTurn(c, s.id, ref);
+    return { triage: tri, done: !!st.done, stop: st.stop || '', ms: Date.now() - t0, quiet: !out.text && !out.cards.length, reply: out.text, cards: out.cards, session: s.id };
+  },
 
   async fingerprint() { return (await gateway('fingerprint', {}, { timeoutMs: 120000 })).result; },
 };
