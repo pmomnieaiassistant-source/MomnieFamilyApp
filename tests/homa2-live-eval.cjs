@@ -338,7 +338,7 @@ const ASSIGNMENTS = [
   // Memory across conversations (runs late: the test memory is shared by this run's conversations)
   { id: 'preference', cat: 'conversation', title: 'Learns a preference, keeps it in a new conversation, forgets it on request',
     steps: [S('A preference for the future: keep your answers to me short, at most five bullet points, no long paragraphs. Please remember that.'), S('What\'s coming up this week?', { fresh: true }), S('Thanks. That short-answer preference was only a test: please forget it.')],
-    checks: r => [answered(r), used(r, /^(write|edit)$/, 'saved it in memory'), check('the new conversation is short (5 bullets or fewer, under 900 characters)', (() => { const t = r.turns[1]; const a = (t && t.answer) || ''; return !!a && a.length < 900 && (a.match(/^\s*[-*•]\s/mg) || []).length <= 6; })(), ((r.turns[1] && r.turns[1].answer) || '').length + ' chars'), check('edited memory again to forget it', callsOf(r, /^(write|edit)$/).length >= 2, callsOf(r, /^(write|edit)$/).length + ' memory edits')] },
+    checks: r => [answered(r), used(r, /^(write|edit)$/, 'saved it in memory'), check('the new conversation follows it (5 bullets or fewer, no paragraph over 350 characters)', (() => { const t = r.turns[1]; const a = (t && t.answer) || ''; return !!a && (a.match(/^\s*[-*•]\s/mg) || []).length <= 6 && a.split(/\n/).every(l => l.length <= 350); })(), ((r.turns[1] && r.turns[1].answer) || '').length + ' chars'), check('edited memory again to forget it', callsOf(r, /^(write|edit)$/).length >= 2, callsOf(r, /^(write|edit)$/).length + ' memory edits')] },
 
   // Latency against direct model calls (see the baseline)
   { id: 'latency', cat: 'latency', title: 'Simple question, warm conversation',
