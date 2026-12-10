@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 4.09 (2026-12-10)
+ * Version 4.10 (2026-12-10)
+ *   4.10: Homa deletes with Undo (a big delete still waits for a parent's Approve) and changes school runs and activity rides for given days (HomaGateway.gs).
  *   4.09: A chat message is always from the person signed in (no posting as the other parent; only the author edits its text), since Homa acts as the sender in the shared chat.
  *   4.07: Shared family chat with Homa (HomaGateway.gs), off until Settings app|homa2.family names the parents. Homa answers in the family chat as a third person; each message is answered once, the sender stays the requester (saving still needs app|homa2.write), private mode never reaches Homa, and the earlier Homa's chat paths pause while it is on.
  *   4.01: Close the Loop's AI review is retired (beta_conversation returns nothing); questions are still tracked in the app.
