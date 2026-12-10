@@ -377,6 +377,25 @@
   // One page again (Paul, Dec 10 2026): the Today card on top, the family Feed below it.
   const scrollToFeed=()=>{const go=()=>{const v=$('view'),f=document.getElementById('b2-feedpart');if(v&&f)scrollToY(f.getBoundingClientRect().top-v.getBoundingClientRect().top+v.scrollTop-8);};requestAnimationFrame(go);setTimeout(go,200);};
   A.todayFeedMode=k=>{if(!['today','feed'].includes(k))return;FMENU=false;FABON=false;if(view!=='feed')navigateTab('feed');else render();if(k==='feed')scrollToFeed();else scrollToY(0);};
+
+  // Celebrate actual birthdays of household members only, even after Today switches to tomorrow's plan.
+  function familyBirthdayGreeting(greeting, date=TODAY) {
+    if(!todayOn('birthdays'))return;
+    const names=[...new Set(allBirthdays().filter(b=>b.t==='People'&&b.md===date.slice(-5)).map(b=>b.name).filter(Boolean))];
+    if(!names.length)return;
+    greeting.classList.add('b2-birthday');
+    const joined=names.length===1?names[0]:names.slice(0,-1).join(', ')+' & '+names[names.length-1];
+    const cake='<svg viewBox="0 0 36 36" width="34" height="34" aria-hidden="true"><path d="M18 3c-5 5-3 9 0 9s5-4 0-9" fill="#ec9b42"/><rect x="16.5" y="12" width="3" height="8" rx="1.5" fill="#b66ba2"/><rect x="6" y="19" width="24" height="12" rx="4" fill="#eeb58e"/><path d="M6 23q3 5 6 0t6 0t6 0t6 0v-2q0-3-3-3H9q-3 0-3 3z" fill="#fff6ee"/><path d="M4 32h28" stroke="#ad6c76" stroke-width="2" stroke-linecap="round"/></svg>';
+    const balloons='<svg class="b2-birthday-balloons" viewBox="0 0 126 146" aria-hidden="true" focusable="false">'+
+      '<defs><linearGradient id="bday-peach" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffcbad"/><stop offset="1" stop-color="#e78e83"/></linearGradient><linearGradient id="bday-blue" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#a9d5ee"/><stop offset="1" stop-color="#729ac9"/></linearGradient><linearGradient id="bday-gold" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ffe5a0"/><stop offset="1" stop-color="#dca95e"/></linearGradient></defs>'+
+      '<g class="b2-balloon b2-balloon-one"><path d="M80 130C81 107 49 94 39 66" fill="none" stroke="#b98f91" stroke-width="1.15"/><path d="m39 62-3 7h6z" fill="#d88983"/><ellipse cx="36" cy="42" rx="20" ry="25" transform="rotate(-15 36 42)" fill="url(#bday-peach)"/><path d="M23 39q-2-10 6-16" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="3" stroke-linecap="round"/></g>'+
+      '<g class="b2-balloon b2-balloon-two"><path d="M80 130C62 105 76 78 76 55" fill="none" stroke="#8399af" stroke-width="1.15"/><path d="m76 52-3 7h6z" fill="#7597bf"/><ellipse cx="75" cy="29" rx="21" ry="27" fill="url(#bday-blue)"/><path d="M61 27q0-10 7-16" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="3" stroke-linecap="round"/></g>'+
+      '<g class="b2-balloon b2-balloon-three"><path d="M80 130C98 108 100 90 105 77" fill="none" stroke="#bda16d" stroke-width="1.15"/><path d="m105 74-3 7h6z" fill="#d7aa64"/><ellipse cx="105" cy="56" rx="17" ry="22" transform="rotate(15 105 56)" fill="url(#bday-gold)"/><path d="M95 49q2-7 6-10" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="3" stroke-linecap="round"/></g>'+
+      '<path d="M80 130c-14-9-16 2-5 3l5-3c14-8 17 3 6 3l-6-3-4 10m4-10 5 10" fill="none" stroke="#ad7884" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="80" cy="130" r="2.3" fill="#ad7884"/></svg>';
+    greeting.append(node('aside','b2-birthday-wish',cake+'<span><small>IT’S A FAMILY BIRTHDAY</small><b>Happy birthday, '+esc(joined)+'!</b></span>'));
+    greeting.insertAdjacentHTML('beforeend',balloons);
+  }
+
   vFeed=()=>{
     const f=parseHTML(original.feed()),hero=f.querySelector('.hero'),fab=f.querySelector('.fabwrap');
 
@@ -394,6 +413,7 @@
         }}else remBody.append(c);}
     }
     // Conversation follow-ups live in Homa, not in a second outstanding-items list.
+    familyBirthdayGreeting(greeting);
     out.append(greeting);if(todayOn('weather')&&weather.children.length)out.append(weather);
     if(remBody.children.length){rem.append(node('div','b2-heading','<h2>Reminders</h2>'),remBody);out.append(rem);}
     if(plan&&(todayOn('plan')||todayOn('work'))){const p=node('section','b2-section b2-todayplan');const ph=plan.querySelector('.ph');if(ph){const heading=node('div','b2-heading');const title=ph.querySelector('span');heading.innerHTML='<h2>'+esc(title?.textContent||'Today’s plan')+'</h2>'+action('planDay','Planner ›',plan.dataset.v);p.append(heading);ph.remove();}plan.classList.add('b2-surface');if(!todayOn('plan'))plan.replaceChildren();const me=personOf(ME);if(me&&todayOn('work')){const home=workWhere(me,TODAY)==='home',working=worksOn(me,TODAY);const work=node('div','b36-worktoday','<div class="grow"><b>'+ic('building',16)+' Today’s work location</b><small>'+(!working?'Not scheduled to work today':home?'Working from home':'Working in the office')+'</small></div>'+ (working?wfhHTML(me,TODAY,{home}):action('workDay','Set work day',me.id+'|'+TODAY)));plan.prepend(work);}p.append(plan);out.append(p);}
