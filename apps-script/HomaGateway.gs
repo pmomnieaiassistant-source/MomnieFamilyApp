@@ -144,7 +144,7 @@ function homa2Op_(op, input) {
   var fam = via === 'family' || input.scope === 'family';
   if (fam) {
     if (!homa2FamilyOn_()) throw Error('The shared family chat with Homa is switched off.');
-    if (['apply', 'create', 'complete', 'undo', 'delete_request', 'delete_approve', 'delete_cancel'].indexOf(op) >= 0) input.scope = 'family';
+    if (['apply', 'create', 'complete', 'rides', 'undo', 'delete_request', 'delete_approve', 'delete_cancel'].indexOf(op) >= 0) input.scope = 'family';
     // Who is asking: a parent's own app token for Undo / Approve / Keep it (as_user, set by the bridge from the token),
     // otherwise the sender of the message Homa is answering right now. Never anyone the agent names.
     me = HOMA2_FAMILY_CONTROL_OPS_.indexOf(op) >= 0 && asUser ? (homa2FamilyOn_(asUser) ? asUser : '') : homa2FamilyRequester_();
@@ -173,6 +173,7 @@ function homa2Op_(op, input) {
       case 'create': return homa2Create_(me, input);
       case 'undo': return homa2Undo_(me, input);
       case 'complete': return homa2Complete_(me, input);
+      case 'rides': return homa2Rides_(me, input);
       case 'delete_request': return homa2DeleteRequest_(me, input);
       case 'delete_approve': return homa2DeleteApprove_(me, input);
       case 'delete_cancel': return homa2DeleteCancel_(me, input);
@@ -521,34 +522,58 @@ function homa2DeletePlan_(me, input) {
   var show = {}; ['title', 'name', 'type', 'amount', 'date', 'start', 'end', 'due', 'from', 'to', 'location', 'assignee', 'notes'].forEach(function (k) { if (r[k]) show[k] = homaCell_(r[k], 300); });
   return { t: t, id: id, go: go, desc: desc, result: { proposal: 'delete_record', description: desc, changes: [{ table: t, id: id, action: 'delete', before: show, after: null }] } };
 }
+// Deletes (4.10, Paul's call Dec 10 2026: "as long as there's an undo", with a double check against losing a lot of data):
+// a delete is saved straight away with Undo, like any other change. A big one needs a parent's Approve tap: more than
+// HOMA2_DEL_BULK_ records at once (linked to-dos count), or more than HOMA2_DEL_HOUR_ records deleted by Homa in an hour.
+var HOMA2_DEL_BULK_ = 5, HOMA2_DEL_HOUR_ = 10;
+function homa2DelRecent_(add) {
+  var cache = CacheService.getScriptCache(), now = Date.now(), list = [];
+  try { list = JSON.parse(cache.get('homa2|delrecent') || '[]').filter(function (x) { return now - x.at < 3600e3; }); } catch (e) { list = []; }
+  if (add) { list.push({ at: now, n: add }); cache.put('homa2|delrecent', JSON.stringify(list), 3600); }
+  return list.reduce(function (a, x) { return a + (+x.n || 0); }, 0);
+}
 function homa2DeleteRequest_(me, input) {
   var p = homa2DeletePlan_(me, input), why = homa2NotSaved_(me, input);
   if (why) return homa2DryRun_(p.result, why.replace('Nothing was saved', 'Nothing was deleted'));
+  var d = { me: me, t: p.t, id: p.id, desc: p.desc, rows: p.go.map(function (g) { return { t: g.t, row: homa2Whole_(g.row) }; }) };
+  var n = d.rows.filter(function (g) { return g.t !== 'Links'; }).length, recent = homa2DelRecent_(0);
+  if (n <= HOMA2_DEL_BULK_ && recent + n <= HOMA2_DEL_HOUR_) {
+    var done = homa2DeleteRun_(me, d, input);
+    return Object.assign({ applied: true, saved: true, deleted: true }, p.result, { summary: done.summary, undo_id: done.undo_id,
+      note: 'DELETED. Tell them in one short line what you deleted; they can tap Undo on the change card (or ask you to undo it) for the next 6 hours.' });
+  }
   var aid = (id_() + id_()).replace(/[^a-z0-9]/gi, '');
-  CacheService.getScriptCache().put('homa2|del|' + aid, JSON.stringify({ me: me, t: p.t, id: p.id, desc: p.desc, rows: p.go.map(function (g) { return { t: g.t, row: homa2Whole_(g.row) }; }) }), HOMA2_DEL_S_);
+  CacheService.getScriptCache().put('homa2|del|' + aid, JSON.stringify(d), HOMA2_DEL_S_);
+  var big = n > HOMA2_DEL_BULK_ ? 'This removes ' + n + ' records at once' : 'Homa has already deleted ' + recent + ' records in the last hour';
   return Object.assign({ pending_approval: true, applied: false }, p.result, { approval_id: aid,
-    note: 'NOT DELETED YET. Paul must tap Approve on the card in the app (within 24 hours). Tell him in one short line what will be deleted and to tap Approve. You cannot approve it yourself.' });
+    note: 'NOT DELETED YET: ' + big + ', so a parent must tap Approve on the card in the app (within 24 hours). Tell them in one short line what will be deleted and why it needs their tap. You cannot approve it yourself.' });
+}
+/** Deletes the planned rows (after checking nothing changed) as one change with Undo. */
+function homa2DeleteRun_(me, d, input) {
+  d.rows.forEach(function (g) {
+    var cur = get_(g.t, g.row.id);
+    if (!cur) throw Error('That record is already gone.');
+    var now = homa2Whole_(cur);
+    if (Object.keys(g.row).some(function (k) { return String(now[k] == null ? '' : now[k]) !== g.row[k]; })) throw Error('That record has changed since Homa looked. Nothing was deleted; ask Homa again.');
+  });
+  var c = homa2Commit_(me, function () {
+    write_({ ops: d.rows.map(function (g) { return { t: g.t, del: g.row.id }; }) }, me);
+    if (d.t === 'Todos' && get_('Settings', 'app|beta.doneAt|' + d.id)) del_('Settings', 'app|beta.doneAt|' + d.id);
+    try { homaOpsAudit_(homa2State_(me), { table: d.t, id: d.id, patch: { deleted: '1' } }, d.desc); log_('Assistant', { type: 'homa_edit', text: 'Deleted: ' + d.desc.replace(/^Delete /, ''), cat: 'convo', table: d.t, ref: d.id }); } catch (e) {}
+  }, d.rows.map(function (g) { return { t: g.t, id: g.row.id, before: g.row, after: {}, deleted: true }; }), 'Deleted: ' + d.desc.replace(/^Delete /, ''));
+  homa2DelRecent_(d.rows.filter(function (g) { return g.t !== 'Links'; }).length);
+  return { undo_id: c.undo_id, summary: 'Deleted ' + d.desc.replace(/^Delete /, '') };
 }
 function homa2DeleteApprove_(me, input) {
   if ((input.scope !== 'main' && input.scope !== 'family') || !homa2WriteOn_(me)) throw Error(input.scope === 'family' ? 'Only someone Homa saves changes for can approve a delete.' : 'Deleting is switched off for Homa right now.');
   var aid = String(input.approval_id || ''), cache = CacheService.getScriptCache(), raw = /^[a-z0-9]{8,64}$/i.test(aid) ? cache.get('homa2|del|' + aid) : null;
   if (!raw) throw Error('This request has expired or was already handled. Nothing was deleted.');
-  var d = JSON.parse(raw);
-  d.rows.forEach(function (g) {
-    var cur = get_(g.t, g.row.id);
-    if (!cur) throw Error('That record is already gone.');
-    var now = homa2Whole_(cur);
-    if (Object.keys(g.row).some(function (k) { return String(now[k] == null ? '' : now[k]) !== g.row[k]; })) throw Error('That record has changed since Homa asked. Nothing was deleted; ask Homa again.');
-  });
-  var c = homa2Commit_(me, function () {
-    write_({ ops: d.rows.map(function (g) { return { t: g.t, del: g.row.id }; }) }, me);
-    if (d.t === 'Todos' && get_('Settings', 'app|beta.doneAt|' + d.id)) del_('Settings', 'app|beta.doneAt|' + d.id);
-    try { homaOpsAudit_(homa2State_(me), { table: d.t, id: d.id, patch: { deleted: '1' } }, d.desc); log_('Assistant', { type: 'homa_edit', text: 'Deleted with Paul\'s approval: ' + d.desc.replace(/^Delete /, ''), cat: 'convo', table: d.t, ref: d.id }); } catch (e) {}
-  }, d.rows.map(function (g) { return { t: g.t, id: g.row.id, before: g.row, after: {}, deleted: true }; }), 'Deleted: ' + d.desc.replace(/^Delete /, ''));
+  var d = JSON.parse(raw), done = homa2DeleteRun_(me, d, input);
   cache.remove('homa2|del|' + aid);
-  if (input.scope === 'family') homa2FamilyCardMark_(input.card, 'approval_id', aid, { state: 'deleted', by: me, undo_id: c.undo_id });
-  return { deleted: true, approval_id: aid, undo_id: c.undo_id, summary: 'Deleted ' + d.desc.replace(/^Delete /, '') };
+  if (input.scope === 'family') homa2FamilyCardMark_(input.card, 'approval_id', aid, { state: 'deleted', by: me, undo_id: done.undo_id });
+  return { deleted: true, approval_id: aid, undo_id: done.undo_id, summary: done.summary };
 }
+
 function homa2DeleteCancel_(me, input) {
   var aid = String(input.approval_id || '');
   if (/^[a-z0-9]{8,64}$/i.test(aid)) CacheService.getScriptCache().remove('homa2|del|' + aid);
@@ -686,4 +711,63 @@ function homa2FamilyNotify_(asker, text, elapsed) {
     _tagPush = tagged;
     try { notify_(p, 'Homa', body, false); } finally { _tagPush = false; }
   });
+}
+
+// ---------- School runs and activity rides for one day (4.10, Paul's call Dec 10 2026) ----------
+// The same Overrides rows the app writes when someone taps a run or a ride: school runs are ref school:<id>|<d/p/x>
+// with the driver in pickup; an activity's day is ref <activity id> with dropoff / pickup (or cancelled for a skipped
+// day). Saved with Undo, like every Homa change.
+function homa2Rides_(me, input) {
+  var list = Array.isArray(input.changes) ? input.changes : [];
+  if (!list.length || list.length > 12) throw Error('Send one to twelve ride changes.');
+  var t = today_(), riders = rides_(), ovs = rows_('Overrides'), ops = [], undo = [], changes = [], words = [], seen = {};
+  var who = function (v, what) { v = String(v == null ? '' : v).trim(); if (v && riders.indexOf(v) < 0) throw Error(what + ' must be one of: ' + riders.join(', ') + ', or empty for no one.'); return v; };
+  list.forEach(function (c) {
+    var date = String(c.date || '');
+    if (!isDate_(date)) throw Error('Each change needs a date as YYYY-MM-DD.');
+    if (date < t) throw Error('Rides in the past are not changed.');
+    var ref, patch, label;
+    if (c.school_id) {
+      var sch = get_('Schools', String(c.school_id)), k = String(c.run || '');
+      if (!sch) throw Error('No such school. Query Schools for its id.');
+      if (['d', 'p', 'x'].indexOf(k) < 0) throw Error('run must be d (drop-off), p (pickup) or x (extended-day pickup).');
+      ref = 'school:' + sch.id + '|' + k;
+      var usual = ''; try { usual = ((JSON.parse(String(setting_('school|' + sch.id + '|rides', '') || '{}')) || {})[DAYS[dow_(date)]] || {})[k] || ''; } catch (e) {}
+      var driver = c.driver === 'usual' ? usual : who(c.driver, 'driver');
+      patch = driver === usual ? null : { pickup: driver, dropoff: '', cancelled: '' };
+      label = (sch.short || sch.name) + ' ' + { d: 'drop-off', p: 'pickup', x: 'extended-day pickup' }[k] + ' on ' + date + ': ' + (driver || 'no one') + (driver === usual ? ' (the usual)' : '');
+    } else if (c.activity_id) {
+      var a = get_('Activities', String(c.activity_id));
+      if (!a) throw Error('No such activity. Query Activities for its id.');
+      ref = a.id;
+      var prev = ovs.filter(function (o) { return o.ref === ref && o.date === date; })[0] || {};
+      patch = { dropoff: c.dropoff === undefined ? String(prev.dropoff || a.dropoff || '') : who(c.dropoff, 'dropoff'), pickup: c.pickup === undefined ? String(prev.pickup || a.pickup || '') : who(c.pickup, 'pickup'),
+        cancelled: c.skip === true ? '1' : c.skip === false ? '' : String(prev.cancelled || '') };
+      label = homaCell_(a.name || a.title || 'Activity', 80) + ' on ' + date + ': ' + (patch.cancelled ? 'skipped' : 'drop-off ' + (patch.dropoff || 'no one') + ', pickup ' + (patch.pickup || 'no one'));
+    } else throw Error('Each change needs school_id (with run and driver) or activity_id.');
+    if (seen[ref + '|' + date]) throw Error('Two changes for the same ride on ' + date + '.');
+    seen[ref + '|' + date] = 1;
+    var o = ovs.filter(function (x) { return x.ref === ref && x.date === date; })[0];
+    var keys = ['ref', 'date', 'dropoff', 'pickup', 'cancelled'];
+    if (!patch) {
+      if (!o) return;                                   // already the usual: nothing to change
+      ops.push({ t: 'Overrides', del: o.id }); undo.push({ t: 'Overrides', id: o.id, before: homa2Raw_(o, keys), after: {}, deleted: true });
+      changes.push({ table: 'Overrides', id: o.id, action: 'delete', before: homa2Raw_(o, keys), after: null });
+    } else {
+      var row = Object.assign({ id: o ? o.id : id_(), ref: ref, date: date }, patch);
+      ops.push({ t: 'Overrides', row: row });
+      undo.push(o ? { t: 'Overrides', id: o.id, before: homa2Raw_(o, keys), after: homa2Raw_(row, keys) } : { t: 'Overrides', id: row.id, before: null, after: homa2Raw_(row, keys) });
+      changes.push({ table: 'Overrides', id: row.id, action: o ? 'update' : 'create', before: o ? homa2Raw_(o, keys) : null, after: homa2Raw_(row, keys) });
+    }
+    words.push(label);
+  });
+  if (!ops.length) return { applied: false, unchanged: true, note: 'Those rides are already set that way. Nothing to change.' };
+  var desc = 'Rides: ' + words.join('; ') + '.', result = { proposal: 'change_rides', description: desc, changes: changes }, why = homa2NotSaved_(me, input);
+  if (why) return homa2DryRun_(result, why);
+  var c = homa2Commit_(me, function () {
+    write_({ ops: ops }, me);
+    try { log_('Assistant', { type: 'homa_edit', text: desc, cat: 'planner', table: 'Overrides', ref: changes[0].id }); } catch (e) {}
+  }, undo, desc);
+  return Object.assign({ applied: true, saved: true }, result, { summary: desc, undo_id: c.undo_id,
+    note: 'SAVED. Tell them in one short line what you changed; they can tap Undo on the change card for the next 6 hours.' });
 }
