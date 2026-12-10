@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 4.08 (2026-12-10)
+ * Version 4.09 (2026-12-10)
+ *   4.09: A chat message is always from the person signed in (no posting as the other parent; only the author edits its text), since Homa acts as the sender in the shared chat.
  *   4.07: Shared family chat with Homa (HomaGateway.gs), off until Settings app|homa2.family names the parents. Homa answers in the family chat as a third person; each message is answered once, the sender stays the requester (saving still needs app|homa2.write), private mode never reaches Homa, and the earlier Homa's chat paths pause while it is on.
  *   4.01: Close the Loop's AI review is retired (beta_conversation returns nothing); questions are still tracked in the app.
  *   4.00: Homa 2.0 gateway (HomaGateway.gs), off until Settings app|homa2.on names Paul. A Claude Managed Agent reached through the Vercel bridge reads household data and proposes changes through signed read and dry-run operations; a write guard makes the Sheet helpers refuse while it runs. While it is on for Paul, the earlier Homa's chat actions, hourly review and background jobs pause for him. See docs/HOMA-2.md.
@@ -803,6 +804,17 @@ function write_(b, me) {
     if (!T[op.t] || homaInternalTable_(op.t)) throw new Error('Unknown or restricted table ' + op.t);
     // Only Homa writes Homa's messages (the gateway, HomaGateway.gs): the app cannot post or edit as Homa (4.07).
     if (op.t === 'Messages' && ((op.row && (op.row.from === 'Homa' || op.row.kind === 'homa')) || (op.row && homaFamilyRow_(get_('Messages', op.row.id))))) throw new Error('Only Homa can post as Homa.');
+    // A message is always from the person signed in (4.09): new rows cannot name another sender, an existing row keeps its
+    // sender, and only its author can change its text. Homa acts as the sender of a shared-chat message, so this keeps
+    // one parent from asking Homa for something in the other's name.
+    if (op.t === 'Messages' && op.row && me !== 'Assistant') {
+      var prevMsg = get_('Messages', op.row.id);
+      if (!prevMsg) { if (op.row.from && op.row.from !== me) throw new Error('You can only post as yourself.'); }
+      else {
+        if (op.row.from && op.row.from !== prevMsg.from) throw new Error('You can only post as yourself.');
+        if (op.row.text != null && String(op.row.text) !== String(prevMsg.text || '') && prevMsg.from !== me) throw new Error('You can only edit your own messages.');
+      }
+    }
     if(homaChatHidden_(me)&&(op.t==='ai_requests'||op.t==='Messages'&&(homaChatMessage_(op.row)||homaChatMessage_(get_('Messages',op.del||(op.row||{}).id)))))throw Error('Homa chat is temporarily unavailable.');
     if(op.t==='ai_requests'){var prior=get_('ai_requests',op.del||(op.row||{}).id);if(homaSoloThread_(op.del||(op.row||{}).id)&&((prior&&prior.who!==me)||(op.row&&op.row.who&&op.row.who!==me)))throw Error('Private conversation.');if(prior&&prior.job==='1'&&['queued','running'].indexOf(prior.status)>=0)throw Error('Use Homa Activity to manage an active research request.');if(op.row&&['job','jobUpdated','jobRounds','jobCalls'].some(function(k){return Object.prototype.hasOwnProperty.call(op.row,k);}))throw Error('Research metadata is managed by the server.');}
     var r;
