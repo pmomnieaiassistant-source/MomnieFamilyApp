@@ -797,7 +797,11 @@
   render=()=>{const was=view==='messages',v=$('view'),oldCalendar=v.querySelector('.b2-calendar'),calX=oldCalendar?.scrollLeft||0,y=v.scrollTop;
     resetTabCopies();if(!ME&&PIN&&apiUrl()){loadingTab(view,betaBootError);return;}
     const chat=was&&B.tab!=='activity'&&!!ME;v.classList.toggle('beta-messages',was);v.classList.toggle('b3-chat-active',chat);v.dataset.screen=view;fitChatViewport();
-    if(was&&ME){$('title').textContent=chatName();$('hdrAsk').style.display='none';document.querySelectorAll('nav.bottom button').forEach(b=>b.classList.toggle('on',b.dataset.v==='messages'));paintConversation(v,chat);if(!chat){stackFitAll();stackWatch();scrollToY(y);}}
+    // The shared Homa chat uses one compact top bar: name, who it is shared with, Search and Refresh (17.79).
+    const famBar=was&&!!ME&&chat&&FAM();document.body.classList.toggle('b3-famcompact',famBar);
+    let hs=$('hdrSearch');if(!hs&&$('hdrReload')){hs=document.createElement('button');hs.id='hdrSearch';hs.className='icon-btn';hs.dataset.a='betaSearch';hs.setAttribute('aria-label','Search conversation');hs.innerHTML=ic('search',20);$('hdrReload').before(hs);}
+    if(hs)hs.hidden=!famBar;
+    if(was&&ME){$('title').textContent=chatName();if(famBar)$('title').innerHTML=esc(chatName())+'<small class="b3-titlesub">Shared with '+esc(other())+'</small>';$('hdrAsk').style.display='none';document.querySelectorAll('nav.bottom button').forEach(b=>b.classList.toggle('on',b.dataset.v==='messages'));paintConversation(v,chat);if(!chat){stackFitAll();stackWatch();scrollToY(y);}}
     else {try{original.render();if(ME&&PIN&&tabNames.has(view)){const copy=v.cloneNode(true);copy.querySelectorAll('.fabwrap,.fab,.padtab,.rmenu,.rshade').forEach(e=>e.remove());tabCopies.set(view,copy.innerHTML);}}catch(e){if(ME&&PIN&&tabNames.has(view)&&loading){loadingTab(view);return;}throw e;}}
     if(view==='planner'){const calendar=v.querySelector('.b2-calendar');if(calendar)calendar.scrollLeft=calX;}back.hidden=view!=='meals';$('betaMsg').hidden=true;$('hdrAsk').hidden=true;if(view==='meals'){$('title').textContent=DT==='groc'?'Groceries':'Meals & recipes';document.querySelector('nav.bottom button[data-v="home"]')?.classList.add('on');}try{notify();}catch(e){console.warn('Beta notification refresh failed',e.name);}try{badge();}catch(e){console.warn('Beta message badge refresh failed',e.name);}
     if(ME&&!LC.started)chatLiveStart();
