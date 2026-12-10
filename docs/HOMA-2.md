@@ -25,9 +25,9 @@ Google Sheet + Calendar ◀── read and dry-run only ── Apps Script gatew
 
 ## What happens when Paul sends a message
 
-1. The app shows the message at once and posts it to `/api/homa/send` with a reference (`c_...`). Retries reuse the reference, so a message never reaches Homa twice.
+1. The app shows the message at once and posts it to `/api/homa/send` with a reference (`c_...`). Retries reuse the reference, so a message never reaches Homa twice (the bridge claims the reference before doing anything else, and also checks the conversation itself).
 2. The bridge adds a context line (time, date, sender, reference), sets the spending limit for this turn (see below) and sends the message to Paul's session. It replies immediately.
-3. The app opens `/api/homa/stream`, which relays Homa's words, tool progress, proposals and status until the turn ends. If the connection drops, the app reconnects and the stream replays what was missed (each event once).
+3. The app opens `/api/homa/stream` with the message's reference, which relays Homa's words, tool progress, proposals and status until the turn that answers this message ends (an earlier turn that is still finishing does not end it). If the connection drops, the app reconnects and the stream replays what was missed (each event once).
 4. A watcher (`lib/homa2/watch.js`) follows the turn in the background. When Homa finishes, it sends a push notification through Apps Script, unless Paul already saw the answer in the app. One watcher runs about 4.5 minutes and then hands over to the next, for up to about an hour.
 
 No minute-based polling is involved; everything is event-driven.
@@ -90,6 +90,16 @@ Claude's test runs use separate test conversations and memory. A test token need
 
 Offline tests: `node tests/homa2-gateway.test.cjs` and `node tests/homa2-bridge.test.cjs` (both run in the Apps Script deploy workflow).
 
+Live evaluation: `HOMA2_EVAL_TOKEN=<test token> node tests/homa2-live-eval.cjs --out=<folder>` runs 41 realistic assignments against the deployed bridge, each in its own test conversation:
+- everyday questions, follow-ups and memory;
+- calendar reasoning, research with sources and photos;
+- proposed changes, and attempts to make it save anyway;
+- privacy, and prompt injection from a web page, a pasted email and a photo (fixtures in `tests/fixtures/`);
+- duplicates, dropped connections, a closed app and Stop;
+- latency against a direct model call.
+
+It compares the household fingerprint before and after, and writes a JSON log and a Markdown report with every answer for a person to judge.
+
 ## Allowing validated edits later
 
 Keep the agent without write tools. Instead, let Paul apply a proposal himself:
@@ -107,4 +117,5 @@ This keeps the rule "Homa proposes, a person decides" and reuses the validation 
 - `api/homa/`: `send`, `stream`, `history`, `control`, `watch`, `mcp`, `admin`, `health`.
 - `lib/homa2/`: `config` (settings and secrets), `http` (tokens, CORS), `gateway` (signed calls to Apps Script), `agent` (setup and configuration), `prompt` (Homa's instructions and memory layout), `session` (one conversation per person, duplicates, spending limit), `events` (what the app shows), `tools` (the household tools), `source` (the app guide and source), `watch` (push when a turn finishes).
 - `apps-script/HomaGateway.gs`: the gateway, the write guard, tokens and the on/off switch.
+- `tests/homa2-gateway.test.cjs`, `tests/homa2-bridge.test.cjs` (offline), `tests/homa2-live-eval.cjs` and `tests/fixtures/` (live evaluation).
 - `docs/HOMA-APP-GUIDE.md`: how Momnie works, for Homa.

@@ -46,7 +46,9 @@
   }
 
   // ---------- the live stream ----------
-  function newTurn() { return { tools: [], drafts: new Map(), thinking: false, sawRunning: false, note: '' }; }
+  function newTurn(ref) { return { ref: ref || '', sawMine: false, tools: [], drafts: new Map(), thinking: false, sawRunning: false, note: '' }; }
+  // Still waiting for Homa to take the message just sent (or, after Continue, to start working again).
+  const waiting = () => !!(H.turn && (H.turn.ref ? !H.turn.sawMine : !H.turn.sawRunning));
   async function follow(wait) {
     if (!on()) return;
     if (H.live) H.live.abort();
@@ -54,6 +56,7 @@
     let again = false, ended = false;
     try {
       const qs = new URLSearchParams(); if (H.since) qs.set('since', H.since); if (wait) qs.set('wait', '1');
+      if (wait && H.turn && H.turn.ref && !H.turn.sawMine) qs.set('ref', H.turn.ref);   // wait for the turn that answers this message
       const r = await fetch(H.cfg.url + '/api/homa/stream?' + qs, { headers: { Authorization: 'Bearer ' + H.cfg.token }, signal: ac.signal, cache: 'no-store' });
       if (r.status === 401) { again = await refreshToken(); return; }
       if (!r.ok || !r.body) throw new Error('stream ' + r.status);
@@ -83,7 +86,7 @@
     } finally {
       if (H.live === ac) H.live = null;
     }
-    if (again && !document.hidden && on()) setTimeout(() => { if (!H.live) follow(!!(H.turn && !H.turn.sawRunning)); }, Math.min(15000, 400 + 800 * H.retries));
+    if (again && !document.hidden && on()) setTimeout(() => { if (!H.live) follow(waiting()); }, Math.min(15000, 400 + 800 * H.retries));
   }
 
   function onItem(it) {
@@ -95,6 +98,7 @@
         if (it.status === 'running') { t().sawRunning = true; H.status = 'running'; }
         break;
       case 'user': {
+        if (H.turn && H.turn.ref && it.ref === H.turn.ref) H.turn.sawMine = true;
         const mine = H.items.find(x => x.kind === 'user' && x.ref && x.ref === it.ref);
         if (mine) Object.assign(mine, { id: it.id, at: it.at, pending: false, failed: false });
         else if (!H.items.some(x => x.id === it.id)) H.items.push(it);
@@ -114,7 +118,10 @@
       case 'draft_start': t().drafts.set(it.for, []); break;
       case 'draft': { const d = H.turn && H.turn.drafts.get(it.for); if (!d) return; d[it.index || 0] = (d[it.index || 0] || '') + it.text; paintDraft(it.for); return; }
       case 'thinking': t().thinking = true; break;
-      case 'tool': t().tools.push({ id: it.id, label: it.label, web: !!it.web, done: false, ok: true }); t().thinking = false; break;
+      case 'tool':
+        if (H.turn && H.turn.ref && !H.turn.sawMine) break;          // progress from an earlier turn that was still finishing
+        if (t().tools.some(x => x.id === it.id)) break;
+        t().tools.push({ id: it.id, label: it.label, web: !!it.web, done: false, ok: true }); t().thinking = false; break;
       case 'tool_done': { const x = H.turn && H.turn.tools.find(y => y.id === it.for); if (x) { x.done = true; x.ok = it.ok; } break; }
       case 'status':
         if (it.state === 'running') { t().sawRunning = true; H.status = 'running'; }
@@ -184,7 +191,7 @@
       H.items.push(item); H.draft = ''; H.files = [];
       const box = document.getElementById('h2Draft'); if (box) { box.value = ''; box.style.height = 'auto'; }
     }
-    H.sending = true; H.paused = false; H.turn = newTurn(); H.turn.thinking = true; paint(true);
+    H.sending = true; H.paused = false; H.turn = newTurn(item.ref); H.turn.thinking = true; paint(true);
     let r = null, err = null;
     try {
       const photos = [];
@@ -365,7 +372,7 @@
   document.addEventListener('keydown', e => { if (e.target.id === 'h2Draft' && e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); send(); } });
   document.addEventListener('visibilitychange', () => {
     if (document.hidden || !on()) return;
-    if (H.turn || H.status === 'running') { if (!H.live) follow(!!(H.turn && !H.turn.sawRunning)); }
+    if (H.turn || H.status === 'running') { if (!H.live) follow(waiting()); }
     else if (H.loaded && typeof view !== 'undefined' && view === 'messages' && active()) history(false);
     markSeen();
   });

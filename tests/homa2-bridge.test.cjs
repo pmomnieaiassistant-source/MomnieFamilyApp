@@ -11,7 +11,7 @@ delete process.env.HOMA_BRIDGE_SECRET; delete process.env.HOMA2_DISABLED;
 
 const log = console.log, logErr = console.error;   // quiet the tool timing lines and the expected offline hand-over errors
 console.log = (...a) => { if (!/^homa2 tool/.test(String(a[0]))) log(...a); };
-console.error = (...a) => { if (!/^homa2 watch/.test(String(a[0]))) logErr(...a); };
+console.error = (...a) => { if (!/^homa2 watch/.test(String(a[0])) && !/upstream 529/.test(String(a[2] && (a[2].stack || a[2])))) logErr(...a); };   // and the deliberate failed send
 let n = 0;
 const ok = (c, m) => { assert.ok(c, m); n++; };
 const eq = (a, b, m) => { assert.deepEqual(a, b, m); n++; };
@@ -104,7 +104,7 @@ function fakeAnthropic() {
       archive: async sid => { session(sid).archived_at = iso(); A.log.push('archive'); return session(sid); },
       events: {
         list: (sid, p) => page(evs(sid, p)),
-        send: async (sid, p) => { for (const e of p.events) { A.log.push('send:' + e.type); if (e.type === 'user.message') A.push(sid, { type: 'user.message', content: e.content }); } return {}; },
+        send: async (sid, p) => { if (A.failNextSend) { A.failNextSend = false; const e = new Error('upstream 529'); e.status = 529; throw e; } for (const e of p.events) { A.log.push('send:' + e.type); if (e.type === 'user.message') A.push(sid, { type: 'user.message', content: e.content }); } return {}; },
         stream: async (sid, p, o) => stream(sid, o && o.signal),
       },
     },
@@ -218,6 +218,16 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
   session._test.recentRefs.clear();
   const dup2 = (await run(H.send, { method: 'POST', auth: PAUL, body: { text: 'again', ref: ref(1) } })).json();
   ok(dup2.duplicate === true, 'duplicates are caught from the conversation itself after a restart');
+  // A retry that arrives while the first request is still working (a double tap, or a retry after a lost reply).
+  const sentBefore = A.log.filter(x => x === 'send:user.message').length, waitsBefore = waits.length;
+  const [pa, pb] = await Promise.all([0, 1].map(() => run(H.send, { method: 'POST', auth: PAUL, body: { text: 'twice at once', ref: ref(9) } })));
+  ok(A.log.filter(x => x === 'send:user.message').length === sentBefore + 1 && [pa.json(), pb.json()].filter(j => j.duplicate).length === 1 && waits.length === waitsBefore + 1,
+    'two sends of the same message at the same moment reach the agent once');
+  const failing = A.sessions[0].id; A.failNextSend = true;
+  const f1 = await run(H.send, { method: 'POST', auth: PAUL, body: { text: 'will fail', ref: ref(8) } });
+  const f2 = (await run(H.send, { method: 'POST', auth: PAUL, body: { text: 'will fail', ref: ref(8) } })).json();
+  ok(f1.statusCode >= 500 && f2.ok && !f2.duplicate && A.events.get(failing).filter(e => e.type === 'user.message' && events.stripContext(e.content[0].text).ref === ref(8)).length === 1,
+    'a send that failed can be retried with the same reference');
 
   // Spending cap: each message may spend about one cap's worth; a paused task is stopped before the next message.
   S1.usage = { list_cost: { amount: '1234', currency: 'USD' } };
@@ -285,6 +295,26 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
   S1.status = 'idle';
   const st3 = (await paused).items();
   ok(st3[st3.length - 1].kind === 'end' && st3[st3.length - 1].state === 'paused', 'a turn stopped by the spending limit ends as paused');
+
+  // A message sent while an earlier turn is finishing: the stream follows the turn that handles this message.
+  const mineAt = new Date(A.t).toISOString();
+  A.push(S1.id, { type: 'session.status_running' }, { live: false });
+  A.push(S1.id, { type: 'agent.message', content: [{ type: 'text', text: 'The earlier answer.' }] }, { live: false });
+  A.push(S1.id, { type: 'session.status_idle', stop_reason: { type: 'end_turn' } }, { live: false });
+  let mineOver = false;
+  const mineRun = run(H.stream, { auth: PAUL, query: { since: mineAt, wait: '1', ref: ref(30) } }).then(r => { mineOver = true; return r; });
+  await tick(20);
+  ok(!mineOver, 'the earlier turn\'s end does not end a stream that waits for a newer message');
+  live({ type: 'user.message', content: [{ type: 'text', text: session.contextLine({ user: 'Paul' }, ref(30)) + '\nOne more thing' }] });
+  live({ type: 'session.status_running' });
+  live({ type: 'agent.message', content: [{ type: 'text', text: 'The newer answer.' }] });
+  live({ type: 'session.status_idle', stop_reason: { type: 'end_turn' } });
+  const st4 = (await mineRun).items();
+  ok(st4.some(i => i.kind === 'homa' && i.text === 'The newer answer.') && st4[st4.length - 1].kind === 'end', 'and it ends after the answer to that message');
+  // The message was taken before the stream connected (its turn already over): the stream ends at once.
+  const doneRun = await run(H.stream, { auth: PAUL, query: { since: mineAt, wait: '1', ref: ref(30) } });
+  ok(doneRun.items().some(i => i.kind === 'homa' && i.text === 'The newer answer.') && doneRun.items().pop().kind === 'end', 'a stream opened after that turn ended catches up and ends');
+  live({ type: 'session.status_idle', stop_reason: { type: 'budget_reached' } }, { live: false });   // back to the paused state the control checks expect
 
   // ---------- 6. History ----------
   const hist = (await run(H.history, { auth: PAUL, query: {} })).json();
