@@ -783,26 +783,26 @@
   // in-memory copy of each successfully rendered tab as a read-only fallback.
   const tabCopies=new Map();
   let tabCopyOwner='';
-  const resetTabCopies=()=>{if(tabCopyOwner!==ME||!PIN){tabCopies.clear();tabCopyOwner=ME||'';}};
+  const resetTabCopies=()=>{if(tabCopyOwner!==ME||!window.mfSignedIn()){tabCopies.clear();tabCopyOwner=ME||'';}};
   const tabSections={feed:['Today','Reminders','Today’s plan'],planner:['Agenda','Schedule'],todo:['Shared lists','Overdue','Upcoming'],meals:['Tonight','Week menu'],home:['Your family','Household','Tools']};
   function loadingTab(v,error=''){
     const el=$('view');el.classList.remove('beta-messages','b3-chat-active');el.dataset.screen=v;fitChatViewport();
     $('title').textContent=TITLES[v]||'Momnie';back.hidden=true;
     document.querySelectorAll('nav.bottom button').forEach(b=>b.classList.toggle('on',b.dataset.v===(v==='meals'?'home':v)));
-    const cached=ME&&PIN&&tabCopies.get(v);
+    const cached=ME&&window.mfSignedIn()&&tabCopies.get(v);
     const status=error?'<div class="b37-load-status"><span>Could not refresh this tab.</span><button class="b2-action" data-a="reload">Retry</button></div>':'<div class="b37-load-status" role="status"><span class="b37-loading-dot"></span>Loading '+esc(TITLES[v]||'family data')+'…</div>';
     el.innerHTML=status+(cached?'<div class="b37-last-copy" inert aria-label="Last available view">'+cached+'</div>':'<div class="b2-page b37-skeleton" aria-hidden="true">'+(tabSections[v]||['Loading']).map((name,i)=>'<section><h2>'+esc(name)+'</h2><div class="b2-surface"><i></i><i></i>'+(i===0?'<i></i>':'')+'</div></section>').join('')+'</div>');
     el.scrollTop=0;
   }
   render=()=>{const was=view==='messages',v=$('view'),oldCalendar=v.querySelector('.b2-calendar'),calX=oldCalendar?.scrollLeft||0,y=v.scrollTop;
-    resetTabCopies();if(!ME&&PIN&&apiUrl()){loadingTab(view,betaBootError);return;}
+    resetTabCopies();if(!ME&&window.mfSignedIn()&&apiUrl()){loadingTab(view,betaBootError);return;}
     const chat=was&&B.tab!=='activity'&&!!ME;v.classList.toggle('beta-messages',was);v.classList.toggle('b3-chat-active',chat);v.dataset.screen=view;fitChatViewport();
     // The shared Homa chat uses one compact top bar: name, who it is shared with, Search and Refresh (17.79).
     const famBar=was&&!!ME&&chat&&FAM();document.body.classList.toggle('b3-famcompact',famBar);
     let hs=$('hdrSearch');if(!hs&&$('hdrReload')){hs=document.createElement('button');hs.id='hdrSearch';hs.className='icon-btn';hs.dataset.a='betaSearch';hs.setAttribute('aria-label','Search conversation');hs.innerHTML=ic('search',20);$('hdrReload').before(hs);}
     if(hs)hs.hidden=!famBar;
     if(was&&ME){$('title').textContent=chatName();if(famBar)$('title').innerHTML=esc(chatName())+'<small class="b3-titlesub">Shared with '+esc(other())+'</small>';$('hdrAsk').style.display='none';document.querySelectorAll('nav.bottom button').forEach(b=>b.classList.toggle('on',b.dataset.v==='messages'));paintConversation(v,chat);if(!chat){stackFitAll();stackWatch();scrollToY(y);}}
-    else {try{original.render();if(ME&&PIN&&tabNames.has(view)){const copy=v.cloneNode(true);copy.querySelectorAll('.fabwrap,.fab,.padtab,.rmenu,.rshade').forEach(e=>e.remove());tabCopies.set(view,copy.innerHTML);}}catch(e){if(ME&&PIN&&tabNames.has(view)&&loading){loadingTab(view);return;}throw e;}}
+    else {try{original.render();if(ME&&window.mfSignedIn()&&tabNames.has(view)){const copy=v.cloneNode(true);copy.querySelectorAll('.fabwrap,.fab,.padtab,.rmenu,.rshade').forEach(e=>e.remove());tabCopies.set(view,copy.innerHTML);}}catch(e){if(ME&&PIN&&tabNames.has(view)&&loading){loadingTab(view);return;}throw e;}}
     if(view==='planner'){const calendar=v.querySelector('.b2-calendar');if(calendar)calendar.scrollLeft=calX;}back.hidden=view!=='meals';$('betaMsg').hidden=true;$('hdrAsk').hidden=true;if(view==='meals'){$('title').textContent=DT==='groc'?'Groceries':'Meals & recipes';document.querySelector('nav.bottom button[data-v="home"]')?.classList.add('on');}try{notify();}catch(e){console.warn('Beta notification refresh failed',e.name);}try{badge();}catch(e){console.warn('Beta message badge refresh failed',e.name);}
     if(ME&&!LC.started)chatLiveStart();
   };
@@ -816,7 +816,7 @@
     cancelAnimationFrame(chatViewportFrame);
     B.tab='chat';FABON=false;
     if(v==='planner')B.selectedDay=TODAY;
-    if(!ME&&PIN&&apiUrl()){view=v;loadingTab(v,betaBootError);return;}
+    if(!ME&&window.mfSignedIn()&&apiUrl()){view=v;loadingTab(v,betaBootError);return;}
     try{original.nav(v);}
     catch(e){
       console.warn('Beta tab render failed',v,e.name);

@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 4.10 (2026-12-10)
+ * Version 4.11 (2026-12-11)
+ *   4.11: Password sign-in like The Press (Accounts.gs): Supabase email and password accounts, invitations and resets from the family Gmail. Off until SUPABASE_URL and SUPABASE_KEY are set; personal links keep working until LINKS_OFF.
  *   4.10: Homa deletes with Undo (a big delete still waits for a parent's Approve) and changes school runs and activity rides for given days (HomaGateway.gs).
  *   4.09: A chat message is always from the person signed in (no posting as the other parent; only the author edits its text), since Homa acts as the sender in the shared chat.
  *   4.07: Shared family chat with Homa (HomaGateway.gs), off until Settings app|homa2.family names the parents. Homa answers in the family chat as a third person; each message is answered once, the sender stays the requester (saving still needs app|homa2.write), private mode never reaches Homa, and the earlier Homa's chat paths pause while it is on.
@@ -537,8 +538,10 @@ function doPost(e) {
   if (b.action === 'source_post') return json_(sourceRoute_(b));   // outside sources (the school scraper) use their own key
   if (b.action === 'homa_gateway') return json_(homa2Gateway_(b));   // Homa 2.0 bridge: signed, read-only and dry-run (HomaGateway.gs)
   if (b.action === 'homa2_eval_token') return json_(homa2EvalToken_(b));   // Homa 2.0 test runs: one-time code from the Settings tab
-  var me = auth_(b.passcode);
-  if (!me) return json_({ ok: false, error: 'Wrong passcode' });
+  if (b.action === 'account_config') return json_(acctConfig_());   // password sign-in screen: public Supabase address and key only (Accounts.gs)
+  var me = acctAuth_(b);   // a password sign-in, or the personal link unless LINKS_OFF (Accounts.gs)
+  if (!me) return json_({ ok: false, error: b.session ? 'Signed out: please sign in again.' : acctLinksOff_() ? 'Personal links are off. Sign in with your email and password.' : 'Wrong passcode' });
+  if (/^account_(list|invite|remove|links)$/.test(String(b.action))) return json_(acctAdmin_(b, me));
   if (b.action === 'homa_public_date_preview') {
     if (me !== 'Paul') return json_({ok:false,error:'Only Paul can run this check.'});
     try { return json_({ok:true,preview:homaPublicDateDryRun_()}); }

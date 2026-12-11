@@ -695,6 +695,7 @@ dialog.mt-task-sheet .formbar .btn{width:100%;min-height:48px;border-radius:12px
 dialog.mt-task-sheet .err:empty{min-height:0;margin:0}
 dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 @media(max-width:360px){dialog.mt-task-sheet .mt-inline .mt-field-body{flex-wrap:wrap}dialog.mt-task-sheet .mt-inline label:not(.check-row){flex-basis:100%}dialog.mt-task-sheet .mt-inline input,dialog.mt-task-sheet .mt-inline select{width:100%;flex-basis:100%}dialog.mt-task-sheet .mt-quickdates{padding-left:12px}}
+  .acctbox { max-width:340px; margin:0 auto; } .acform { display:flex; flex-direction:column; gap:10px; margin-top:16px; text-align:left; } .acform input { width:100%; } .acform .btn { width:100%; justify-content:center; }
 </style>
 <style>.homa-chat-hidden [data-dc="assistant"],.homa-chat-hidden .b36-message-tabs [data-v="assistant"]{display:none!important}</style>
 <style>.homa-bank-sheet .homa-bank-row{padding:12px 0;border-bottom:1px solid var(--line,#ddd);overflow-wrap:anywhere}.homa-bank-row .actions{margin:8px 0 0}.homa-bank-search input{min-width:0;flex:1}.homa-bank-sheet h3{margin-top:20px}.homa-bank-row>div:not(.actions){white-space:pre-wrap}</style>
@@ -715,7 +716,7 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.79 · Dec 10, 2026';
+const APP_VERSION = '17.80 · Dec 11, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Notepad', 'NoteEdits', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -745,6 +746,62 @@ let PIN = '';
   if (h.get('url')) { store.set('url', h.get('url')); history.replaceState(null, '', location.pathname + location.search); }
   PIN = store.get('tok');
 })();
+
+// ----- Password sign-in (Paul's call, Dec 11 2026; script Accounts.gs, docs/ACCOUNTS.md) -----
+// Built like The Press: email and password accounts in the family's Supabase project, invitation only. Until the script has
+// SUPABASE_URL and SUPABASE_KEY, account_config says "off" and the personal links work as before. A password sign-in wins over a link.
+let ACCT = null, ACCT_LINK = '', ACCT_MSG = '', AUTH_GEN = 0, ACCT_ADMIN = null;
+try { ACCT = JSON.parse(store.get('acfg') || 'null'); } catch (e) {}
+const acctSess = () => { try { const x = JSON.parse(store.get('sb') || 'null'); return x && x.access_token && x.refresh_token ? x : null; } catch (e) { return null; } };
+const acctKeep = j => store.set('sb', JSON.stringify({ access_token: j.access_token, refresh_token: j.refresh_token, expires_at: +j.expires_at || Math.floor(Date.now() / 1000) + (+j.expires_in || 3600) }));
+const signedIn = () => !!(acctSess() || PIN);
+window.mfSignedIn = signedIn;
+const acctAppUrl = () => location.origin + location.pathname;
+/** The email inside the sign-in token (shown on This phone). Display only: the server checks the token with Supabase. */
+const acctEmail = () => { try { const t = acctSess().access_token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/'); return JSON.parse(atob(t)).email || ''; } catch (e) { return ''; } };
+(function () {   // links in invitation and reset emails come back as #access_token=...&refresh_token=...&type=invite|recovery
+  const h = new URLSearchParams(location.hash.slice(1)), clean = () => history.replaceState(null, '', location.pathname + location.search);
+  if (h.get('access_token') && h.get('refresh_token')) {
+    acctKeep({ access_token: h.get('access_token'), refresh_token: h.get('refresh_token'), expires_at: h.get('expires_at'), expires_in: h.get('expires_in') });
+    ACCT_LINK = h.get('type') || 'magiclink'; store.set('cache', ''); clean();
+  } else if (h.get('error_description') || h.get('error_code')) { ACCT_MSG = /expired|invalid/i.test(h.get('error_description') || h.get('error_code')) ? 'That email link has expired or was already used. Ask for a new one below.' : 'That email link did not work. Ask for a new one below.'; clean(); }
+})();
+async function acctLoadCfg() {
+  const url = apiUrl(); if (!url) return ACCT;
+  try { const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'account_config' }) }), j = await r.json();
+    if (j && j.ok) { ACCT = j.on ? { on: true, url: j.url, key: j.key, linksOff: !!j.linksOff } : { on: false }; store.set('acfg', JSON.stringify(ACCT)); } } catch (e) {}
+  return ACCT;
+}
+async function acctReq(path, body, token, method) {
+  if (!ACCT || !ACCT.on) await acctLoadCfg();
+  if (!ACCT || !ACCT.on) throw new Error('Password sign-in is not set up yet.');
+  return fetch(ACCT.url + '/auth/v1/' + path, { method: method || 'POST', headers: Object.assign({ apikey: ACCT.key, 'Content-Type': 'application/json' }, token ? { Authorization: 'Bearer ' + token } : {}), body: body === undefined ? undefined : JSON.stringify(body) });
+}
+let acctRefreshing = null;
+/** A fresh sign-in token, renewed a minute before it runs out. '' only when the sign-in is really over; no signal keeps you signed in. */
+function acctToken(fresh) {
+  const x = acctSess(); if (!x) return Promise.resolve('');
+  if (!fresh && x.expires_at - 60 > Date.now() / 1000) return Promise.resolve(x.access_token);
+  if (!acctRefreshing) acctRefreshing = (async () => {
+    try {
+      const r = await acctReq('token?grant_type=refresh_token', { refresh_token: x.refresh_token });
+      if (r.ok) { acctKeep(await r.json()); return acctSess().access_token; }
+      if (r.status === 400 || r.status === 401) { const now = acctSess(); if (now && now.refresh_token !== x.refresh_token) return now.access_token; store.set('sb', ''); return ''; }
+      return x.access_token;
+    } catch (e) { return x.access_token; }
+  })().finally(() => { acctRefreshing = null; });
+  return acctRefreshing;
+}
+const acctPwProblem = (pw, again) => [...pw].length < 12 ? 'Use at least 12 characters. A few words together works well.' : [...pw].length > 72 ? 'Use at most 72 characters.' : again !== undefined && again !== pw ? 'The two passwords do not match.' : '';
+function acctSignInHTML(bad) {
+  const off = ACCT && ACCT.linksOff, msg = ACCT_MSG || (bad ? 'Your link no longer works. Sign in with your email and password.' : '');
+  return `<div class="empty acctbox"><div style="margin-bottom:10px">${ic('key', 34)}</div><b>Sign in to Momnie Family</b>${msg ? `<div class="small" style="margin-top:8px;color:var(--danger,#c0392b)">${esc(msg)}</div>` : ''}
+    <form id="acForm" class="acform" autocomplete="on"><input id="acEmail" type="email" name="username" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false" placeholder="Email">
+    <input id="acPass" type="password" name="password" autocomplete="current-password" placeholder="Password"><button class="btn" type="submit" data-a="acctSignIn">Sign in</button>
+    <button class="btn gray" type="button" data-a="acctForgot">Forgot password?</button></form>
+    <div class="small muted" style="margin-top:14px">${off ? 'New here? Ask Paul for an invitation email.' : 'New here? Ask Paul for an invitation email, or open your personal link.'}</div></div>`;
+}
+document.addEventListener('submit', ev => { if (ev.target && ev.target.id === 'acForm') { ev.preventDefault(); A.acctSignIn(); } else if (ev.target && ev.target.id === 'acPwForm') { ev.preventDefault(); A.acctSavePw(); } });
 
 // ---------- helpers ----------
 const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -1033,13 +1090,22 @@ function monotone(root) {
 
 // ---------- server ----------
 async function api(action, data = {}) {
-  const url = apiUrl(), passcode = PIN;
+  const url = apiUrl(), gen = AUTH_GEN, sess = acctSess();
   if (!url) throw new Error('Not connected yet. Open Home, then Settings.');
-  if (!passcode) { noKey(); throw new Error('Open the app from your personal link.'); }
-  const sent = Date.now(), res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, passcode, homaTesting:HOMA_CHAT_TESTING, ...data }) });
+  let cred;
+  if (sess) { const t = await acctToken(); if (gen !== AUTH_GEN) throw new Error('The signed-in account changed.'); if (!t) { AUTH_GEN++; ACCT_MSG = 'Please sign in again.'; noKey(); throw new Error('Please sign in again.'); } cred = { session: t }; }
+  else if (PIN) cred = { passcode: PIN };
+  else { noKey(); throw new Error('Sign in to continue.'); }
+  const sent = Date.now(), res = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, homaTesting:HOMA_CHAT_TESTING, ...data, ...cred }) });
   const j = await res.json();
-  if (PIN !== passcode) throw new Error('The signed-in account changed.');
-  if (!j.ok) { if (/passcode/i.test(j.error || '')) { store.set('tok', ''); store.set('cache', ''); PIN = ''; noKey(true); } const error=new Error(j.error || 'Request failed');error.serverRejected=true;throw error; }
+  if (gen !== AUTH_GEN) throw new Error('The signed-in account changed.');
+  if (!j.ok) {
+    const er = j.error || '';
+    if (sess && /^Signed out/.test(er)) {
+      if (!api._retried && await acctToken(true)) { api._retried = true; try { return await api(action, data); } finally { api._retried = false; } }   // a token the server saw as expired: renew once and try again
+      store.set('sb', ''); store.set('cache', ''); AUTH_GEN++; ACCT_MSG = ACCT_LINK || ME ? 'Please sign in again.' : 'That account is not connected to the family app yet. Ask Paul.'; noKey();
+    } else if (!sess && /passcode|Personal links are off/i.test(er)) { const off = /Personal links/.test(er); store.set('tok', ''); store.set('cache', ''); PIN = ''; AUTH_GEN++; if (off) ACCT = Object.assign(ACCT || {}, { linksOff: true }); noKey(!off); }
+    const error=new Error(er || 'Request failed');error.serverRejected=true;throw error; }
   const responseMe = j.me && j.me.name ? j.me.name : j.me;
   if (typeof responseMe === 'string' && responseMe.trim()) ME = responseMe;
   if(typeof j.homaTesting==='boolean')HOMA_CHAT_TESTING=j.homaTesting;document.documentElement.classList.toggle('homa-chat-hidden',homaChatHidden());
@@ -4766,7 +4832,8 @@ const PAGES = {
   hiddencal: () => { let h = []; try { h = JSON.parse((byId('Settings', 'app|gcal.hidden') || {}).value || '[]'); } catch (e) {}
     return '<h2>Hidden calendar entries</h2><div class="small muted">These stay in Google Calendar but don\'t show in the planner or Feed. Hide one from its card in the planner.</div>' +
       (h.length ? h.map(x => `<div class="li" style="padding:12px 0"><div class="grow"><div class="ti">${esc(x.title || 'Calendar entry')}</div><div class="small muted">${x.series ? 'Whole series' : 'One entry'} · hidden by ${esc(x.by || '')}</div></div><button class="btn gray sm" data-a="gcalUnhide" data-v="${esc(x.id)}">Show again</button></div>`).join('') : '<div class="empty">Nothing hidden.</div>'); },
-  device: () => `<h2>This phone</h2><div class="kv"><span>Signed in as</span>${esc(ME)}</div><div class="kv small muted" style="white-space:normal">You opened the app from your personal link, so there's no code to type. Anyone with your link can open the app as you, so don't share it. To use a new phone, open your link there and add it to the Home Screen.</div><div class="kv small muted" style="white-space:normal">To turn off a link (for example, a lost phone), Paul changes that person's passcode in Apps Script; the old link stops working.</div><div class="actions"><button class="btn danger" data-a="signOut">Sign out of this phone</button></div>`,
+  device: () => acctDevice(),
+  accounts: () => acctAdminPage(),
   family: () => '<h2>Family</h2>' + S.People.map(p => rowLi('People', p.id, p.name, p.kind === 'kid' ? ((byId('Schools', p.schoolId) || {}).name || 'No school set') : p.workDays ? `Works ${p.workDays}` : 'No work schedule set')).join('') + addBtn('People', 'Add a family member'),
   Schools: () => '<h2>Schools</h2>' + S.Schools.map(s => `${rowLi('Schools', s.id, s.name, `${schoolHoursTxt(s) ? schoolHoursTxt(s) + ' · ' : ''}${kids().filter(k => k.schoolId === s.id).map(k => k.name).join(', ')}`)}
     ${S.SchoolCal.filter(c => c.schoolId === s.id && (c.endDate || c.date) >= TODAY).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 12).map(c => `<div class="row small" style="padding:5px 0 5px 12px" data-a="open" data-t="SchoolCal" data-id="${c.id}"><span>${fmtDay(c.date)} · ${esc(c.title)}</span><span class="muted">${c.kind === 'off' ? 'No school' : c.kind === 'half' ? 'Half day' : ''}</span></div>`).join('')}`).join('') +
@@ -4848,7 +4915,104 @@ A.ntest = async () => { try { const r = await api('notify_test'); toast('Sent by
 A.geoOn = () => { store.set('geo', '1'); geo(true); refresh(); };
 A.connect = (v, el) => { store.set('url', $('sUrl').value.trim()); A.close(v, el); boot(); };
 A.copyText = v => { try { navigator.clipboard.writeText(v); toast('Copied'); } catch (e) { toast(v); } };
-A.signOut = () => { if (!confirm('Sign out of this phone? You will need your personal link to get back in.')) return; ['tok', 'cache', 'gchk'].forEach(k => store.set(k, '')); PIN = ''; sheets.splice(0).forEach(d => d.remove()); noKey(); };
+A.signOut = () => { if (!confirm(acctSess() ? 'Sign out of this phone? You will need your email and password to get back in.' : 'Sign out of this phone? You will need your personal link to get back in.')) return;
+  const was = acctSess(); if (was) acctReq('logout?scope=local', {}, was.access_token).catch(() => {});
+  ['tok', 'cache', 'gchk', 'sb'].forEach(k => store.set(k, '')); PIN = ''; AUTH_GEN++; ACCT_MSG = ''; sheets.splice(0).forEach(d => d.remove()); noKey(); };
+// ----- Password sign-in screens -----
+const acctV = id => (($(id) || {}).value || '');
+const acctTop = () => sheets[sheets.length - 1];
+A.acctSignIn = async () => {
+  const email = acctV('acEmail').trim().toLowerCase(), pw = acctV('acPass');
+  if (!email || !pw) return toast('Enter your email and password.');
+  if (A.acctSignIn._busy) return; A.acctSignIn._busy = true;
+  try {
+    const r = await acctReq('token?grant_type=password', { email, password: pw });
+    if (!r.ok) { ACCT_MSG = r.status === 429 ? 'Too many tries. Wait a few minutes and try again.' : 'That email and password do not match an account.'; noKey(); return; }
+    acctKeep(await r.json()); store.set('cache', ''); AUTH_GEN++; ACCT_MSG = ''; ME = '';
+    await boot();
+  } catch (e) { ACCT_MSG = 'No signal. Try again when you are back online.'; noKey(); }
+  finally { A.acctSignIn._busy = false; }
+};
+A.acctForgot = async () => {
+  const email = acctV('acEmail').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return toast('Type your email above first.');
+  try { await acctReq('recover?redirect_to=' + encodeURIComponent(acctAppUrl()), { email }); } catch (e) {}
+  ACCT_MSG = ''; toast('If that email has an account, a reset link is on its way.');
+};
+function acctSetPwSheet(kind) {
+  sheet(() => `<h2>${kind === 'invite' || kind === 'signup' ? 'Welcome! Choose your password' : 'Choose a new password'}</h2>
+    <div class="small muted">At least 12 characters. A few words together works well. Your phone can save it for you.</div>
+    <form id="acPwForm" autocomplete="on"><input type="email" name="username" autocomplete="username" value="${esc(acctEmail())}" readonly style="display:none">
+    <label>New password</label><input id="acNew" type="password" name="new-password" autocomplete="new-password">
+    <label>Type it again</label><input id="acNew2" type="password" autocomplete="new-password">
+    <div class="actions"><button class="btn" type="submit" data-a="acctSavePw">Save password</button></div></form>`);
+}
+A.acctSavePw = async () => {
+  const pw = acctV('acNew'), cur = $('acCur') ? acctV('acCur') : null, bad = acctPwProblem(pw, acctV('acNew2'));
+  if (bad) return toast(bad);
+  try {
+    if (cur !== null) {   // changing it from This phone: the current password is checked first
+      if (!cur) return toast('Enter your current password.');
+      const chk = await acctReq('token?grant_type=password', { email: acctEmail(), password: cur });
+      if (!chk.ok) return toast(chk.status === 429 ? 'Too many tries. Wait a few minutes.' : 'Your current password is not right.');
+      acctKeep(await chk.json());
+    }
+    const t = await acctToken(); if (!t) return toast('This link has expired. Ask for a new one.');
+    const r = await acctReq('user', { password: pw }, t, 'PUT');
+    if (!r.ok) return toast(r.status === 422 ? 'Choose a password you have not used here before.' : 'That did not work. Try again, or ask for a new link.');
+    const d = acctTop(); if (d) d.close(); toast('Password saved');
+  } catch (e) { toast('No signal. Try again when you are back online.'); }
+};
+A.acctChangePw = () => sheet(() => `<h2>Change password</h2>
+  <form id="acPwForm" autocomplete="on"><input type="email" name="username" autocomplete="username" value="${esc(acctEmail())}" readonly style="display:none">
+  <label>Current password</label><input id="acCur" type="password" autocomplete="current-password">
+  <label>New password</label><input id="acNew" type="password" autocomplete="new-password"><div class="small muted">At least 12 characters.</div>
+  <label>Type it again</label><input id="acNew2" type="password" autocomplete="new-password">
+  <div class="actions"><button class="btn" type="submit" data-a="acctSavePw">Save password</button></div></form>`);
+function acctDevice() {
+  const pw = !!acctSess(), on = ACCT && ACCT.on, isPaul = ME === 'Paul';
+  let h = `<h2>This phone</h2><div class="kv"><span>Signed in as</span>${esc(ME)}</div>`;
+  if (pw) h += `<div class="kv"><span>With</span>${esc(acctEmail() || 'email and password')}</div><div class="kv small muted" style="white-space:normal">You signed in with your email and password. Forgot it? Sign out, then tap Forgot password and a reset link comes by email.</div>
+    <div class="actions"><button class="btn gray" data-a="acctChangePw">Change password</button></div>`;
+  else h += `<div class="kv small muted" style="white-space:normal">You opened the app from your personal link, so there's no code to type. Anyone with your link can open the app as you, so don't share it. To use a new phone, open your link there and add it to the Home Screen.</div><div class="kv small muted" style="white-space:normal">To turn off a link (for example, a lost phone), Paul changes that person's passcode in Apps Script; the old link stops working.</div>` +
+    (on ? `<div class="kv small muted" style="white-space:normal">Password sign-in is ready. ${isPaul ? 'Invite yourself under Accounts, then open the email on this phone to choose a password.' : 'Ask Paul to invite you: the email lets you choose a password.'}</div>` : '');
+  if (isPaul && on) h += `<div class="actions"><button class="btn gray" data-a="homeOpen" data-v="accounts">Accounts</button></div>`;
+  return h + `<div class="actions"><button class="btn danger" data-a="signOut">Sign out of this phone</button></div>`;
+}
+async function acctAdminLoad(action, extra) {
+  try { const j = await api(action || 'account_list', Object.assign({ appUrl: acctAppUrl() }, extra || {}));
+    if (j.accounts) ACCT_ADMIN = Object.assign(ACCT_ADMIN || {}, { accounts: j.accounts });
+    ['linksOff', 'canInvite', 'signedInWithPassword'].forEach(k => { if (k in j) ACCT_ADMIN = Object.assign(ACCT_ADMIN || {}, { [k]: j[k] }); });
+    if ('linksOff' in j && ACCT) { ACCT.linksOff = !!j.linksOff; store.set('acfg', JSON.stringify(ACCT)); }
+    refresh(); return j;
+  } catch (e) { toast(e.message); if (!ACCT_ADMIN) ACCT_ADMIN = { error: e.message }; refresh(); return null; }
+}
+function acctAdminPage() {
+  if (ME !== 'Paul') return '<h2>Accounts</h2><div class="small muted">Only Paul manages accounts.</div>';
+  if (!ACCT_ADMIN) { acctAdminLoad(); return '<h2>Accounts</h2><div class="small muted">Loading…</div>'; }
+  if (ACCT_ADMIN.error && !ACCT_ADMIN.accounts) return `<h2>Accounts</h2><div class="small muted">${esc(ACCT_ADMIN.error)}</div>`;
+  const a = ACCT_ADMIN, rows = (a.accounts || []).map(x => `<div class="li" style="padding:10px 0"><div class="grow"><div class="ti">${esc(x.person)}</div><div class="small muted">${esc(x.email)}</div></div><button class="btn sm gray" data-a="acctRemove" data-v="${esc(x.email)}">Remove</button></div>`).join('');
+  return `<h2>Accounts</h2><div class="small muted">Email and password sign-in, invitation only. Emails go out from the family Gmail.</div>
+    ${rows || '<div class="small muted" style="margin-top:10px">No accounts yet.</div>'}
+    <h3 style="margin-top:18px">Invite someone</h3>${a.canInvite ? '' : '<div class="small muted">Add SUPABASE_SERVICE_KEY in Apps Script to send invitations (docs/ACCOUNTS.md).</div>'}
+    <label>Email</label><input id="acInvEmail" type="email" inputmode="email" autocapitalize="off" spellcheck="false" autocomplete="off" placeholder="name@example.com">
+    <label>Who is this?</label><select id="acInvWho"><option>Paul</option><option>Shana</option></select>
+    <div class="small muted">They get an email with a link that opens the app and asks them to choose a password. If they already have an account, they get a reset link instead.</div>
+    <div class="actions"><button class="btn" data-a="acctInvite">Send invitation</button></div>
+    <h3 style="margin-top:18px">Personal links</h3><div class="small muted">${a.linksOff ? 'Off: everyone signs in with email and password.' : 'On: the old personal links still work alongside passwords. Turn them off once everyone has a password.'}</div>
+    <div class="actions"><button class="btn ${a.linksOff ? 'gray' : 'danger'}" data-a="acctLinks" data-v="${a.linksOff ? 'on' : 'off'}">${a.linksOff ? 'Turn personal links back on' : 'Turn personal links off'}</button></div>`;
+}
+A.acctInvite = async () => {
+  const email = acctV('acInvEmail').trim().toLowerCase(), person = acctV('acInvWho');
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return toast('Enter a valid email address.');
+  const j = await acctAdminLoad('account_invite', { email, person });
+  if (j && j.ok) toast(j.sent === 'reset' ? 'They already had an account: a reset link is on its way.' : 'Invitation sent');
+};
+A.acctRemove = async v => { if (!confirm('Remove ' + v + '? That account can no longer open the family app. Nothing in the Sheet changes.')) return; const j = await acctAdminLoad('account_remove', { email: v }); if (j && j.ok) toast('Removed'); };
+A.acctLinks = async v => {
+  if (v === 'off' && !confirm('Turn personal links off? Anyone opening the app with a link will have to sign in with email and password.')) return;
+  const j = await acctAdminLoad('account_links', { off: v === 'off' }); if (j && j.ok) toast(j.linksOff ? 'Personal links are off' : 'Personal links are on');
+};
 
 // ---------- push notifications (Firebase Cloud Messaging) ----------
 const FB = self.FIREBASE_CONFIG || {}, FBV = '10.14.1', pushReady = () => !!(FB.apiKey && self.FIREBASE_VAPID_KEY);
@@ -4931,20 +5095,25 @@ let lastLoad = 0, loading = null, betaBootError = '';
 async function load() { betaBootError = ''; TODAY = ymd(new Date()); let loc = {}; try { loc = JSON.parse(store.get('loc') || '{}'); } catch (e) {}
   if (!loading) loading = api('boot', { lat: loc.lat, lon: loc.lon }).finally(() => { loading = null; }); await loading; lastLoad = Date.now(); refresh(); void homaRecoverPending(); void homaSoloRecover(); void homaUnifiedRecover(); }
 function noKey(bad) { clearTimeout(cacheT); ME = ''; TABLES.forEach(t => S[t] = []); CAL = []; WX = null; render();
+  if (ACCT && ACCT.on) { $('view').innerHTML = acctSignInHTML(bad); return; }
+  if (!noKey._asked) { noKey._asked = true; acctLoadCfg().then(c => { if (c && c.on && !signedIn()) noKey(bad); }); }
   $('view').innerHTML = `<div class="empty"><div style="margin-bottom:10px">${ic('key', 34)}</div><b>${bad ? 'This link no longer works' : 'Open your personal link'}</b><br><br>Each of us has our own Momnie Family link. Open it in Safari on this phone, then tap Share, then Add to Home Screen.${bad ? '<br><br>Ask Paul for a new link.' : ''}</div>`; }
 async function boot() {
   linkObs.observe(document.body, { childList: true, subtree: true });
   TODAY = ymd(new Date());
   if (!apiUrl()) { render(); $('view').innerHTML = '<div class="empty">Welcome. Connect the app to your family Sheet to get started.<br><br><button class="btn" data-a="settings">Connect</button></div>'; return; }
-  if (!PIN) return noKey();
+  if (!signedIn()) return noKey();
+  if (acctSess() && !ACCT) acctLoadCfg();
   const cached = readCache();
   $('sync').classList.add('on');
   // Make the selected tab usable immediately, even on a fresh install.
   try { render(); } catch (e) { console.warn('Cached tab could not render',e.name); }
-  try { await load(); } catch (e) { if (!PIN) return; betaBootError=e.message||'Could not load'; if (cached && ME) toast("Couldn't refresh. Showing the last copy."); else render(); $('sync').classList.remove('on'); return; }
+  try { await load(); } catch (e) { if (!signedIn()) return; betaBootError=e.message||'Could not load'; if (cached && ME) toast("Couldn't refresh. Showing the last copy."); else render(); $('sync').classList.remove('on'); return; }
   $('sync').classList.remove('on'); splash(); geo(); shareLoc(); pushInit(); liveStart();
+  if (ACCT_LINK === 'invite' || ACCT_LINK === 'recovery' || ACCT_LINK === 'signup') acctSetPwSheet(ACCT_LINK);
+  ACCT_LINK = ''; ACCT_MSG = ''; if (!ACCT) acctLoadCfg();
 }
-A.reload = async () => { try { betaBootError=''; if(!ME&&PIN)render(); await load(); toast('Up to date'); } catch (e) { betaBootError=e.message||'Could not load'; if(!ME&&PIN)render(); toast(e.message); } };
+A.reload = async () => { try { betaBootError=''; if(!ME&&signedIn())render(); await load(); toast('Up to date'); } catch (e) { betaBootError=e.message||'Could not load'; if(!ME&&signedIn())render(); toast(e.message); } };
 // While the app is open, check in every minute so the other person sees you as active (and you see them).
 // ----- Live sync: every few seconds the phone asks the script "what changed since version N?" and gets back only those tabs, so a tick,
 // a new to-do or a list item from the other phone shows up within seconds. Every 3 s while you're using the app, every 10 s when idle,
