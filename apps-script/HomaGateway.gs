@@ -658,7 +658,8 @@ function homa2FamilyNext_(st, input) {
   var at = thread.indexOf(next), before = thread.slice(Math.max(0, at - 20), at);
   var cell = function (m) { return { id: String(m.id), from: m.from, time: m.time, text: homaCell_(m.text, 1200) }; };
   var lv = function (k, d, max) { var n = parseInt(setting_('app|homa.' + k, ''), 10); return isNaN(n) ? d : Math.max(0, Math.min(max, n)); };
-  return { msg: Object.assign(cell(next), { photos: photos, tagged: next.kind === 'homa_request' || homa2FamilyTagged_(next.text), can_save: homa2WriteOn_(next.from) }),
+  var email = next.ref === 'email' && /^mail[0-9a-f]{12}$/.test(String(next.id)) ? homaInboxForHoma_(String(next.id)) : null;   // Email to Homa (4.12)
+  return { msg: Object.assign(cell(next), { photos: photos, tagged: next.kind === 'homa_request' || homa2FamilyTagged_(next.text), can_save: homa2WriteOn_(next.from) }, email ? { email: email } : {}),
     context: before.map(cell), people: names, jump_in: lv('jumpIn', 1, 3), initiative: lv('initiative', 0, 2), since: st.since };
 }
 /** Posts Homa's answer (or nothing, when Homa stays quiet) and closes the turn. Safe to repeat. */
