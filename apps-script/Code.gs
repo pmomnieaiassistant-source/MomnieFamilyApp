@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 4.11 (2026-12-11)
+ * Version 4.12 (2026-12-11)
+ *   4.12: Email to Homa (HomaInbox.gs): mail to the Homa inbox address from a listed parent, checked by Gmail, becomes an @Homa request in the shared chat. Off until app|homa.inboxFrom is set and homaInboxSetup has run once.
  *   4.11: Password sign-in like The Press (Accounts.gs): Supabase email and password accounts, invitations and resets from the family Gmail. Off until SUPABASE_URL and SUPABASE_KEY are set; personal links keep working until LINKS_OFF.
  *   4.10: Homa deletes with Undo (a big delete still waits for a parent's Approve) and changes school runs and activity rides for given days (HomaGateway.gs).
  *   4.09: A chat message is always from the person signed in (no posting as the other parent; only the author edits its text), since Homa acts as the sender in the shared chat.
