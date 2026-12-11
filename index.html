@@ -488,7 +488,8 @@
   .plan { border-radius:14px; } .phbig, .phpost { border-radius:14px; }
   .rmbtn, .rmopt { border-radius:var(--r-btn-sm); }
   #toast { border-radius:var(--r-btn); }
-  #toast { pointer-events:none; } #toast button { pointer-events:auto; }   /* a message never blocks a tap or swipe underneath; its Undo button still works */
+  #toast { pointer-events:none; } #toast button { pointer-events:auto; }
+  #toast[popover] { top:auto; right:auto; margin:0; border:0; overflow:visible; }   /* top layer above sheets (17.81); keeps the usual spot */   /* a message never blocks a tap or swipe underneath; its Undo button still works */
   .dchg .btn { border-radius:var(--r-btn); }
   .rpick { color:var(--accent); padding:9px 12px; }
 a.alink { color: inherit; text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent); text-underline-offset: 2px; }
@@ -716,7 +717,7 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.80 · Dec 11, 2026';
+const APP_VERSION = '17.81 · Dec 11, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Notepad', 'NoteEdits', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -801,7 +802,7 @@ function acctSignInHTML(bad) {
     <button class="btn gray" type="button" data-a="acctForgot">Forgot password?</button></form>
     <div class="small muted" style="margin-top:14px">${off ? 'New here? Ask Paul for an invitation email.' : 'New here? Ask Paul for an invitation email, or open your personal link.'}</div></div>`;
 }
-document.addEventListener('submit', ev => { if (ev.target && ev.target.id === 'acForm') { ev.preventDefault(); A.acctSignIn(); } else if (ev.target && ev.target.id === 'acPwForm') { ev.preventDefault(); A.acctSavePw(); } });
+document.addEventListener('submit', ev => { if (ev.target && ev.target.id === 'acForm') { ev.preventDefault(); A.acctSignIn(); } else if (ev.target && ev.target.id === 'acPwForm') { ev.preventDefault(); A.acctSavePw(); } else if (ev.target && ev.target.id === 'acForgotForm') { ev.preventDefault(); A.acctForgotSend(); } });
 
 // ---------- helpers ----------
 const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -847,7 +848,11 @@ function ago(t) { const d = new Date(t), m = Math.round((Date.now() - d) / 60000
 const viewY = () => { const v = $('view'); return v ? v.scrollTop : 0; };
 const scrollToY = (y, smooth) => { const v = $('view'); if (v) v.scrollTo({ top: Math.max(0, y || 0), behavior: smooth ? 'smooth' : 'auto' }); };
 const elTop = el => { const v = $('view'); return el.getBoundingClientRect().top - v.getBoundingClientRect().top + v.scrollTop; };   // where an element sits inside #view
-function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 2600); }
+// The message bar sits in the top layer (popover) so it shows above an open sheet; sheets are modal dialogs, which
+// otherwise cover it, and a message like "Use at least 12 characters" went unseen (17.81).
+function toastShow(t) { t.style.display = 'block'; if (t.showPopover) { try { if (!t.popover) t.popover = 'manual'; if (t.matches(':popover-open')) t.hidePopover(); t.showPopover(); } catch (e) {} } }
+function toastHide(t) { t.style.display = 'none'; if (t.hidePopover) { try { if (t.matches(':popover-open')) t.hidePopover(); } catch (e) {} } }
+function toast(msg) { const t = $('toast'); t.textContent = msg; toastShow(t); clearTimeout(toast.h); toast.h = setTimeout(() => toastHide(t), 2600); }
 // Presence: green ring if someone used the app in the last 5 minutes, yellow from 5 to 30 minutes, then nothing.
 const seenMin = who => who === ME ? 0 : SEEN[who] ? (Date.now() - new Date(SEEN[who])) / 60000 : Infinity;
 const seenCls = who => !ADULTS.includes(who) ? '' : seenMin(who) < 5 ? 'live' : seenMin(who) < 30 ? 'idle' : '';
@@ -4638,8 +4643,8 @@ A.recPlace = async v => {
 };
 // A toast with an Undo button.
 let UNDO = null;
-function undoToast(msg, fn) { UNDO = fn; const t = $('toast'); t.innerHTML = esc(msg) + ' <button class="chip" data-a="undo" style="margin-left:8px">Undo</button>'; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => { t.style.display = 'none'; UNDO = null; }, 5000); }
-A.undo = () => { const f = UNDO; UNDO = null; $('toast').style.display = 'none'; if (f) f(); };
+function undoToast(msg, fn) { UNDO = fn; const t = $('toast'); t.innerHTML = esc(msg) + ' <button class="chip" data-a="undo" style="margin-left:8px">Undo</button>'; toastShow(t); clearTimeout(toast.h); toast.h = setTimeout(() => { toastHide(t); UNDO = null; }, 5000); }
+A.undo = () => { const f = UNDO; UNDO = null; toastHide($('toast')); if (f) f(); };
 
 function vRecipes() {
   const q = RQ.toLowerCase(), rs = S.Recipes.filter(r => r.name && (!q || (r.name + ' ' + r.tags).toLowerCase().includes(q))).sort((a, b) => a.name.localeCompare(b.name));
@@ -4933,11 +4938,22 @@ A.acctSignIn = async () => {
   } catch (e) { ACCT_MSG = 'No signal. Try again when you are back online.'; noKey(); }
   finally { A.acctSignIn._busy = false; }
 };
-A.acctForgot = async () => {
-  const email = acctV('acEmail').trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return toast('Type your email above first.');
-  try { await acctReq('recover?redirect_to=' + encodeURIComponent(acctAppUrl()), { email }); } catch (e) {}
-  ACCT_MSG = ''; toast('If that email has an account, a reset link is on its way.');
+// Forgot password (17.81, Paul's call): its own small window asks for the email, so it works whatever is typed on the sign-in screen.
+A.acctForgot = () => sheet(() => `<h2>Reset your password</h2>
+  <div class="small muted">Enter your email and we will send you a link to choose a new password, if that email has an account.</div>
+  <form id="acForgotForm" autocomplete="on"><label>Email</label><input id="acForgotEmail" type="email" name="username" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false" value="${esc(acctV('acEmail').trim())}" placeholder="name@example.com">
+  <div id="acForgotMsg" class="small" role="alert" style="margin-top:8px"></div>
+  <div class="actions"><button class="btn" type="submit" data-a="acctForgotSend">Send reset link</button></div></form>`);
+A.acctForgotSend = async () => {
+  const email = acctV('acForgotEmail').trim().toLowerCase(), say = (m, ok) => { const e = $('acForgotMsg'); if (e) { e.textContent = m; e.style.color = ok ? '' : 'var(--danger,#c0392b)'; } };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return say('Enter your email address.');
+  if (A.acctForgotSend._busy) return; A.acctForgotSend._busy = true;
+  try {
+    const r = await acctReq('recover?redirect_to=' + encodeURIComponent(acctAppUrl()), { email });
+    if (r.status === 429) return say('Too many reset emails in a row. Wait a minute or two and try again.');
+    say('If that email has an account, a reset link is on its way. Open it on this phone. Check spam if it does not come.', true); ACCT_MSG = '';
+  } catch (e) { say('No signal. Try again when you are back online.'); }
+  finally { A.acctForgotSend._busy = false; }
 };
 function acctSetPwSheet(kind) {
   sheet(() => `<h2>${kind === 'invite' || kind === 'signup' ? 'Welcome! Choose your password' : 'Choose a new password'}</h2>
@@ -4945,29 +4961,33 @@ function acctSetPwSheet(kind) {
     <form id="acPwForm" autocomplete="on"><input type="email" name="username" autocomplete="username" value="${esc(acctEmail())}" readonly style="display:none">
     <label>New password</label><input id="acNew" type="password" name="new-password" autocomplete="new-password">
     <label>Type it again</label><input id="acNew2" type="password" autocomplete="new-password">
+    <div id="acPwErr" class="small" role="alert" style="color:var(--danger,#c0392b);margin-top:8px"></div>
     <div class="actions"><button class="btn" type="submit" data-a="acctSavePw">Save password</button></div></form>`);
 }
 A.acctSavePw = async () => {
+  const say = m => { const e = $('acPwErr'); if (e) e.textContent = m; toast(m); };
+  if ($('acPwErr')) $('acPwErr').textContent = '';
   const pw = acctV('acNew'), cur = $('acCur') ? acctV('acCur') : null, bad = acctPwProblem(pw, acctV('acNew2'));
-  if (bad) return toast(bad);
+  if (bad) return say(bad);
   try {
     if (cur !== null) {   // changing it from This phone: the current password is checked first
-      if (!cur) return toast('Enter your current password.');
+      if (!cur) return say('Enter your current password.');
       const chk = await acctReq('token?grant_type=password', { email: acctEmail(), password: cur });
-      if (!chk.ok) return toast(chk.status === 429 ? 'Too many tries. Wait a few minutes.' : 'Your current password is not right.');
+      if (!chk.ok) return say(chk.status === 429 ? 'Too many tries. Wait a few minutes.' : 'Your current password is not right.');
       acctKeep(await chk.json());
     }
-    const t = await acctToken(); if (!t) return toast('This link has expired. Ask for a new one.');
+    const t = await acctToken(); if (!t) return say('This link has expired. Ask for a new one.');
     const r = await acctReq('user', { password: pw }, t, 'PUT');
-    if (!r.ok) return toast(r.status === 422 ? 'Choose a password you have not used here before.' : 'That did not work. Try again, or ask for a new link.');
+    if (!r.ok) return say(r.status === 422 ? 'Choose a password you have not used here before.' : 'That did not work. Try again, or ask for a new link.');
     const d = acctTop(); if (d) d.close(); toast('Password saved');
-  } catch (e) { toast('No signal. Try again when you are back online.'); }
+  } catch (e) { say('No signal. Try again when you are back online.'); }
 };
 A.acctChangePw = () => sheet(() => `<h2>Change password</h2>
   <form id="acPwForm" autocomplete="on"><input type="email" name="username" autocomplete="username" value="${esc(acctEmail())}" readonly style="display:none">
   <label>Current password</label><input id="acCur" type="password" autocomplete="current-password">
   <label>New password</label><input id="acNew" type="password" autocomplete="new-password"><div class="small muted">At least 12 characters.</div>
   <label>Type it again</label><input id="acNew2" type="password" autocomplete="new-password">
+  <div id="acPwErr" class="small" role="alert" style="color:var(--danger,#c0392b);margin-top:8px"></div>
   <div class="actions"><button class="btn" type="submit" data-a="acctSavePw">Save password</button></div></form>`);
 function acctDevice() {
   const pw = !!acctSess(), on = ACCT && ACCT.on, isPaul = ME === 'Paul';
