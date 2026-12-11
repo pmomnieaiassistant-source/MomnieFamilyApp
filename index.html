@@ -802,7 +802,7 @@ function acctSignInHTML(bad) {
     <button class="btn gray" type="button" data-a="acctForgot">Forgot password?</button></form>
     <div class="small muted" style="margin-top:14px">${off ? 'New here? Ask Paul for an invitation email.' : 'New here? Ask Paul for an invitation email, or open your personal link.'}</div></div>`;
 }
-document.addEventListener('submit', ev => { if (ev.target && ev.target.id === 'acForm') { ev.preventDefault(); A.acctSignIn(); } else if (ev.target && ev.target.id === 'acPwForm') { ev.preventDefault(); A.acctSavePw(); } });
+document.addEventListener('submit', ev => { if (ev.target && ev.target.id === 'acForm') { ev.preventDefault(); A.acctSignIn(); } else if (ev.target && ev.target.id === 'acPwForm') { ev.preventDefault(); A.acctSavePw(); } else if (ev.target && ev.target.id === 'acForgotForm') { ev.preventDefault(); A.acctForgotSend(); } });
 
 // ---------- helpers ----------
 const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -4938,11 +4938,22 @@ A.acctSignIn = async () => {
   } catch (e) { ACCT_MSG = 'No signal. Try again when you are back online.'; noKey(); }
   finally { A.acctSignIn._busy = false; }
 };
-A.acctForgot = async () => {
-  const email = acctV('acEmail').trim().toLowerCase();
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return toast('Type your email above first.');
-  try { await acctReq('recover?redirect_to=' + encodeURIComponent(acctAppUrl()), { email }); } catch (e) {}
-  ACCT_MSG = ''; toast('If that email has an account, a reset link is on its way.');
+// Forgot password (17.81, Paul's call): its own small window asks for the email, so it works whatever is typed on the sign-in screen.
+A.acctForgot = () => sheet(() => `<h2>Reset your password</h2>
+  <div class="small muted">Enter your email and we will send you a link to choose a new password, if that email has an account.</div>
+  <form id="acForgotForm" autocomplete="on"><label>Email</label><input id="acForgotEmail" type="email" name="username" autocomplete="username" inputmode="email" autocapitalize="off" spellcheck="false" value="${esc(acctV('acEmail').trim())}" placeholder="name@example.com">
+  <div id="acForgotMsg" class="small" role="alert" style="margin-top:8px"></div>
+  <div class="actions"><button class="btn" type="submit" data-a="acctForgotSend">Send reset link</button></div></form>`);
+A.acctForgotSend = async () => {
+  const email = acctV('acForgotEmail').trim().toLowerCase(), say = (m, ok) => { const e = $('acForgotMsg'); if (e) { e.textContent = m; e.style.color = ok ? '' : 'var(--danger,#c0392b)'; } };
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return say('Enter your email address.');
+  if (A.acctForgotSend._busy) return; A.acctForgotSend._busy = true;
+  try {
+    const r = await acctReq('recover?redirect_to=' + encodeURIComponent(acctAppUrl()), { email });
+    if (r.status === 429) return say('Too many reset emails in a row. Wait a minute or two and try again.');
+    say('If that email has an account, a reset link is on its way. Open it on this phone. Check spam if it does not come.', true); ACCT_MSG = '';
+  } catch (e) { say('No signal. Try again when you are back online.'); }
+  finally { A.acctForgotSend._busy = false; }
 };
 function acctSetPwSheet(kind) {
   sheet(() => `<h2>${kind === 'invite' || kind === 'signup' ? 'Welcome! Choose your password' : 'Choose a new password'}</h2>
