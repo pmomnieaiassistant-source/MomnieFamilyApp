@@ -495,6 +495,58 @@
     greeting.insertAdjacentHTML('beforeend',balloons);
   }
 
+
+  // Greeter settings are shared, using the existing Settings sync; no new request is made on Today.
+  const greeterSettings=()=>Object.fromEntries(S.Settings.filter(r=>String(r.id).startsWith('app|greeter.')).map(r=>[r.id.slice('app|greeter.'.length),r.value]));
+  const greeterDate=()=>ymd(new Date());
+  const greeterStyle=c=>'--mg-bg:'+c.bg+';--mg-accent:'+c.accent+';--mg-ink:'+c.ink;
+  function greeterCardHTML(c,secondary=[]){
+    return '<aside class="mg-wish"><small>'+esc(c.name)+'</small><b>'+esc(c.title)+'</b><span>'+esc(c.sub)+'</span></aside>'+MomnieGreeter.svg(c.id)+(secondary.length?'<div class="mg-also">Also today: '+esc(secondary.map(x=>x.name).join(' · '))+'</div>':'');
+  }
+  function greeterApply(greeting,date=greeterDate()){
+    if(typeof MomnieGreeter==='undefined'){familyBirthdayGreeting(greeting,date);return;}
+    const active=MomnieGreeter.select(date,{birthdays:familyBirthdayNames(date),people:S.People,schools:S.Schools,settings:greeterSettings()});
+    if(!active.length)return;
+    const [c,...rest]=active;greeting.dataset.greeter=c.id;
+    if(c.id==='birthday'){
+      familyBirthdayGreeting(greeting,date);
+      if(rest.length)greeting.append(node('div','mg-also','Also today: '+esc(rest.map(x=>x.name).join(' · '))));
+      return;
+    }
+    greeting.classList.add('mg-feature');greeting.setAttribute('style',greeterStyle(c));
+    greeting.insertAdjacentHTML('beforeend',greeterCardHTML(c,rest));
+  }
+  function greeterLibrary(){
+    const s=greeterSettings(),y=Number(greeterDate().slice(0,4));
+    return '<h2>Greeter library</h2><p class="small muted">A little doodle for special days. These cards are shared by the family and appear automatically. Tap any card to preview or edit it.</p><div class="mg-library">'+MomnieGreeter.cards.map(c=>{
+      const off=s[c.id+'.enabled']==='0'&&c.id!=='birthday';
+      const detail=c.id==='anniversary'?(s.anniversary?'Saved: '+s.anniversary:'Set anniversary date'):['superbowl','masters'].includes(c.id)?(MomnieGreeter.sportsDate(c.id,y,s)||'Set this year’s date'):c.rule;
+      return '<button type="button" class="mg-tile" style="'+greeterStyle(c)+'" data-a="greeterPreview" data-v="'+c.id+'">'+MomnieGreeter.svg(c.id)+'<b>'+esc(c.name)+'</b><small>'+esc(off?'Paused · '+detail:detail)+'</small></button>';
+    }).join('')+'</div>';
+  }
+  A.greeterPreview=id=>{
+    const c=MomnieGreeter.cards.find(x=>x.id===id);if(!c)return;
+    sheet(()=>{const s=greeterSettings(),off=s[id+'.enabled']==='0',y=Number(greeterDate().slice(0,4));
+      return '<h2>'+esc(c.name)+'</h2><div class="b2-today mg-preview"><section class="b2-greeting mg-feature" style="'+greeterStyle(c)+'"><div class="small">SAMPLE DAY</div><div>Good morning, '+esc(ME)+'</div>'+greeterCardHTML(c)+'</section></div><p class="small muted">'+esc(c.rule)+'</p>'+
+      (id==='birthday'?'<p class="small muted">The actual card uses your existing animated balloons and personalized birthday greeting.</p>':'<button class="btn gray" data-a="greeterToggle" data-v="'+id+'">'+(off?'Enable for family':'Pause for family')+'</button>')+
+      (id==='anniversary'?'<button class="btn gray" data-a="greeterDateEdit" data-v="'+id+'">'+esc(s.anniversary?'Edit anniversary · '+s.anniversary:'Set anniversary date')+'</button>':['superbowl','masters'].includes(id)?[y,y+1].map(n=>'<button class="btn gray" data-a="greeterDateEdit" data-v="'+id+'|'+n+'">'+esc(n+' · '+(MomnieGreeter.sportsDate(id,n,s)||'Set date'))+'</button>').join(''):'');
+    });
+  };
+  A.greeterToggle=async id=>{if(!MomnieGreeter.cards.some(c=>c.id===id)||id==='birthday')return;const k=id+'.enabled',s=greeterSettings();await write({t:'Settings',row:{id:'app|greeter.'+k,value:s[k]==='0'?'1':'0'}});refresh();};
+  A.greeterDateEdit=key=>{
+    const [id,yr]=String(key).split('|'),y=Number(yr),s=greeterSettings();if(id!=='anniversary'&&(!['superbowl','masters'].includes(id)||!Number.isInteger(y)||y<2026||y>2100))return;
+    const k=id==='anniversary'?id:id+'.'+y;
+    const label=id==='anniversary'?'Wedding anniversary':id==='masters'?'Masters final-round Sunday':'Super Bowl game day';
+    const old=s[k]||(id==='anniversary'?'':MomnieGreeter.sportsDate(id,y,s));
+    form(label,[F('date',id==='anniversary'?'Anniversary date (repeats annually)':'Date for '+y,'date')],{date:old},async v=>{
+      need(!v.date||MomnieGreeter.valid(v.date),'Enter a valid date.');
+      need(id==='anniversary'||!v.date||v.date.slice(0,4)===String(y),'Choose a date in '+y+'.');
+      await write({t:'Settings',row:{id:'app|greeter.'+k,value:v.date||''}});refresh();
+    });
+  };
+  SETTINGS.splice(1,0,['greeterLibrary','spark','Greeter library','Holiday doodles and family celebrations']);
+  const greeterHomeOpen=A.homeOpen;A.homeOpen=k=>k==='greeterLibrary'&&typeof MomnieGreeter!=='undefined'?sheet(greeterLibrary):greeterHomeOpen(k);
+
   vFeed=()=>{
     const f=parseHTML(original.feed()),hero=f.querySelector('.hero'),fab=f.querySelector('.fabwrap');
 
@@ -512,7 +564,7 @@
         }}else remBody.append(c);}
     }
     // Conversation follow-ups live in Homa, not in a second outstanding-items list.
-    familyBirthdayGreeting(greeting);
+    greeterApply(greeting);
     out.append(greeting);if(todayOn('weather')&&weather.children.length)out.append(weather);
     if(remBody.children.length){rem.append(node('div','b2-heading','<h2>Reminders</h2>'),remBody);out.append(rem);}
     if(plan&&(todayOn('plan')||todayOn('work'))){const p=node('section','b2-section b2-todayplan');const ph=plan.querySelector('.ph');if(ph){const heading=node('div','b2-heading');const title=ph.querySelector('span');heading.innerHTML='<h2>'+esc(title?.textContent||'Today’s plan')+'</h2>'+action('planDay','Planner ›',plan.dataset.v);p.append(heading);ph.remove();}plan.classList.add('b2-surface');if(!todayOn('plan'))plan.replaceChildren();const me=personOf(ME);if(me&&todayOn('work')){const home=workWhere(me,TODAY)==='home',working=worksOn(me,TODAY);const work=node('div','b36-worktoday','<div class="grow"><b>'+ic('building',16)+' Today’s work location</b><small>'+(!working?'Not scheduled to work today':home?'Working from home':'Working in the office')+'</small></div>'+ (working?wfhHTML(me,TODAY,{home}):action('workDay','Set work day',me.id+'|'+TODAY)));plan.prepend(work);}p.append(plan);out.append(p);}

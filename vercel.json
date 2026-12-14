@@ -1,6 +1,6 @@
 {
   "framework": null,
-  "buildCommand": "mkdir -p dist && cp index.html manifest.json sw.js config.js beta-ui.js beta-ui.css homa2.js dist/ && cp -R icons fonts dist/",
+  "buildCommand": "mkdir -p dist && cp index.html manifest.json sw.js config.js greeter.js beta-ui.js beta-ui.css homa2.js dist/ && cp -R icons fonts dist/",
   "outputDirectory": "dist",
   "fluid": true,
   "functions": {
