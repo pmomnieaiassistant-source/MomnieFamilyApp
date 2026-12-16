@@ -717,7 +717,7 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.84 · Dec 16, 2026';
+const APP_VERSION = '17.85 · Dec 16, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Notepad', 'NoteEdits', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -4039,7 +4039,8 @@ const askComposer = (src, rows) => `<textarea data-askdraft rows="${rows || 4}" 
     <button class="btn sm" data-a="askSend" data-v="${esc(src)}" ${ASK_BUSY === 'new' ? 'disabled' : ''}>${ASK_BUSY === 'new' ? '<span class="loadspin sm"></span> Working…' : ic('spark', 16) + ' Send'}</button></div>`;
 /** Quick assistant: a clean box. The history, questions and what it did live on Home, Assistant. */
 let ASK_LAST = '';
-A.askOpen = () => { const src = ($('title') || {}).textContent || 'the app'; ASK_LAST = '';
+A.askOpen = () => { if (homa2UI()) return A.homaJobs(); return toast('Homa is off for this account.');
+  const src = ($('title') || {}).textContent || 'the app'; ASK_LAST = '';
   const d = sheet(() => { const q = ASK_LAST && byId('ai_requests', ASK_LAST);
     return `<div class="askhi">${ic('spark', 22)}<h2>How can I help today, ${esc(ME || 'there')}?</h2></div>` + askComposer(src, 4) +
       (q ? `<div class="askreply">${askChat(q, true)}</div>` : '') +
@@ -4419,7 +4420,8 @@ const aiOn = () => (byId('Settings', 'app|ai.on') || {}).value === '1';
 const aiUseFor = () => { const v = (byId('Settings', 'app|ai.use') || {}).value || 'Paul'; return v === 'none' ? [] : list(v); };
 let HOMA_CHAT_TESTING = true;
 const homaChatHidden = () => ME==='Shana'&&HOMA_CHAT_TESTING;
-const aiCanUse = () => !!(window.HOMA2&&HOMA2.family()) || (!homaChatHidden() && aiOn() && aiUseFor().includes(ME));
+// The earlier Homa is retired (17.85): Homa and the assistant buttons show only for people Homa 2.0 is on for.
+const aiCanUse = () => !!(window.HOMA2&&HOMA2.family()) || (homa2UI() && !homaChatHidden() && aiOn() && aiUseFor().includes(ME));
 // Current Homa mode is determined by authenticated backend configuration, not old request history.
 const homa2UI = () => !!(window.HOMA2 && (HOMA2.on() || HOMA2.family()));
 const homaSharedExpected = () => list((byId('Settings','app|homa2.family')||{}).value).includes(ME);
@@ -4474,7 +4476,7 @@ function homaBankHTML(){
  ((b.memoryTotal>b.memories.length||b.reminderTotal>b.reminders.length)?'<p class="small muted">Showing the first 150 matches per section. Search to narrow the list.</p>':'')+
  '<div class="small muted">Try in chat: “Homa, Clara’s boots are in the shed” or “Homa, Halloween party idea: a costume parade”.</div>';
 }
-A.homaMemoryReview=async()=>{if(!aiCanUse())return toast('Homa is not available for this account.');try{const r=await api('homa_bank_list',{query:''});HOMA_BANK_QUERY='';HOMA_BANK_DATA=r.bank;const d=sheet(homaBankHTML,'homa-bank-sheet');d.addEventListener('submit',async e=>{if(!e.target.matches('.homa-bank-search'))return;e.preventDefault();try{const q=d.querySelector('#homaBankSearch').value.trim(),r=await api('homa_bank_list',{query:q});HOMA_BANK_QUERY=q;HOMA_BANK_DATA=r.bank;if(d.open)d.innerHTML=xFor(d)+homaBankHTML();}catch(e){toast(e.message);}});}catch(e){toast(e.message);}};
+A.homaMemoryReview=async()=>{if(homa2UI())return A.homaMemoryAsk();return toast('Homa is off for this account.');if(!aiCanUse())return toast('Homa is not available for this account.');try{const r=await api('homa_bank_list',{query:''});HOMA_BANK_QUERY='';HOMA_BANK_DATA=r.bank;const d=sheet(homaBankHTML,'homa-bank-sheet');d.addEventListener('submit',async e=>{if(!e.target.matches('.homa-bank-search'))return;e.preventDefault();try{const q=d.querySelector('#homaBankSearch').value.trim(),r=await api('homa_bank_list',{query:q});HOMA_BANK_QUERY=q;HOMA_BANK_DATA=r.bank;if(d.open)d.innerHTML=xFor(d)+homaBankHTML();}catch(e){toast(e.message);}});}catch(e){toast(e.message);}};
 async function homaBankChange(op,id,el,due){const d=el.closest('dialog');el.disabled=true;try{const r=await api('homa_bank_change',{operation:op,id,due,query:HOMA_BANK_QUERY});HOMA_BANK_DATA=r.bank;if(d&&d.open)d.innerHTML=xFor(d)+homaBankHTML();toast(op==='forget'?'Memory retired':op==='cancel'?'Reminder cancelled':'Reminder rescheduled');}catch(e){toast(e.message);}finally{el.disabled=false;}}
 A.homaBankForget=(id,el)=>{if(confirm('Retire this shared household memory? Its original chat message remains.'))homaBankChange('forget',id,el);};
 A.homaBankCancel=(id,el)=>{if(confirm('Cancel this future chat reminder?'))homaBankChange('cancel',id,el);};

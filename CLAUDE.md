@@ -14,6 +14,8 @@
 
 **Homa 2.0 (Paul's call, Dec 10 2026, script 4.00, app 17.59):** Homa 2.0 is a Claude Managed Agent. The app talks to a bridge on Vercel (`api/homa/*`, code in `lib/homa2/*`), and the agent reaches household data only through the signed gateway in `apps-script/HomaGateway.gs`. It is **Paul only**.
 
+**The earlier Homa is retired (Paul's call, Dec 16 2026, script 4.13, app 17.85: "phase out the old Homa"):** its chat, questions, research jobs, memory bank, reminders, pilot tests and hourly conversation review are off for everyone (`homa2LegacyBlocked_` in `HomaGateway.gs` refuses its actions; `homaJobWorker` only deletes its own trigger). Paul chose to keep the Today summary card, public event dates, tradition questions and Homa's notes in the Feed, plus "Fill it in" on new forms. Its code stays in place because Homa 2.0 reuses its validation, read rules and tools; rollback is reverting the 4.13 change.
+
 **Homa 2.0 saves changes (Paul's call, Dec 10 2026, script 4.02, app 17.63: "turn Homa on to write capabilities", "Homa saves everything"):** Homa saves what Paul asks for without an Apply tap, through the fixed change tools (`add_record`, `change_*`, `complete_task`, `undo_change`), which reuse the earlier Homa's validation and commit code. Each save can be undone for 6 hours. Rules:
 - saving needs Settings `app|homa2.on` and `app|homa2.write` both naming the person (now `Paul`); clearing `app|homa2.write` turns saving off. Keep Shana off until Paul asks;
 - the test vault (scope `eval`) is always a dry run; live evaluations must never save;
@@ -23,7 +25,7 @@
 - Homa changes school runs and activity rides for given days with `change_rides` (Overrides rows, with Undo; script 4.10);
 - never add Settings, messages or payments to Homa's tools, and never let it read `PrivateMessages`. Ask Paul before widening the list.
 
-Blank `app|homa2.on` turns Homa 2.0 off, and Paul gets the earlier Homa back at his next sync. `HOMA2_DISABLED=1` in Vercel stops the bridge. While it is on, the earlier Homa's AI paths for Paul are paused (chat answers, the hourly review, background jobs, the managed pilot). Tests: `node tests/homa2-gateway.test.cjs` and `node tests/homa2-bridge.test.cjs` (offline); `tests/homa2-live-eval.cjs` runs the live assignments with a test token. Details in `docs/HOMA-2.md`.
+Blank `app|homa2.on` turns Paul's own Homa 2.0 off (there is no earlier Homa to fall back to). `HOMA2_DISABLED=1` in Vercel stops the bridge. Tests: `node tests/homa2-gateway.test.cjs` and `node tests/homa2-bridge.test.cjs` (offline); `tests/homa2-live-eval.cjs` runs the live assignments with a test token. Details in `docs/HOMA-2.md`.
 
 **Shared family chat (Paul's call, Dec 10 2026, script 4.07, app 17.72):** Settings `app|homa2.family` (blank until Paul turns it on) gives the listed parents one Paul, Shana & Homa chat on the center tab, run by Homa 2.0 through `/api/homa/family` and the gateway's `family_*` ops. Rules: it starts a new thread (`since` in Script property `HOMA2_FAMILY`) and never exposes Paul's earlier Homa transcript; private mode never reaches Homa; each message gets at most one Homa turn; tool calls run as the sender, so saving follows `app|homa2.write` (now `Paul, Shana`, Paul's change); tagging kids never notifies or authorizes; only the gateway writes Homa's rows. Since script 4.09 the server also refuses a chat message whose sender is not the person signed in, and only the author can change a message's text, because Homa acts as the sender. Details in `docs/HOMA-2.md`.
 

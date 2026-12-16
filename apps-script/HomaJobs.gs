@@ -7,6 +7,7 @@ function homaJobEligible_(text){
 }
 function homaJobActive_(j){return j&&['queued','running'].indexOf(j.status)>=0;}
 function homaJobEnsureTrigger_(){
+  return;   // the earlier Homa's job worker is retired (script 4.13); never recreate its trigger
   if(!ScriptApp.getProjectTriggers().some(function(t){return t.getHandlerFunction()==='homaJobWorker';}))ScriptApp.newTrigger('homaJobWorker').timeBased().everyMinutes(1).create();
 }
 function homaJobAuthorized_(me){return !homaChatHidden_(me)&&setting_('app|ai.on','')==='1'&&aiUseFor_().indexOf(me)>=0;}
@@ -206,6 +207,10 @@ function homaJobSettle_(job,plan){
   }finally{lock.releaseLock();}
 }
 function homaJobWorker(){
+  // Retired with the earlier Homa (script 4.13): removes its own every-minute trigger and does nothing else.
+  try{ScriptApp.getProjectTriggers().forEach(function(t){if(t.getHandlerFunction()==='homaJobWorker')ScriptApp.deleteTrigger(t);});}catch(e){console.error('Could not remove the retired Homa job trigger.');}
+}
+function homaJobWorkerRetired_(){
   _cache={};_dirty={};
   if(typeof homa2On_==='function'&&(homa2On_('Paul')||homa2FamilyOn_()))return;   // Homa 2.0 testing: the earlier Homa's background jobs and pilot tests are paused (HomaGateway.gs)
   try{homaManagedCleanup_();}catch(e){console.error('Managed cleanup deferred.');}

@@ -314,18 +314,20 @@ const fails = async (op, input, re, m) => { let e = null; try { await call(op, i
   S.reset(); S.ctx.__sheets.Settings.v.forEach(r => { if (r[0] === 'app|homa2.on') r[1] = ''; });
   ok(S.ctx.homa2ClientConfig_('Paul') !== null, 'the switch is cached for a minute');
   delete S.ctx.__cache['homa2|on'];
-  ok(S.ctx.homa2ClientConfig_('Paul') === null && S.ctx.homa2LegacyBlocked_({ action: 'ai_answer' }, 'Paul') === false, 'off: no configuration, and the earlier Homa works again');
+  ok(S.ctx.homa2ClientConfig_('Paul') === null && S.ctx.homa2LegacyBlocked_({ action: 'ai_answer' }, 'Paul') === true, 'off: no configuration, and the earlier Homa stays retired (4.13)');
   S.ctx.__sheets.Settings.v.forEach(r => { if (r[0] === 'app|homa2.on') r[1] = 'Paul'; });
   delete S.ctx.__cache['homa2|on']; S.reset();
 
-  // 8. Earlier Homa paths are paused for Paul while Homa 2.0 is on.
+  // 8. The earlier Homa is retired for everyone (4.13).
   const L = (a, src, who) => S.ctx.homa2LegacyBlocked_({ action: a, source: src }, who || 'Paul');
   ok(['ai_answer', 'ai_after', 'homa_enqueue', 'homa_offer', 'ai_convo', 'ai_all'].every(a => L(a) === true), 'the earlier Homa\'s actions are blocked for Paul');
   ok(L('ai_do', 'chat') === true && L('ai_do', 'New to-do') === false, 'only the form helpers that save nothing stay available');
-  ok(L('ai_answer', '', 'Shana') === false, 'Shana is not affected by Paul\'s switch (her Homa is hidden by testing mode)');
+  ok(L('ai_answer', '', 'Shana') === true && L('homa_enqueue', '', 'Kids') === true, 'the earlier Homa is retired for everyone, not only Paul');
+  ok(['homa_job_receipt', 'homa_cancel', 'homa_thread_title', 'homa_bank_list', 'homa_bank_change', 'homa_managed_test', 'homa_managed_start'].every(a => L(a, '', 'Shana') === true), 'its jobs, memory bank and pilot calls are refused');
+  ok(L('ai_event', '', 'Shana') === false && L('sync', '', 'Shana') === false && L('ai_do', 'New activity', 'Shana') === false, 'Fill it in and ordinary app actions still work');
   const w1 = S.writes().length, f1 = S.fetches().length;
   S.ctx.homaJobWorker();
-  ok(S.writes().length === w1 && S.fetches().length === f1, 'the earlier Homa\'s minute worker does nothing while Homa 2.0 is on');
+  ok(S.writes().length === w1 && S.fetches().length === f1, 'the retired minute worker writes and fetches nothing');
 
   // 9. Test-run (eval) tokens need a fresh one-time code written to the Sheet by someone with access.
   const code = crypto.randomBytes(18).toString('base64url');
