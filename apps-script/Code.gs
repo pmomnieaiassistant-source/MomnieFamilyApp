@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 4.12 (2026-12-11)
+ * Version 4.13 (2026-12-16)
+ *   4.13: The earlier Homa (before 2.0) is retired: its chat, questions, research jobs, memory bank, pilot tests, reminders and hourly conversation review are off. Kept: Feed notes, Today cards, tradition questions, public dates and "Fill it in" on new forms.
  *   4.12: Email to Homa (HomaInbox.gs): mail to the Homa inbox address from a listed parent, checked by Gmail, becomes an @Homa request in the shared chat. Off until app|homa.inboxFrom is set and homaInboxSetup has run once.
  *   4.11: Password sign-in like The Press (Accounts.gs): Supabase email and password accounts, invitations and resets from the family Gmail. Off until SUPABASE_URL and SUPABASE_KEY are set; personal links keep working until LINKS_OFF.
  *   4.10: Homa deletes with Undo (a big delete still waits for a parent's Approve) and changes school runs and activity rides for given days (HomaGateway.gs).
@@ -549,10 +550,8 @@ function doPost(e) {
     catch (_) { return json_({ok:false,error:'The public tradition date check could not finish.'}); }
   }
   if(homaChatHidden_(me)&&['ai_do','ai_answer','ai_event','homa_enqueue','homa_cancel','homa_offer'].indexOf(b.action)>=0)return json_({ok:false,error:'Homa chat is temporarily unavailable.'});
-  if(homa2LegacyBlocked_(b,me))return json_({ok:false,error:'Homa 2.0 testing is on, so the earlier Homa is paused for you. Talk to Homa in the Homa conversation.'});
-  homaManagedIdsOnce_();
+  if(homa2LegacyBlocked_(b,me))return json_({ok:false,retired:true,error:'The earlier Homa is retired. Talk to Homa in the chat.'});
   if (b.action === 'homa_managed_test') return json_(homaManagedConnectionTest_(me));
-  if ((b.action==='boot'||b.action==='sync')&&me==='Paul'&&!homa2On_(me)&&!PropertiesService.getScriptProperties().getProperty('HOMA_MANAGED_AUTOTEST_STARTED')){homaManagedKick_(me);if(get_('homa_jobs',HOMA_PUBLIC_TEST_))PropertiesService.getScriptProperties().setProperty('HOMA_MANAGED_AUTOTEST_STARTED','1');}
   delete b._homaJob; delete b._homaPhotoEvidence; delete b._homaTriage; // Only the worker can supply a checkpoint, lease or verified image extraction.
   seenMark_(me);
   if (b.action === 'ping') return json_({ ok: true, me: me, tables: {}, seen: seenAll_() });
@@ -1470,9 +1469,6 @@ function jobs_(fromTrigger) {
   if (dow === 'Sun' && hour >= 10 && once_('weekcard', t)) weekCard_(t);
   if (t.slice(8) === '01' && once_('monthcard', t)) monthCard_(t);
   if (!fromTrigger) return;
-  try{if(homaReminderTick_(t,hour)){cachePut_('tb|ai_requests',out_('ai_requests'),TB_TTL);}}catch(e){console.error('Homa reminder delivery deferred.');}
-  // The hourly owner trigger can initialize the public test even when the app is closed.
-  try{if(!get_('homa_jobs',HOMA_PUBLIC_TEST_)||homaManagedTestDone_(HOMA_PUBLIC_TEST_)&&!get_('homa_jobs',HOMA_PRIVATE_TEST_)){homaManagedStartTests_('Paul',false);if(_dirty.ai_requests)homaJobFlush_();}}catch(e){console.error('Hosted Homa initialization deferred.');}
   flushQueues_();
   if (setting_('app|ai.on', '') === '1') aiReview_(t, hour);   // hourly tick only: never slows down opening the app
   if (hour >= 7 && once_('digest', t)) digest_(t);
@@ -1801,7 +1797,6 @@ function aiReview_(t, hour) {
   if (hour >= 2 && hour < 5) return;   // quiet from 2 AM to 5 AM; the window is fixed, there is no setting for it
   if (minsSince_('job|ai_review_at') >= gap) { stamp_('job|ai_review_at'); aiSafe_(t); aiCardsSafe_(t, hour); }
   aiTradSafe_(t, false);   // adds a tradition the moment a yes has been given (no Claude call)
-  if (setting_('app|ai.convo', '1') === '1' && !homa2On_('Paul') && !homa2FamilyOn_()) { aiConvoSafe_(t, false); try { homaMemoryReview_(); homaFollowUp_(t, hour); homaOpsReview_(t,hour); } catch (e) { console.error(e); } }   // hourly conversation review; quiet follow-ups
   if (minsSince_('job|ai_tidy_at') >= gap) { stamp_('job|ai_tidy_at'); aiTidySafe_(t); }
   if (minsSince_('job|ai_feed_at') >= gap) { stamp_('job|ai_feed_at'); aiFeedSafe_(t); }
   if (minsSince_('job|ai_trad_at') >= gap) { stamp_('job|ai_trad_at'); aiTradSafe_(t, true); }

@@ -72,12 +72,14 @@ function homa2ClientConfig_(me) {
     return { on: true, url: url, token: homa2Token_(me, 'main', false), exp: Date.now() + HOMA2_TOKEN_MS_ };
   } catch (e) { return { on: false, error: 'Homa 2.0 is not configured on the server yet.' }; }
 }
-/** While Homa 2.0 is on for someone, the earlier Homa paths that act for them are paused (read-only testing). */
+/** The earlier Homa (before 2.0) is retired for everyone (Paul's call, Dec 16 2026, script 4.13). Its chat, questions,
+ *  research jobs, memory bank and pilot calls are refused; Homa 2.0 does this work through the gateway.
+ *  Kept: "Fill it in" on new forms (saves nothing until Save), the Feed notes, Today cards, tradition questions and public dates. */
+var HOMA_LEGACY_ACTIONS_ = ['ai_answer', 'ai_after', 'homa_enqueue', 'homa_offer', 'ai_convo', 'ai_all', 'homa_job_receipt', 'homa_cancel',
+  'homa_thread_title', 'homa_bank_list', 'homa_bank_change', 'homa_managed_test', 'homa_managed_status', 'homa_managed_start', 'homa_managed_toggle'];
 function homa2LegacyBlocked_(b, me) {
-  if (!homa2On_(me) && !homa2FamilyOn_(me)) return false;
   var a = String(b.action || '');
-  if (['ai_answer', 'ai_after', 'homa_enqueue', 'homa_offer', 'ai_convo', 'ai_all'].indexOf(a) >= 0) return true;
-  // "Fill it in" on a new to-do, activity or caretaker request saves nothing until the person taps Save, so it stays.
+  if (HOMA_LEGACY_ACTIONS_.indexOf(a) >= 0) return true;
   if (a === 'ai_do') return ['New to-do', 'New activity', 'New caretaker request'].indexOf(String(b.source || '')) < 0;
   return false;
 }

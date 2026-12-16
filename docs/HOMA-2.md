@@ -57,7 +57,7 @@ Saving chat history, session data and Homa's own memory is allowed; those live w
 
 - One change: Undo on the card (6 hours), or fix it by hand.
 - Saving off: clear Settings `app|homa2.write`.
-- Homa 2.0 off: clear `app|homa2.on` (Paul gets the earlier Homa back at his next sync), or set `HOMA2_DISABLED=1` in Vercel.
+- Homa 2.0 off: clear `app|homa2.on`, or set `HOMA2_DISABLED=1` in Vercel. The earlier Homa is retired (script 4.13), so nothing takes its place.
 - Every save is in the Activity log as a `homa_edit` by Assistant.
 
 ## Privacy
@@ -101,9 +101,9 @@ A reply that comes right after Homa's message (within two hours) is always answe
 
 Notifications: a tag of Shana in a message notifies her under the tag-only rules. Kids can be tagged to say who a message is about; that never notifies them, assigns them anything or permits a change. Homa's reply notifies the person who asked only when the turn took over 45 seconds, and others only if Homa tags them.
 
-While `app|homa2.family` names someone, the earlier Homa's hourly review and background jobs are paused for everyone. Admin actions `family_state` and `family_eval` (test token only) show the queue and run the triage and family agent on a sample message in the test vault, which never saves.
+The earlier Homa's hourly review and background jobs are retired (script 4.13). Admin actions `family_state` and `family_eval` (test token only) show the queue and run the triage and family agent on a sample message in the test vault, which never saves.
 
-Turning it off: clear `app|homa2.family`. Within a minute the app returns to the earlier screens. Homa's shared replies stay in `Messages`, and Paul's earlier Homa 2.0 history is untouched.
+Turning it off: clear `app|homa2.family`. Within a minute the shared chat goes back to a Paul and Shana chat without Homa. Homa's shared replies stay in `Messages`, and Paul's earlier Homa 2.0 history is untouched.
 
 ## Configuration
 
@@ -120,7 +120,7 @@ After the key is in Vercel, setup runs once through the admin endpoint (it creat
 
 ## Turning it off (rollback)
 
-1. Clear `app|homa2.on` in the Settings tab. Within a minute Apps Script stops issuing tokens; at Paul's next sync the Homa tab shows the earlier Homa again, and the earlier Homa's actions work again.
+1. Clear `app|homa2.on` in the Settings tab. Within a minute Apps Script stops issuing tokens; at Paul's next sync Homa is off for him. The earlier Homa is retired (script 4.13); to bring it back, revert that change.
 2. For an immediate stop of the bridge, set `HOMA2_DISABLED=1` in Vercel and redeploy (or use Vercel's instant rollback).
 3. The code can stay deployed while off: nothing runs unless the switch names someone.
 
