@@ -10,6 +10,7 @@
 //   fingerprint  hash of every household tab, to prove nothing changed
 //   family_eval  one family-chat message through the triage and the family agent, in a test conversation (dry runs only)
 //   family_state the family chat queue (on/off, thread start, open turn); reads only
+//   memory_files which files are in Homa's memory (store: 'family' or 'main'), with lines matching `grep`; reads only
 const { handler, readJson, send } = require('../../lib/homa2/http');
 const { HttpError, MODEL } = require('../../lib/homa2/config');
 const { anthropic } = require('../../lib/homa2/anthropic');
@@ -26,6 +27,21 @@ const trim = (s, n) => { s = typeof s === 'string' ? s : JSON.stringify(s); retu
 
 const actions = {
   async setup() { return agent.setup(); },
+
+  async memory_files(b) {
+    const c = anthropic(), ids = b.store === 'main' ? await agent.resources() : await agent.familyResources(), out = [];
+    const term = String(b.grep || '').trim().toLowerCase().slice(0, 80);
+    for await (const m of c.beta.memoryStores.memories.list(ids.memory, { depth: 5, view: 'basic' })) {
+      if (m.type !== 'memory') continue;
+      const f = { path: m.path, bytes: m.content_size_bytes, updated: m.updated_at };
+      if (term) {
+        const full = await c.beta.memoryStores.memories.retrieve(m.id, { memory_store_id: ids.memory, view: 'full' });
+        f.matches = String(full.content || '').split('\n').filter(l => l.toLowerCase().includes(term)).slice(0, 10).map(l => trim(l, 300));
+      }
+      out.push(f);
+    }
+    return { store: b.store === 'main' ? 'main' : 'family', files: out };
+  },
 
   async health() {
     const out = { key: true };

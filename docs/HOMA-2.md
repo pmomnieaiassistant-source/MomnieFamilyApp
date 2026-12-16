@@ -71,6 +71,7 @@ Saving chat history, session data and Homa's own memory is allowed; those live w
 
 - One continuing session per person. When the agent's instructions or tools change, the next message starts a new session with a hand-off (the last ten messages) and the same memory. History pages back through earlier sessions.
 - Homa's long-term memory is a memory store (`homa-memory`) mounted into its session: `people.md`, `preferences.md`, `open-items.md`, `decisions.md`, `topics/`, `journal.md`, and `earlier-homa.md` (what the earlier Homa had learned, imported once). Test conversations use a separate store (`homa-memory-eval`).
+- Remembering on its own (Paul's call, Dec 16 2026, app 17.83): when someone tells Homa a lasting fact (who someone is, such as the cleaners' names; how things work at home; a preference or decision), it writes it to memory in the same turn and confirms in a line. It does not ask where to save it: memory is its own notebook and nobody sees it in the app. It adds an app record too only when asked or when the fact is plainly a record (an event, a task, a contact with a phone or email). The family chat's memory (`homa-family-memory`) adds `people.md` and `household.md`. The admin action `memory_files` lists the files (and lines matching a word), read-only.
 - When a conversation gets long, the agent condenses the older part on its own; the app shows a short note when that happens.
 
 ## Spending limit
