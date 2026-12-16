@@ -589,6 +589,14 @@ const sid = () => A.sessions.filter(s => s.metadata.homa_scope === 'main' && !s.
 
   for (const x of A.sessions) A.closeStreams(x.id);          // background watchers still following a turn hand over (and fail fast offline)
   await Promise.allSettled(waits);
+  { // Shared-chat memory readable by Paul's own Homa, never the other way (Paul's call, Dec 16 2026)
+    const fsx = require('fs'), px = require('path'), rd = f => fsx.readFileSync(px.join(__dirname, '..', 'lib', 'homa2', f), 'utf8');
+    const sess = rd('session.js'), fam = rd('family.js');
+    ok(/memory_store_id: f\.memory, access: 'read_only'/.test(sess), "Paul's Homa mounts the family memory read-only");
+    ok(!/familyResources[\s\S]{0,200}read_write/.test(sess.slice(sess.indexOf('async function familyMount'))), 'the family mount is never writable');
+    ok(/catch \(e\) \{ return \[\]; \}/.test(sess), 'no family chat set up: nothing extra is mounted');
+    ok((fam.match(/memory_store_id/g) || []).length === 1 && /memory_store_id: ids\.memory/.test(fam) && !/resources\(\)/.test(fam), "the family agent mounts only its own memory, never Paul's");
+  }
   console.log(n + ' Homa 2.0 bridge checks passed');
   process.exit(0);
 })().catch(e => { console.error(e); process.exit(1); });
