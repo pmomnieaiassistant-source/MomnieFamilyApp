@@ -25,22 +25,26 @@ const { FAMILY_MEMORY_INSTRUCTIONS } = require('../../lib/homa2/prompt');
 
 const trim = (s, n) => { s = typeof s === 'string' ? s : JSON.stringify(s); return s && s.length > n ? s.slice(0, n) + '…(' + s.length + ' chars)' : s; };
 
+async function memoryFiles(b) {
+  const c = anthropic(), ids = b.store === 'main' ? await agent.resources() : await agent.familyResources(), out = [];
+  const term = String(b.grep || '').trim().toLowerCase().slice(0, 80);
+  for await (const m of c.beta.memoryStores.memories.list(ids.memory)) {
+    if (m.type !== 'memory') continue;
+    const f = { path: m.path, bytes: m.content_size_bytes, updated: m.updated_at };
+    if (term) {
+      const full = await c.beta.memoryStores.memories.retrieve(m.id, { memory_store_id: ids.memory, view: 'full' });
+      f.matches = String(full.content || '').split('\n').filter(l => l.toLowerCase().includes(term)).slice(0, 10).map(l => trim(l, 300));
+    }
+    out.push(f);
+  }
+  return { store: b.store === 'main' ? 'main' : 'family', files: out };
+}
+
 const actions = {
   async setup() { return agent.setup(); },
 
   async memory_files(b) {
-    const c = anthropic(), ids = b.store === 'main' ? await agent.resources() : await agent.familyResources(), out = [];
-    const term = String(b.grep || '').trim().toLowerCase().slice(0, 80);
-    for await (const m of c.beta.memoryStores.memories.list(ids.memory, { depth: 5, view: 'basic' })) {
-      if (m.type !== 'memory') continue;
-      const f = { path: m.path, bytes: m.content_size_bytes, updated: m.updated_at };
-      if (term) {
-        const full = await c.beta.memoryStores.memories.retrieve(m.id, { memory_store_id: ids.memory, view: 'full' });
-        f.matches = String(full.content || '').split('\n').filter(l => l.toLowerCase().includes(term)).slice(0, 10).map(l => trim(l, 300));
-      }
-      out.push(f);
-    }
-    return { store: b.store === 'main' ? 'main' : 'family', files: out };
+    try { return await memoryFiles(b); } catch (e) { return { error: trim(String(e && e.message || e), 400) }; }
   },
 
   async health() {
