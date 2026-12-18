@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 4.13 (2026-12-16)
+ * Version 4.14 (2026-12-18)
+ *   4.14: Allowance (Allowance.gs): kids' bank accounts with money in and out, transfers, recurring allowances and interest rules, paid by the hourly tick. Parents only; Homa cannot read or change them.
  *   4.13: The earlier Homa (before 2.0) is retired: its chat, questions, research jobs, memory bank, pilot tests, reminders and hourly conversation review are off. Kept: Feed notes, Today cards, tradition questions, public dates and "Fill it in" on new forms.
  *   4.12: Email to Homa (HomaInbox.gs): mail to the Homa inbox address from a listed parent, checked by Gmail, becomes an @Homa request in the shared chat. Off until app|homa.inboxFrom is set and homaInboxSetup has run once.
  *   4.11: Password sign-in like The Press (Accounts.gs): Supabase email and password accounts, invitations and resets from the family Gmail. Off until SUPABASE_URL and SUPABASE_KEY are set; personal links keep working until LINKS_OFF.
@@ -164,6 +165,9 @@ var T = {
   Childcare: 'id,date,start,end,task,place,kids,roster,notes,asks,confirmedId,payTodoId,paidAmount,paidOn,createdBy',
   Birthdays: 'id,name,date,notes,personTable,personId',
   Lists: 'id,time,by,title,items',
+  BankAccounts: 'id,name,owner,notes,closed,created,createdBy',   // 4.14 Allowance (Allowance.gs): kids' accounts; a balance is the sum of its BankTxns
+  BankTxns: 'id,account,date,amount,kind,note,by,time,rule',   // kind deposit / withdraw / transfer / allowance / interest; amount signed dollars; rule: the rule that paid it (or the other half of a transfer)
+  BankRules: 'id,account,kind,amount,rate,min,basis,every,day,start,next,last,active,note,created,createdBy',   // kind allowance (amount) or interest (rate % when the balance is more than min; basis all or above)
   Vacations: 'id,name,where,from,to,people,notes',
   Camps: 'id,name,kids,from,to,days,start,end,cost,costPer,location,description,link,status,notes,addedBy,created,signup,deposit,depositDue,balance,balanceDue,kind,campId',   // kind camp = the directory entry (details); kind session = a booking of that camp (campId, kids, from/to, payments)   // signup: sign-up date; deposit/balance: amounts due on depositDue/balanceDue (each becomes a to-do and shows on the Planner)   // school-break camps; days like "Mon, Tue"; costPer total, week or day; status idea or booked
   Households: 'id,style,addressee,family,together,formal,superformal,street,street2,city,state,zip,country,company,tags,notes,confirmedOn,askedOn,updatedOn,anniversary',   // contacts by address; style picks the envelope name (family / together / formal / superformal / custom = addressee). Never sent to the assistant.
@@ -660,6 +664,13 @@ function boot_(b, me) {
 
 function route_(b, me) {
   switch (b.action) {
+    case 'money_account': return moneyAccountSave_(b, me);   // 4.14 Allowance (Allowance.gs)
+    case 'money_account_delete': return moneyAccountDelete_(b);
+    case 'money_move': return moneyMove_(b, me);
+    case 'money_transfer': return moneyTransfer_(b, me);
+    case 'money_txn_delete': return moneyTxnDelete_(b);
+    case 'money_rule': return moneyRuleSave_(b, me);
+    case 'money_rule_delete': return moneyRuleDelete_(b);
     case 'homa_bank_list': return homaBankList_(b,me);
     case 'homa_bank_change': return homaBankChange_(b,me);
     case 'homa_chat_testing': return homaChatTestToggle_(b,me);
@@ -806,6 +817,7 @@ function write_(b, me) {
   mailDateRows_(b.ops);
   (b.ops || []).forEach(function (op) {
     if (!T[op.t] || homaInternalTable_(op.t)) throw new Error('Unknown or restricted table ' + op.t);
+    if (moneyTable_(op.t)) throw new Error('Allowance changes go through the Allowance page.');   // 4.14: amounts are checked in Allowance.gs
     // Only Homa writes Homa's messages (the gateway, HomaGateway.gs): the app cannot post or edit as Homa (4.07).
     if (op.t === 'Messages' && ((op.row && (op.row.from === 'Homa' || op.row.kind === 'homa')) || (op.row && homaFamilyRow_(get_('Messages', op.row.id))))) throw new Error('Only Homa can post as Homa.');
     // A message is always from the person signed in (4.09): new rows cannot name another sender, an existing row keeps its
@@ -1469,6 +1481,7 @@ function jobs_(fromTrigger) {
   if (dow === 'Sun' && hour >= 10 && once_('weekcard', t)) weekCard_(t);
   if (t.slice(8) === '01' && once_('monthcard', t)) monthCard_(t);
   if (!fromTrigger) return;
+  try { moneyRun_(t); } catch (e) { console.error('Allowance rules deferred: ' + e.message); }   // 4.14: allowances and interest due today
   flushQueues_();
   if (setting_('app|ai.on', '') === '1') aiReview_(t, hour);   // hourly tick only: never slows down opening the app
   if (hour >= 7 && once_('digest', t)) digest_(t);
