@@ -89,6 +89,7 @@
   .check { flex:0 0 auto; width:26px; height:26px; border-radius:50%; border:2px solid var(--muted); background:none; color:#fff; font-size:14px; font-weight:800; padding:0; }
   .check.on { border:0; background:var(--grad); } .check.sq { border-radius:7px; }
   .done .ti, .done .payee { text-decoration:line-through; color:var(--muted); }
+  .money-big { font-size:34px; font-weight:800; margin:2px 0 8px; } .money-bal { font-variant-numeric:tabular-nums; } .money-in { color:#2e9e4f; font-variant-numeric:tabular-nums; } .money-out { color:var(--text); font-variant-numeric:tabular-nums; } .money-tx { padding-left:0; padding-right:0; }
   .li { display:flex; gap:12px; align-items:center; padding:12px 16px; border-bottom:.5px solid var(--line); } .li .ti { font-weight:700; } .chev { color:var(--muted); font-size:20px; }
   .dcard { transition:transform .15s; }
   /* recipes feed (Meals > Recipes) */
@@ -717,9 +718,9 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.85 · Dec 16, 2026';
+const APP_VERSION = '17.86 · Dec 18, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
-  'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Notepad', 'NoteEdits', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
+  'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Notepad', 'NoteEdits', 'BankAccounts', 'BankTxns', 'BankRules', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
 // Muted person colors (Outlook-style): Clara pink, Conrad green, Charlie blue, Shana purple, Paul grey.
 const PCOL = { Clara: '#c8578f', Conrad: '#3d9a62', Charlie: '#3a7fd5', Shana: '#8b62c7', Paul: '#6b7280' }, PCOL_X = ['#b07a3c', '#3e9aa6', '#a65f5f'];
@@ -4779,7 +4780,7 @@ const SETTINGS = [['Caretakers', 'care', 'Caretakers', 'Boston and Cape rosters,
   ['Groceries', 'cart', 'Grocery library', 'Saved items with brands and notes'], ['TodoTypes', 'tag', 'To-do types', 'Types and who they go to by default'], ['memories', 'quote', 'Quotes and memories', 'The morning splash screen'],
   ['hiddencal', 'x', 'Hidden calendar entries', 'Calendar items you hid from the planner'], ['places', 'pin', 'Known locations', 'Home, work, school… for "last seen at"'], ['settings', 'bell', 'Notifications and Feed', 'Push alerts, bundling, quiet hours, what shows in your Feed'], ['device', 'phone', 'This phone', 'Your personal link and sign-in']];
 // Muted section colors for the Home icons.
-const HC = { gift: '#b0567a', users: '#5b6fa8', school: '#4a7fb5', activity: '#3d9a62', house: '#b07a3c', book: '#a65f5f', gear: '#6b7280', care: '#3e9aa6', cake: '#c8578f', sun: '#c28a2c', briefcase: '#5b6fa8', mail: '#b0567a', weather: '#4f8fbf', cart: '#8a7a3d', tag: '#7a6aa8', quote: '#9a6b8a', bell: '#b08a4f', phone: '#64748b' };
+const HC = { wallet: '#3d9a62', gift: '#b0567a', users: '#5b6fa8', school: '#4a7fb5', activity: '#3d9a62', house: '#b07a3c', book: '#a65f5f', gear: '#6b7280', care: '#3e9aa6', cake: '#c8578f', sun: '#c28a2c', briefcase: '#5b6fa8', mail: '#b0567a', weather: '#4f8fbf', cart: '#8a7a3d', tag: '#7a6aa8', quote: '#9a6b8a', bell: '#b08a4f', phone: '#64748b' };
 const hrow = (a, v, icon, l, sub) => `<div class="li" data-a="${a}" data-v="${v}"><div class="hicon" style="--hc:${HC[icon] || 'var(--accent)'}">${ic(icon)}</div><div class="grow"><div class="ti">${l}</div>${sub ? `<div class="small muted">${sub}</div>` : ''}</div><span class="chev">›</span></div>`;
 /** What the Home row says: what is on now, or what is next. */
 function annSub() {
@@ -4803,6 +4804,7 @@ function vHome() {
     hrow('homeOpen', 'contacts', 'users', 'Contacts', S.Households.length ? `${S.Households.length} households · ${S.Contacts.length} people` : 'Addresses, birthdays and kids, by household') +
     hrow('homeOpen', 'vacations', 'sun', 'Vacations', (() => { const v = S.Vacations.filter(x => (x.to || x.from) >= TODAY).sort((a, b) => a.from.localeCompare(b.from))[0]; return v ? (v.from <= TODAY ? 'Away now: ' : 'Next: ') + vacPlace(v) + ', ' + fmtDate(v.from) : 'Time away: usual plans pause'; })()) +
     hrow('notepadOpen', '', 'note', 'Notepad', S.Notepad.length ? S.Notepad.length + ' note' + (S.Notepad.length === 1 ? '' : 's') + ' · last ' + esc(fmtDay((S.Notepad.slice().sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')))[0].updated || '').slice(0, 10))) : 'Quick notes, ideas and Homa’s research') +
+    hrow('moneyOpen', '', 'wallet', 'Allowance', moneySub()) +
     hrow('homeOpen', 'lists', 'check', 'Lists', S.Lists.length ? S.Lists.filter(r => listDone(r) < listCount(r)).length + ' open of ' + S.Lists.length : 'Checklists to share and tick off') +
     hrow('homeOpen', 'annuals', 'sun', 'Annual traditions', annSub()) +
     hrow('homeOpen', 'houses', 'house', 'House', 'Info and upkeep · ' + houses) +
@@ -4914,6 +4916,102 @@ A.noteSave = async (v, el) => { const d = el.closest('dialog'), title = d.queryS
   const row = cur ? { id, title: t, date, body, updatedBy: ME, updated: now } : { id, title: t, date, body, createdBy: ME, created: now, updatedBy: ME, updated: now, source: '' };
   await write([{ t: 'Notepad', row }, { t: 'NoteEdits', row: { id: nid(), note: id, time: now, who: ME, what } }]); NOTE = null; d.close(); toast('Saved'); refresh(); };
 A.noteDel = async (v, el) => { if (!NOTE || !NOTE.id || !confirm('Delete this note for both of you?')) return; await write([{ t: 'Notepad', del: NOTE.id }].concat(S.NoteEdits.filter(e => e.note === NOTE.id).map(e => ({ t: 'NoteEdits', del: e.id })))); NOTE = null; el.closest('dialog').close(); toast('Deleted'); refresh(); };
+// ---------- Allowance (17.86, Paul's call): kids' bank accounts, money in and out, allowances and interest rules. ----------
+// The server (Allowance.gs) checks every amount and pays the rules each hour; the app only shows the ledger and sends requests.
+const mCents = v => { const s = String(v == null ? '' : v).replace(/[$,\s]/g, ''); if (!/^-?\d+(\.\d{1,2})?$/.test(s)) return NaN; const neg = s[0] === '-', [a, b = ''] = s.replace('-', '').split('.'); const c = Number(a) * 100 + Number((b + '00').slice(0, 2)); return neg ? -c : c; };
+const mMoney = c => (c < 0 ? '-' : '') + '$' + (Math.abs(c) / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const mBal = id => S.BankTxns.reduce((s, x) => x.account === id ? s + (mCents(x.amount) || 0) : s, 0);
+const mAccounts = () => S.BankAccounts.slice().sort((a, b) => (!!a.closed - !!b.closed) || String(a.owner || a.name).localeCompare(String(b.owner || b.name)) || a.name.localeCompare(b.name));
+const mOpen = () => mAccounts().filter(a => !a.closed);
+const mKids = () => S.People.filter(p => p.kind === 'kid').map(p => p.name);
+const mOrd = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
+const MDAY = { Mon: 'Monday', Tue: 'Tuesday', Wed: 'Wednesday', Thu: 'Thursday', Fri: 'Friday', Sat: 'Saturday', Sun: 'Sunday' };
+const mWhen = r => r.every === 'week' ? 'every ' + MDAY[r.day] : r.every === '2weeks' ? 'every other ' + MDAY[r.day] : r.every === 'month' ? 'on the ' + mOrd(Number(r.day)) + ' of each month' : 'once a year';
+const mRuleText = r => r.kind === 'allowance' ? `${mMoney(mCents(r.amount))} ${mWhen(r)}`
+  : `${Number(r.rate)}% ${r.every === 'year' ? 'a year' : r.every === 'week' ? 'a week' : 'a month'}${mCents(r.min) > 0 ? ` when over ${mMoney(mCents(r.min))}` : ''}${r.basis === 'above' && mCents(r.min) > 0 ? ', on the amount over' : ''}`;
+const mRules = id => S.BankRules.filter(r => r.account === id).sort((a, b) => (a.kind === 'interest') - (b.kind === 'interest') || String(a.next).localeCompare(String(b.next)));
+const mNext = id => mRules(id).filter(r => r.active === '1' && r.next).sort((a, b) => a.next.localeCompare(b.next))[0];
+const mKind = { deposit: 'Added', withdraw: 'Taken out', transfer: 'Moved', allowance: 'Allowance', interest: 'Interest' };
+const moneySub = () => { const a = mOpen(); return a.length ? a.map(x => esc(x.name) + ' ' + mMoney(mBal(x.id))).join(' · ') : "Bank accounts for the kids: allowance and interest"; };
+let MACCT = '';   // the account open in its own sheet
+
+const moneyHTML = () => { const open = mOpen(), closed = mAccounts().filter(a => a.closed);
+  return `<h2>Allowance</h2><div class="small muted">Bank accounts for the kids. You and ${esc(ME === 'Shana' ? 'Paul' : 'Shana')} can add or take out money and set up allowances and interest. Rules pay automatically each day.</div>` +
+    (open.length ? `<div class="kv" style="margin-top:10px"><span>Total</span><b>${mMoney(open.reduce((s, a) => s + mBal(a.id), 0))}</b></div>` : '') +
+    open.map(a => { const n = mNext(a.id); return `<div class="li" data-a="moneyAcct" data-v="${esc(a.id)}">${a.owner ? avatar(a.owner) : `<div class="hicon" style="--hc:#3d9a62">${ic('wallet')}</div>`}<div class="grow"><div class="ti">${esc(a.name)}</div><div class="small muted">${n ? `Next: ${esc(n.kind === 'interest' ? 'interest' : mMoney(mCents(n.amount)))} ${esc(fmtDay(n.next))}` : 'No rules yet'}</div></div><b class="money-bal">${mMoney(mBal(a.id))}</b><span class="chev">›</span></div>`; }).join('') +
+    (!open.length ? `<div class="empty">No accounts yet.</div>` + (mKids().length ? `<div class="actions"><button class="btn" data-a="moneyKids">${ic('plus', 16)}An account for each kid (${esc(mKids().join(', '))})</button></div>` : '') : '') +
+    `<div class="actions"><button class="btn${open.length ? '' : ' gray'}" data-a="moneyNewAcct">${ic('plus', 16)}New account</button></div>` +
+    (closed.length ? `<h3>Closed</h3>` + closed.map(a => `<div class="li" data-a="moneyAcct" data-v="${esc(a.id)}"><div class="grow"><div class="ti muted">${esc(a.name)}</div><div class="small muted">Closed ${esc(fmtDay(a.closed))}</div></div><span class="small muted">${mMoney(mBal(a.id))}</span><span class="chev">›</span></div>`).join('') : ''); };
+A.moneyOpen = () => sheet(() => moneyHTML(), 'money-sheet');
+A.moneyKids = async () => { for (const k of mKids()) if (!S.BankAccounts.some(a => a.owner === k)) await call('money_account', { account: { name: k, owner: k } }); refresh(); };
+
+const mAcctHTML = () => { const a = byId('BankAccounts', MACCT); if (!a) return null;
+  const tx = S.BankTxns.filter(x => x.account === a.id).sort((x, y) => String(y.date).localeCompare(String(x.date)) || String(y.time).localeCompare(String(x.time)));
+  const others = mOpen().filter(x => x.id !== a.id);
+  return `<h2>${esc(a.name)}</h2><div class="money-big">${mMoney(mBal(a.id))}</div>${a.closed ? `<div class="alert amber">Closed ${esc(fmtDay(a.closed))}. Reopen it to add money or rules.</div>` : ''}
+    ${a.closed ? '' : `<div class="actions"><button class="btn" data-a="moneyMoveForm" data-v="in">${ic('plus', 16)}Add money</button><button class="btn gray" data-a="moneyMoveForm" data-v="out">Take out</button>${others.length ? `<button class="btn gray" data-a="moneyMoveForm" data-v="move">Move</button>` : ''}</div>`}
+    <h3>Rules</h3>${mRules(a.id).map(r => `<div class="li" data-a="moneyRuleForm" data-v="${esc(r.id)}"><div class="hicon" style="--hc:${r.kind === 'interest' ? '#c28a2c' : '#3d9a62'}">${ic(r.kind === 'interest' ? 'up' : 'repeat')}</div><div class="grow"><div class="ti">${r.kind === 'interest' ? 'Interest' : esc(r.note || 'Allowance')}${r.active === '1' ? '' : ' <span class="small muted">(paused)</span>'}</div><div class="small muted">${esc(mRuleText(r))}${r.active === '1' && r.next ? ' · next ' + esc(fmtDay(r.next)) : ''}</div></div><span class="chev">›</span></div>`).join('') || '<div class="small muted">No rules yet. An allowance pays a set amount on a schedule; interest adds a percentage of the balance.</div>'}
+    ${a.closed ? '' : `<div class="actions"><button class="btn gray sm" data-a="moneyRuleForm" data-v="new:allowance">${ic('plus', 14)}Allowance</button><button class="btn gray sm" data-a="moneyRuleForm" data-v="new:interest">${ic('plus', 14)}Interest</button></div>`}
+    <h3>History</h3>${tx.map(x => { const c = mCents(x.amount); return `<div class="li money-tx" data-a="moneyTx" data-v="${esc(x.id)}"><div class="grow"><div>${esc(x.note || mKind[x.kind] || 'Entry')}</div><div class="small muted">${esc(fmtDay(x.date))} · ${esc(x.by === 'Rule' ? (mKind[x.kind] || 'Rule') : (mKind[x.kind] || '') + ' by ' + whoName(x.by))}</div></div><b class="${c < 0 ? 'money-out' : 'money-in'}">${c < 0 ? '' : '+'}${mMoney(c)}</b></div>`; }).join('') || '<div class="small muted">Nothing yet.</div>'}
+    <div class="actions" style="margin-top:14px"><button class="btn gray sm" data-a="moneyEditAcct">${ic('gear', 14)}Account settings</button></div>`; };
+A.moneyAcct = id => { MACCT = id; sheet(() => mAcctHTML(), 'money-sheet'); };
+
+const mAcctFormHTML = a => `<h2>${a ? 'Account settings' : 'New account'}</h2>
+  <label>Name</label><input id="maName" maxlength="40" value="${esc(a ? a.name : '')}" placeholder="e.g. Clara savings">
+  <label>Whose account</label><select id="maOwner"><option value="">Nobody in particular</option>${S.People.map(p => `<option ${a && a.owner === p.name ? 'selected' : ''}>${esc(p.name)}</option>`).join('')}</select>
+  <label>Notes</label><input id="maNotes" maxlength="300" value="${esc(a ? a.notes || '' : '')}">
+  <div class="actions"><button class="btn" data-a="moneyAcctSave" data-v="${esc(a ? a.id : '')}" data-save>Save</button>
+  ${a ? (a.closed ? `<button class="btn gray" data-a="moneyAcctClose" data-v="0">Reopen</button>` : `<button class="btn gray" data-a="moneyAcctClose" data-v="1">Close account</button>`) + (S.BankTxns.some(x => x.account === a.id) ? '' : `<button class="btn gray" data-a="moneyAcctDel">${ic('trash', 16)}Delete</button>`) : ''}</div>`;
+A.moneyNewAcct = () => { const d = sheet(mAcctFormHTML(null)); setTimeout(() => d.querySelector('#maName').focus(), 60); };
+A.moneyEditAcct = () => { const a = byId('BankAccounts', MACCT); if (a) sheet(mAcctFormHTML(a)); };
+A.moneyAcctSave = async (id, el) => { const d = el.closest('dialog'), name = d.querySelector('#maName').value.trim(); if (!name) return toast('Give the account a name.');
+  el.disabled = true; const okd = await call('money_account', { account: { id: id || undefined, name, owner: d.querySelector('#maOwner').value, notes: d.querySelector('#maNotes').value } }); el.disabled = false; if (okd) { d.close(); toast('Saved'); } refresh(); };
+A.moneyAcctClose = async (v, el) => { const a = byId('BankAccounts', MACCT); if (!a) return; if (v === '1' && !confirm(mBal(a.id) ? `${a.name} still has ${mMoney(mBal(a.id))}. Close it anyway? Its rules stop paying.` : `Close ${a.name}? Its rules stop paying.`)) return;
+  if (await call('money_account', { account: { id: a.id, closed: v === '1' } })) el.closest('dialog').close(); refresh(); };
+A.moneyAcctDel = async (v, el) => { const a = byId('BankAccounts', MACCT); if (!a || !confirm(`Delete ${a.name} and its rules?`)) return;
+  if (await call('money_account_delete', { id: a.id })) { el.closest('dialog').close(); const top = sheets[sheets.length - 1]; if (top && top.className === 'money-sheet' && !byId('BankAccounts', MACCT)) top.close(); } refresh(); };
+
+const mMoveHTML = dir => { const a = byId('BankAccounts', MACCT), others = mOpen().filter(x => x.id !== MACCT);
+  return `<h2>${dir === 'in' ? 'Add money to' : dir === 'out' ? 'Take money out of' : 'Move money from'} ${esc(a.name)}</h2><div class="small muted">Balance ${mMoney(mBal(a.id))}</div>
+    <label>Amount</label><input id="mmAmt" inputmode="decimal" placeholder="0.00">
+    ${dir === 'move' ? `<label>To</label><select id="mmTo">${others.map(x => `<option value="${esc(x.id)}">${esc(x.name)} (${mMoney(mBal(x.id))})</option>`).join('')}</select>` : ''}
+    <label>What for</label><input id="mmNote" maxlength="120" placeholder="${dir === 'in' ? 'e.g. Birthday money from Grandma' : dir === 'out' ? 'e.g. Lego set' : 'e.g. Saving for a bike'}">
+    <label>Date</label><input id="mmDate" type="date" value="${TODAY}" max="${TODAY}">
+    <div class="actions"><button class="btn" data-a="moneyMoveSave" data-v="${dir}" data-save>${dir === 'in' ? 'Add' : dir === 'out' ? 'Take out' : 'Move'}</button></div>`; };
+A.moneyMoveForm = dir => { if (!byId('BankAccounts', MACCT)) return; const d = sheet(mMoveHTML(dir)); setTimeout(() => d.querySelector('#mmAmt').focus(), 60); };
+A.moneyMoveSave = async (dir, el) => { const d = el.closest('dialog'), amt = d.querySelector('#mmAmt').value.trim(), c = mCents(amt), date = d.querySelector('#mmDate').value || TODAY, note = d.querySelector('#mmNote').value.trim();
+  if (!(c > 0)) return toast('Enter an amount like 5 or 2.50.');
+  if (dir !== 'in' && c > mBal(MACCT)) return toast(`There is only ${mMoney(mBal(MACCT))} in this account.`);
+  el.disabled = true;
+  const okd = dir === 'move' ? await call('money_transfer', { from: MACCT, to: d.querySelector('#mmTo').value, amount: amt, note, date }) : await call('money_move', { account: MACCT, amount: amt, dir, note, date });
+  el.disabled = false; if (okd) { d.close(); toast(dir === 'in' ? 'Added ' + mMoney(c) : dir === 'out' ? 'Took out ' + mMoney(c) : 'Moved ' + mMoney(c)); } refresh(); };
+A.moneyTx = async id => { const x = byId('BankTxns', id); if (!x) return;
+  if (!confirm(`Remove this entry (${mMoney(mCents(x.amount))}, ${fmtDay(x.date)})${x.kind === 'transfer' ? ' and its other half' : ''}? Use this to fix a mistake.${x.by === 'Rule' ? ' The rule will not pay it again.' : ''}`)) return;
+  await call('money_txn_delete', { id }); refresh(); };
+
+const mRuleHTML = r => { const intr = r.kind === 'interest', every = r.every || (intr ? 'month' : 'week');
+  return `<h2>${r.id ? '' : 'New '}${intr ? 'interest' : 'allowance'}</h2>
+    ${intr ? `<label>Rate (%)</label><input id="mrRate" inputmode="decimal" value="${esc(r.rate || '1')}">
+      <label>Only when the balance is more than</label><input id="mrMin" inputmode="decimal" value="${esc(r.min ? String(mCents(r.min) / 100) : '100')}">
+      <label>Interest is paid on</label><select id="mrBasis"><option value="all" ${r.basis !== 'above' ? 'selected' : ''}>The whole balance</option><option value="above" ${r.basis === 'above' ? 'selected' : ''}>Only the amount over that</option></select>`
+    : `<label>Amount</label><input id="mrAmt" inputmode="decimal" value="${esc(r.amount ? String(mCents(r.amount) / 100) : '')}" placeholder="e.g. 5">
+      <label>Name</label><input id="mrNote" maxlength="60" value="${esc(r.note || '')}" placeholder="Allowance">`}
+    <label>How often</label><select id="mrEvery" data-a="moneyRuleEvery">${(intr ? [['week', 'Every week'], ['month', 'Every month'], ['year', 'Every year']] : [['week', 'Every week'], ['2weeks', 'Every 2 weeks'], ['month', 'Every month']]).map(([k, l]) => `<option value="${k}" ${every === k ? 'selected' : ''}>${l}</option>`).join('')}</select>
+    <div id="mrDayWrap">${mDayField(every, r.day)}</div>
+    <label>Starting</label><input id="mrStart" type="date" value="${esc(r.start || TODAY)}">
+    ${r.id ? `<label class="row" style="gap:8px;margin-top:12px"><input type="checkbox" id="mrActive" ${r.active === '1' ? 'checked' : ''} style="width:auto"> On (untick to pause)</label>${r.last ? `<div class="small muted">Last paid ${esc(fmtDay(r.last))}</div>` : ''}` : ''}
+    <div class="actions"><button class="btn" data-a="moneyRuleSave" data-v="${esc(r.id || 'new:' + r.kind)}" data-save>Save</button>${r.id ? `<button class="btn gray" data-a="moneyRuleDel" data-v="${esc(r.id)}">${ic('trash', 16)}Delete</button>` : ''}</div>`; };
+const mDayField = (every, day) => every === 'week' || every === '2weeks' ? `<label>Day</label><select id="mrDay">${Object.keys(MDAY).map(k => `<option value="${k}" ${(day || 'Sat') === k ? 'selected' : ''}>${MDAY[k]}</option>`).join('')}</select>`
+  : every === 'month' ? `<label>Day of the month</label><select id="mrDay">${Array.from({ length: 28 }, (_, i) => i + 1).map(n => `<option value="${n}" ${String(day || '1') === String(n) ? 'selected' : ''}>${mOrd(n)}</option>`).join('')}</select>`
+  : `<div class="small muted" style="margin-top:8px">Paid each year on the starting date.</div>`;
+A.moneyRuleForm = v => { const r = v.startsWith('new:') ? { kind: v.slice(4), account: MACCT } : byId('BankRules', v); if (!r) return; sheet(mRuleHTML(r)); };
+document.addEventListener('change', e => { if (e.target.id !== 'mrEvery') return; const w = e.target.closest('dialog').querySelector('#mrDayWrap'); if (w) w.innerHTML = mDayField(e.target.value, ''); });
+A.moneyRuleSave = async (v, el) => { const d = el.closest('dialog'), q = s => d.querySelector(s), isNew = v.startsWith('new:'), cur = isNew ? null : byId('BankRules', v), kind = isNew ? v.slice(4) : cur.kind;
+  const rule = { id: isNew ? undefined : v, account: isNew ? MACCT : cur.account, kind, every: q('#mrEvery').value, day: q('#mrDay') ? q('#mrDay').value : '', start: q('#mrStart').value || TODAY, active: !q('#mrActive') || q('#mrActive').checked ? '1' : '0' };
+  if (kind === 'interest') { Object.assign(rule, { rate: q('#mrRate').value.trim().replace('%', ''), min: q('#mrMin').value.trim() || '0', basis: q('#mrBasis').value }); if (!(Number(rule.rate) > 0)) return toast('Enter a rate, like 1.'); }
+  else { Object.assign(rule, { amount: q('#mrAmt').value.trim(), note: q('#mrNote').value.trim() }); if (!(mCents(rule.amount) > 0)) return toast('Enter an amount, like 5.'); }
+  el.disabled = true; const okd = await call('money_rule', { rule }); el.disabled = false; if (okd) { d.close(); toast('Saved'); } refresh(); };
+A.moneyRuleDel = async (id, el) => { if (!confirm('Delete this rule? Money it already paid stays.')) return; if (await call('money_rule_delete', { id })) el.closest('dialog').close(); refresh(); };
 A.homeOpen = k => { if(k==='assistant'){A.nav('messages');return;} FABON = false; if (!ME && k !== 'settings') return; if (HH_TITLES[k]) { HH_FROM = sheets.some(d => d._settings) ? 'settings' : ''; return goHH(k); } sheet(() => PAGES[k]()); };
 A.settings = () => sheet(ME ? () => PAGES.settings() : `<h2>Connect</h2><label>Backend URL (Apps Script web app)</label><input id="sUrl" value="${esc(store.get('url'))}" placeholder="https://script.google.com/macros/s/.../exec"><div class="actions"><button class="btn" data-a="connect">Connect</button></div>`);
 A.editH = id => editForm('Houses', byId('Houses', id));
