@@ -109,6 +109,10 @@ run(`moneyRuleSave_({rule:{account:'${E}',kind:'allowance',amount:'1',every:'mon
 run(`moneyAccountDelete_({id:'${E}'})`);
 ok(!run(`get_('BankAccounts','${E}')`) && !run(`rows_('BankRules').some(r=>r.account==='${E}')`), 'an empty account is deleted with its rules');
 
+// One account per kid, even when asked twice
+run(`moneyKidAccounts_({},'Paul')`); run(`moneyKidAccounts_({},'Shana')`);
+ok(['Clara','Conrad'].every(k => run(`rows_('BankAccounts').filter(a=>a.owner==='${k}'&&!a.closed).length`) <= 2) && run(`rows_('BankAccounts').filter(a=>a.owner==='Clara').length`) === 2 && run(`moneyKidAccounts_({},'Paul').made.length`) === 0, 'the kid button adds only missing accounts and never duplicates');
+
 // Homa cannot read the allowance tabs
 ok(!['BankAccounts','BankTxns','BankRules'].some(t => run(`Object.prototype.hasOwnProperty.call(HOMA_READ_FIELDS_,'${t}')`)), 'allowance tabs are not in Homa\'s readable tables');
 console.log(n + ' allowance checks passed');
