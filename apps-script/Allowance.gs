@@ -75,6 +75,7 @@ function moneyRun_(today) {
 /** Add or change an account: { account: { id?, name, owner?, notes?, closed? } }. */
 function moneyAccountSave_(b, me) {
   var a = b.account || {}, cur = a.id ? get_('BankAccounts', String(a.id)) : null, row = { id: cur ? cur.id : id_() };
+  if (!cur) throw Error('No new accounts: the family has one for each kid. Rename an account in its settings instead.');   // Paul, Dec 20 2026 (4.16)
   var name = moneyClean_(a.name !== undefined ? a.name : cur && cur.name, 40);
   if (!name) throw Error('Give the account a name.');
   row.name = name;
@@ -85,16 +86,7 @@ function moneyAccountSave_(b, me) {
   put_('BankAccounts', row);
   return { account: row.id };
 }
-/** One account for each kid who has none yet (the "An account for each kid" button). Runs under the script lock and checks
- *  the Sheet each time, so a double tap or two phones at once never make duplicates (4.15). */
-function moneyKidAccounts_(b, me) {
-  var made = [];
-  rows_('People').filter(function (p) { return p.kind === 'kid' && p.name; }).forEach(function (p) {
-    if (rows_('BankAccounts').some(function (a) { return a.owner === p.name; })) return;
-    put_('BankAccounts', { id: id_(), name: moneyClean_(p.name, 40), owner: p.name, created: today_(), createdBy: me }); made.push(p.name);
-  });
-  return { made: made };
-}
+function moneyKidAccounts_() { return { made: [], off: 'No new accounts (Paul, Dec 20 2026).' }; }   // 4.16: kept so older app versions get a harmless answer
 /** Deletes an account only while it has no history; otherwise close it (it keeps its history). */
 function moneyAccountDelete_(b) {
   var a = moneyAccount_(b.id);

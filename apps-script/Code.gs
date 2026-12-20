@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 4.15 (2026-12-20)
+ * Version 4.16 (2026-12-20)
+ *   4.16: Allowance accounts are fixed at one per kid (Clara, Conrad, Charlie): the server refuses new accounts (Paul's call).
  *   4.15: "An account for each kid" is one server step, so a double tap can't make duplicate accounts.
  *   4.14: Allowance (Allowance.gs): kids' bank accounts with money in and out, transfers, recurring allowances and interest rules, paid by the hourly tick. Parents only; Homa cannot read or change them.
  *   4.13: The earlier Homa (before 2.0) is retired: its chat, questions, research jobs, memory bank, pilot tests, reminders and hourly conversation review are off. Kept: Feed notes, Today cards, tradition questions, public dates and "Fill it in" on new forms.

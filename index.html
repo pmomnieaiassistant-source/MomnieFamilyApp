@@ -718,7 +718,7 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.87 · Dec 20, 2026';
+const APP_VERSION = '17.88 · Dec 20, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Notepad', 'NoteEdits', 'BankAccounts', 'BankTxns', 'BankRules', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -4939,11 +4939,9 @@ const moneyHTML = () => { const open = mOpen(), closed = mAccounts().filter(a =>
   return `<h2>Allowance</h2><div class="small muted">Bank accounts for the kids. You and ${esc(ME === 'Shana' ? 'Paul' : 'Shana')} can add or take out money and set up allowances and interest. Rules pay automatically each day.</div>` +
     (open.length ? `<div class="kv" style="margin-top:10px"><span>Total</span><b>${mMoney(open.reduce((s, a) => s + mBal(a.id), 0))}</b></div>` : '') +
     open.map(a => { const n = mNext(a.id); return `<div class="li" data-a="moneyAcct" data-v="${esc(a.id)}">${a.owner ? avatar(a.owner) : `<div class="hicon" style="--hc:#3d9a62">${ic('wallet')}</div>`}<div class="grow"><div class="ti">${esc(a.name)}</div><div class="small muted">${n ? `Next: ${esc(n.kind === 'interest' ? 'interest' : mMoney(mCents(n.amount)))} ${esc(fmtDay(n.next))}` : 'No rules yet'}</div></div><b class="money-bal">${mMoney(mBal(a.id))}</b><span class="chev">›</span></div>`; }).join('') +
-    (!open.length ? `<div class="empty">No accounts yet.</div>` + (mKids().length ? `<div class="actions"><button class="btn" data-a="moneyKids">${ic('plus', 16)}An account for each kid (${esc(mKids().join(', '))})</button></div>` : '') : '') +
-    `<div class="actions"><button class="btn${open.length ? '' : ' gray'}" data-a="moneyNewAcct">${ic('plus', 16)}New account</button></div>` +
+    (!open.length ? `<div class="empty">No accounts yet.</div>` : '') +   // the three kids' accounts are fixed: no new accounts (Paul, Dec 20 2026)
     (closed.length ? `<h3>Closed</h3>` + closed.map(a => `<div class="li" data-a="moneyAcct" data-v="${esc(a.id)}"><div class="grow"><div class="ti muted">${esc(a.name)}</div><div class="small muted">Closed ${esc(fmtDay(a.closed))}</div></div><span class="small muted">${mMoney(mBal(a.id))}</span><span class="chev">›</span></div>`).join('') : ''); };
 A.moneyOpen = () => sheet(() => moneyHTML(), 'money-sheet');
-A.moneyKids = async (v, el) => { if (el) el.disabled = true; await call('money_kids', {}); refresh(); };   // one server step: never duplicates (17.87)
 
 const mAcctHTML = () => { const a = byId('BankAccounts', MACCT); if (!a) return null;
   const tx = S.BankTxns.filter(x => x.account === a.id).sort((x, y) => String(y.date).localeCompare(String(x.date)) || String(y.time).localeCompare(String(x.time)));
@@ -4962,7 +4960,6 @@ const mAcctFormHTML = a => `<h2>${a ? 'Account settings' : 'New account'}</h2>
   <label>Notes</label><input id="maNotes" maxlength="300" value="${esc(a ? a.notes || '' : '')}">
   <div class="actions"><button class="btn" data-a="moneyAcctSave" data-v="${esc(a ? a.id : '')}" data-save>Save</button>
   ${a ? (a.closed ? `<button class="btn gray" data-a="moneyAcctClose" data-v="0">Reopen</button>` : `<button class="btn gray" data-a="moneyAcctClose" data-v="1">Close account</button>`) + (S.BankTxns.some(x => x.account === a.id) ? '' : `<button class="btn gray" data-a="moneyAcctDel">${ic('trash', 16)}Delete</button>`) : ''}</div>`;
-A.moneyNewAcct = () => { const d = sheet(mAcctFormHTML(null)); setTimeout(() => d.querySelector('#maName').focus(), 60); };
 A.moneyEditAcct = () => { const a = byId('BankAccounts', MACCT); if (a) sheet(mAcctFormHTML(a)); };
 A.moneyAcctSave = async (id, el) => { const d = el.closest('dialog'), name = d.querySelector('#maName').value.trim(); if (!name) return toast('Give the account a name.');
   el.disabled = true; const okd = await call('money_account', { account: { id: id || undefined, name, owner: d.querySelector('#maOwner').value, notes: d.querySelector('#maNotes').value } }); el.disabled = false; if (okd) { d.close(); toast('Saved'); } refresh(); };

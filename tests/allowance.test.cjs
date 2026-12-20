@@ -4,7 +4,7 @@ const fs = require('node:fs'), vm = require('node:vm'), assert = require('node:a
 const fakes = fs.readFileSync('tests/homa2-gateway.test.cjs','utf8').split('const FAKES = String.raw'+String.fromCharCode(96))[1].split('\n'+String.fromCharCode(96)+';')[0];
 let NOW = '2026-12-18T07:00:00';
 let uid = 0;
-const ctx = vm.createContext({__node:{uuid:()=> ('u'+(++uid)).padEnd(32,'0'),fmt:()=> NOW},assert});
+const ctx = vm.createContext({__node:{uuid:()=> ('u'+String(++uid).padStart(7,'0')).padEnd(32,'0'),fmt:()=> NOW},assert});
 vm.runInContext(fakes,ctx);
 for(const file of ['Code.gs','Birthdays.gs','Allowance.gs'])vm.runInContext(fs.readFileSync('apps-script/'+file,'utf8'),ctx);
 vm.runInContext("var _homa2Guard=false;function homaInternalTable_(){return false;}function bumpVer_(){}",ctx);
@@ -22,13 +22,15 @@ ok(run(`moneyCents_('2.5')`) === 250 && run(`moneyCents_('$1,000')`) === 100000 
 throws(`moneyCents_('2.555')`, /amount/, 'three decimals refused'); throws(`moneyCents_('abc')`, /amount/, 'text refused');
 ok(run(`moneyText_(5)`) === '0.05' && run(`moneyText_(-12345)`) === '-123.45', 'cents print as dollars');
 
-// Accounts
-const A = run(`moneyAccountSave_({account:{name:'Clara savings',owner:'Clara'}},'Paul').account`);
-const B = run(`moneyAccountSave_({account:{name:'Clara spending',owner:'Clara'}},'Shana').account`);
-ok(run(`get_('BankAccounts','${A}').createdBy`) === 'Paul', 'account remembers who made it');
-throws(`moneyAccountSave_({account:{name:'X',owner:'Stranger'}},'Paul')`, /family/, 'owner must be in the family');
-throws(`moneyAccountSave_({account:{name:''}},'Paul')`, /name/, 'account needs a name');
-ok(run(`moneyAccountSave_({account:{name:'=HYPERLINK(1)'}},'Paul').account`) && run(`rows_('BankAccounts').some(a=>a.name==="'=HYPERLINK(1)")`), 'formula text is neutralized');
+// Accounts: new ones are refused (Paul, Dec 20 2026); the tests seed them straight into the tab
+const mk = (name, owner) => run(`put_('BankAccounts',{id:id_(),name:${JSON.stringify(name)},owner:${JSON.stringify(owner||'')},created:today_(),createdBy:'Paul'}).id`);
+throws(`moneyAccountSave_({account:{name:'Extra',owner:'Clara'}},'Paul')`, /No new accounts/, 'the server refuses new accounts');
+const A = mk('Clara savings','Clara');
+const B = mk('Clara spending','Clara');
+run(`moneyAccountSave_({account:{id:'${A}',name:'Clara bank'}},'Shana')`); ok(run(`get_('BankAccounts','${A}').name`) === 'Clara bank', 'an account can still be renamed');
+throws(`moneyAccountSave_({account:{id:'${A}',name:'X',owner:'Stranger'}},'Paul')`, /family/, 'owner must be in the family');
+throws(`moneyAccountSave_({account:{id:'${A}',name:''}},'Paul')`, /name/, 'account needs a name');
+run(`moneyAccountSave_({account:{id:'${B}',name:'=HYPERLINK(1)'}},'Paul')`); ok(run(`get_('BankAccounts','${B}').name`) === "'=HYPERLINK(1)", 'formula text is neutralized'); run(`moneyAccountSave_({account:{id:'${B}',name:'Clara spending'}},'Paul')`);
 
 // Money in and out
 run(`moneyMove_({account:'${A}',amount:'20',dir:'in',note:'Birthday money'},'Paul')`);
@@ -86,7 +88,7 @@ ok(rows.includes('["2027-01-01","interest","1.05"]'), '1% of $105.00 on Jan 1 (a
 ok(bal(A) === 10000 + 500 + 105 + 500, 'balance after allowances and interest');
 
 // "Above" basis and the threshold
-const C = run(`moneyAccountSave_({account:{name:'Conrad',owner:'Conrad'}},'Paul').account`);
+const C = mk('Conrad','Conrad');
 run(`moneyMove_({account:'${C}',amount:'150',dir:'in'},'Paul')`);
 run(`moneyRuleSave_({rule:{account:'${C}',kind:'interest',rate:'2',min:'100',basis:'above',every:'month',day:'1'}},'Paul')`);
 day('2027-02-01'); run(`moneyRun_('2027-02-01')`);
@@ -104,14 +106,13 @@ ok(run(`rows_('BankTxns').filter(x=>x.rule==='${R1}'&&x.date>'2027-03-01').map(x
 run(`moneyAccountSave_({account:{id:'${C}',closed:true}},'Paul')`);
 throws(`moneyMove_({account:'${C}',amount:'1',dir:'in'},'Paul')`, /closed/, 'closed accounts take no money');
 throws(`moneyAccountDelete_({id:'${C}'})`, /history/, 'an account with history cannot be deleted');
-const E = run(`moneyAccountSave_({account:{name:'Empty'}},'Paul').account`);
+const E = mk('Empty');
 run(`moneyRuleSave_({rule:{account:'${E}',kind:'allowance',amount:'1',every:'month',day:'1'}},'Paul')`);
 run(`moneyAccountDelete_({id:'${E}'})`);
 ok(!run(`get_('BankAccounts','${E}')`) && !run(`rows_('BankRules').some(r=>r.account==='${E}')`), 'an empty account is deleted with its rules');
 
-// One account per kid, even when asked twice
-run(`moneyKidAccounts_({},'Paul')`); run(`moneyKidAccounts_({},'Shana')`);
-ok(['Clara','Conrad'].every(k => run(`rows_('BankAccounts').filter(a=>a.owner==='${k}'&&!a.closed).length`) <= 2) && run(`rows_('BankAccounts').filter(a=>a.owner==='Clara').length`) === 2 && run(`moneyKidAccounts_({},'Paul').made.length`) === 0, 'the kid button adds only missing accounts and never duplicates');
+// The old "account for each kid" button now does nothing
+const nAcc = run(`rows_('BankAccounts').length`); run(`moneyKidAccounts_({},'Paul')`); ok(run(`rows_('BankAccounts').length`) === nAcc, 'older app versions cannot add accounts either');
 
 // Homa cannot read the allowance tabs
 ok(!['BankAccounts','BankTxns','BankRules'].some(t => run(`Object.prototype.hasOwnProperty.call(HOMA_READ_FIELDS_,'${t}')`)), 'allowance tabs are not in Homa\'s readable tables');

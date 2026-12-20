@@ -4,7 +4,7 @@ Kids' bank accounts, added Dec 18 2026 (script 4.14, app 17.86). Open it from Fa
 
 ## What parents can do
 
-- **Accounts:** one per kid (the empty page offers "An account for each kid"), or any other name, such as "Clara savings" and "Clara spending". An account can be closed (it keeps its history and its rules stop) and reopened. An account can only be deleted while it has no history.
+- **Accounts:** exactly three, one each for Clara, Conrad and Charlie. **We will not add new accounts** (Paul, Dec 20 2026): the app has no add-account button and the server refuses new ones (script 4.16). An account can be renamed, closed (it keeps its history and its rules stop) and reopened.
 - **Add money / Take out:** an amount, what it was for, and a date (today or earlier). An account can't go below $0.
 - **Move:** from one account to another. This saves two linked entries.
 - **Fix a mistake:** tap an entry in History to remove it. Removing one half of a move removes both halves. A payment made by a rule is not paid again after it is removed.
