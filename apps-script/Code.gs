@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 4.14 (2026-12-18)
+ * Version 4.15 (2026-12-20)
+ *   4.15: "An account for each kid" is one server step, so a double tap can't make duplicate accounts.
  *   4.14: Allowance (Allowance.gs): kids' bank accounts with money in and out, transfers, recurring allowances and interest rules, paid by the hourly tick. Parents only; Homa cannot read or change them.
  *   4.13: The earlier Homa (before 2.0) is retired: its chat, questions, research jobs, memory bank, pilot tests, reminders and hourly conversation review are off. Kept: Feed notes, Today cards, tradition questions, public dates and "Fill it in" on new forms.
  *   4.12: Email to Homa (HomaInbox.gs): mail to the Homa inbox address from a listed parent, checked by Gmail, becomes an @Homa request in the shared chat. Off until app|homa.inboxFrom is set and homaInboxSetup has run once.
@@ -665,6 +666,7 @@ function boot_(b, me) {
 function route_(b, me) {
   switch (b.action) {
     case 'money_account': return moneyAccountSave_(b, me);   // 4.14 Allowance (Allowance.gs)
+    case 'money_kids': return moneyKidAccounts_(b, me);
     case 'money_account_delete': return moneyAccountDelete_(b);
     case 'money_move': return moneyMove_(b, me);
     case 'money_transfer': return moneyTransfer_(b, me);
