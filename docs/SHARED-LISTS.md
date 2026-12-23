@@ -4,7 +4,7 @@ Added Dec 23 2026 (script 4.17, app 17.89). This is the first way to share somet
 
 ## Using it
 
-1. Open a list and tap **Make a link** under "Share with anyone".
+1. Open a list and tap the small, faint chain-link icon at the bottom right (app 17.90). Then tap **Make a link**. While a link is on, the icon is a little darker and says "Shared"; tap it to send, copy or stop sharing.
 2. Tap **Send link** (or **Copy**) and send it by text or email.
 3. Whoever opens the link sees that one list on a simple web page, with no app or sign-in needed. They type their name once. Then they can add items, check items off, and tap an item to rename or remove it. The page picks up the family's changes every few seconds.
 4. In the app, items a guest wrote show the guest's name in grey, a guest's tick shows as "Name (guest)", and the list shows who used the link last. The Feed has one line per list for guest changes, saying who changed which list, without the item text.
