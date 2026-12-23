@@ -89,6 +89,7 @@
   .check { flex:0 0 auto; width:26px; height:26px; border-radius:50%; border:2px solid var(--muted); background:none; color:#fff; font-size:14px; font-weight:800; padding:0; }
   .check.on { border:0; background:var(--grad); } .check.sq { border-radius:7px; }
   .done .ti, .done .payee { text-decoration:line-through; color:var(--muted); }
+  .list-share { margin-top:16px; } .list-share-url { width:100%; margin-top:8px; font-size:13px; } .list-item-row .guest-tag { font-size:11px; color:var(--muted); margin-left:6px; }
   .money-big { font-size:34px; font-weight:800; margin:2px 0 8px; } .money-bal { font-variant-numeric:tabular-nums; } .money-in { color:#2e9e4f; font-variant-numeric:tabular-nums; } .money-out { color:var(--text); font-variant-numeric:tabular-nums; } .money-tx { padding-left:0; padding-right:0; }
   .li { display:flex; gap:12px; align-items:center; padding:12px 16px; border-bottom:.5px solid var(--line); } .li .ti { font-weight:700; } .chev { color:var(--muted); font-size:20px; }
   .dcard { transition:transform .15s; }
@@ -718,8 +719,8 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.88 · Dec 20, 2026';
-const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
+const APP_VERSION = '17.89 · Dec 23, 2026';
+const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'ListShares', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Notepad', 'NoteEdits', 'BankAccounts', 'BankTxns', 'BankRules', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
 // Muted person colors (Outlook-style): Clara pink, Conrad green, Charlie blue, Shana purple, Paul grey.
@@ -2132,9 +2133,22 @@ function listBox(r,editable=false){const its=listItems(r),groups=new Set(its.map
     (organize?'<div class="list-organize-hint">Tap an indent arrow to make a sub-item. Drag the handle onto another item to group it, or above/below to reorder.</div>':'')+
     '<div class="lbox nested-checklist '+(organize?'organizing':'')+'" data-list-id="'+esc(r.id)+'">'+(its.map((x,i)=>{
       const group=groups.has(x.k),kids=group?its.filter(y=>y.p===x.k):[],mixed=group&&kids.some(y=>y.d)&&!x.d,prev=listPrevRoot(its,i),canIndent=!group&&(!!x.p||!!prev);
-      return '<div class="list-item-row '+(x.p?'list-child ':'')+(group?'list-parent ':'')+(x.d?'ldone':'')+'" data-list-key="'+esc(x.k)+'" data-parent="'+esc(x.p||'')+'"><label class="check-row"><input type="checkbox" data-c="listTick" data-list="'+esc(r.id)+'" data-key="'+esc(x.k)+'" '+(x.d?'checked':'')+(mixed?' aria-checked="mixed"':'')+'><span>'+esc(x.t)+'</span></label>'+(group?'<small class="list-group-count">'+kids.filter(y=>y.d).length+'/'+kids.length+'</small>':'')+(organize?(canIndent?'<button type="button" class="list-indent" data-a="listIndent" data-v="'+esc(r.id)+'" data-key="'+esc(x.k)+'" aria-label="'+(x.p?'Move out of group':'Make sub-item')+'" title="'+(x.p?'Move out of group':'Make sub-item')+'">'+listIcon(x.p?'out':'in')+'</button>':'<span class="list-indent-spacer"></span>')+'<button type="button" class="list-drag" data-drag-key="'+esc(x.k)+'" aria-label="Drag '+esc(x.t)+' to organize" title="Drag to organize">'+listIcon('drag')+'</button>':'')+'</div>';
+      return '<div class="list-item-row '+(x.p?'list-child ':'')+(group?'list-parent ':'')+(x.d?'ldone':'')+'" data-list-key="'+esc(x.k)+'" data-parent="'+esc(x.p||'')+'"><label class="check-row"><input type="checkbox" data-c="listTick" data-list="'+esc(r.id)+'" data-key="'+esc(x.k)+'" '+(x.d?'checked':'')+(mixed?' aria-checked="mixed"':'')+'><span>'+esc(x.t)+(x.g?'<span class="guest-tag">· '+esc(x.g)+'</span>':'')+'</span></label>'+(group?'<small class="list-group-count">'+kids.filter(y=>y.d).length+'/'+kids.length+'</small>':'')+(organize?(canIndent?'<button type="button" class="list-indent" data-a="listIndent" data-v="'+esc(r.id)+'" data-key="'+esc(x.k)+'" aria-label="'+(x.p?'Move out of group':'Make sub-item')+'" title="'+(x.p?'Move out of group':'Make sub-item')+'">'+listIcon(x.p?'out':'in')+'</button>':'<span class="list-indent-spacer"></span>')+'<button type="button" class="list-drag" data-drag-key="'+esc(x.k)+'" aria-label="Drag '+esc(x.t)+' to organize" title="Drag to organize">'+listIcon('drag')+'</button>':'')+'</div>';
     }).join('')||'<div class="small muted">Nothing on this list yet.</div>')+'</div>';
 }
+// Shared list links (17.89, Paul's call): a secret link to one list that anyone can open, add to and tick off (Shares.gs, share.html).
+const listShareRow = id => (S.ListShares || []).find(x => x.list === id && !x.revoked);
+const listShareUrl = s => location.origin + location.pathname.replace(/[^/]*$/, '') + 'share.html#t=' + s.token;
+function listShareHTML(r) { const s = listShareRow(r.id);
+  if (!s) return `<div class="list-share"><h3>Share with anyone</h3><div class="small muted">Make a link you can text or email to anyone, like a sitter or grandparent. They can add, check off and change items on this list only, without the app.</div><div class="actions"><button class="btn gray sm" data-a="listShare" data-v="${esc(r.id)}">${ic('link', 15)}Make a link</button></div></div>`;
+  return `<div class="list-share"><h3>Shared by link</h3><div class="small muted">Anyone with this link can see and change this list (nothing else in the app).${s.lastUsed ? ` Last change by ${esc(s.lastName || 'a guest')}, ${esc(fmtDay(String(s.lastUsed).slice(0, 10)))}.` : ''}</div>
+    <input class="list-share-url" readonly value="${esc(listShareUrl(s))}" aria-label="Share link" onclick="this.select()">
+    <div class="actions"><button class="btn sm" data-a="listShareSend" data-v="${esc(r.id)}">${ic('link', 15)}${navigator.share ? 'Send link' : 'Copy link'}</button>${navigator.share ? `<button class="btn gray sm" data-a="listShareCopy" data-v="${esc(r.id)}">Copy</button>` : ''}<button class="btn gray sm" data-a="listUnshare" data-v="${esc(r.id)}">Stop sharing</button></div></div>`; }
+A.listShare = async (id, el) => { if (el) el.disabled = true; if (await call('list_share', { list: id })) toast('Link ready. Send it to anyone you like.'); refresh(); };
+A.listShareCopy = async id => { const s = listShareRow(id); if (!s) return; try { await navigator.clipboard.writeText(listShareUrl(s)); toast('Link copied'); } catch (e) { toast('Press and hold the link to copy it.'); } };
+A.listShareSend = async id => { const s = listShareRow(id), r = byId('Lists', id); if (!s) return; if (!navigator.share) return A.listShareCopy(id);
+  try { await navigator.share({ title: r ? r.title : 'List', text: (r ? r.title + ': ' : '') + 'you can add to and check off this list here', url: listShareUrl(s) }); } catch (e) {} };
+A.listUnshare = async id => { if (!confirm('Stop sharing? The link stops working right away for everyone who has it. You can make a new link later.')) return; if (await call('list_unshare', { list: id })) toast('Sharing stopped'); refresh(); };
 function listWriteOp(r,op){const its=checklistApply(listItems(r),op);return write({t:'Lists',row:{id:r.id,items:JSON.stringify(its)},listOp:op});}
 A.listTick=(v,el)=>{const r=byId('Lists',el.dataset.list);if(r)listWriteOp(r,{k:el.dataset.key,d:v==='1'?1:0,by:ME});};
 A.listAdd=(v,el)=>{const r=byId('Lists',ctx(el).id),inp=el.closest('.row').querySelector('input'),t=(inp.value||'').trim();if(!r||!t)return;inp.value='';listWriteOp(r,{add:{k:nid(),t,d:0}});};
@@ -2300,7 +2314,7 @@ const CARD = {
       `<h3>Vacation events</h3>${evs.map(e => rowLi('Events', e.id, e.title, fmtDay(e.date) + (e.start && e.allDay !== '1' ? ' · ' + fmtT(e.start) : '') + (e.location ? ' · ' + e.location : ''))).join('') || '<div class="small muted">None yet. Add an event during these dates and mark it as a vacation event.</div>'}` +
       `<div class="actions"><button class="btn sm" data-a="vacEvent">${ic('plus', 16)}Vacation event</button></div>` + std(); },
   Lists(r) { const n = listCount(r);
-    return `<h2>${esc(r.title)}</h2><div class="small muted">${listDone(r)} of ${n} done · by ${esc(r.by || '')}</div>${listBox(r,true)}<div class="row" style="margin-top:8px"><input placeholder="Add an item" aria-label="Add an item" onkeydown="if(event.key==='Enter')this.nextElementSibling.click()"><button class="btn sm" data-a="listAdd">Add</button></div>` + std(); },
+    return `<h2>${esc(r.title)}</h2><div class="small muted">${listDone(r)} of ${n} done · by ${esc(r.by || '')}</div>${listBox(r,true)}<div class="row" style="margin-top:8px"><input placeholder="Add an item" aria-label="Add an item" onkeydown="if(event.key==='Enter')this.nextElementSibling.click()"><button class="btn sm" data-a="listAdd">Add</button></div>` + listShareHTML(r) + std(); },
   Annuals(r) { const w = annNext(r), ys = list(r.years).sort(), thisY = TODAY.slice(0, 4), went = ys.includes(thisY);
     return `<h2>${esc(r.name)}</h2>` + kv('Usually', annWin(r)) + kv('In words', r.when) +
       (w ? kv('Next', w.now ? `On now, until ${fmtDay(w.e)}` : `${fmtDay(w.s)}${w.days <= 120 ? ` · in ${w.days} day${w.days === 1 ? '' : 's'}` : ''}`) : '') + kv('Where', r.where) + kvh('Website', r.link && linkOr(r.link)) +

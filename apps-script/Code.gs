@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 4.16 (2026-12-20)
+ * Version 4.17 (2026-12-23)
+ *   4.17: Shared list links (Shares.gs): a parent makes a secret link to one list; anyone with it can add, tick, rename and remove that list's items, until a parent stops sharing.
  *   4.16: Allowance accounts are fixed at one per kid (Clara, Conrad, Charlie): the server refuses new accounts (Paul's call).
  *   4.15: "An account for each kid" is one server step, so a double tap can't make duplicate accounts.
  *   4.14: Allowance (Allowance.gs): kids' bank accounts with money in and out, transfers, recurring allowances and interest rules, paid by the hourly tick. Parents only; Homa cannot read or change them.
@@ -167,6 +168,7 @@ var T = {
   Childcare: 'id,date,start,end,task,place,kids,roster,notes,asks,confirmedId,payTodoId,paidAmount,paidOn,createdBy',
   Birthdays: 'id,name,date,notes,personTable,personId',
   Lists: 'id,time,by,title,items',
+  ListShares: 'id,list,token,created,by,revoked,lastUsed,lastName',   // 4.17 shared list links (Shares.gs): token = the secret in the link; revoked = when sharing stopped
   BankAccounts: 'id,name,owner,notes,closed,created,createdBy',   // 4.14 Allowance (Allowance.gs): kids' accounts; a balance is the sum of its BankTxns
   BankTxns: 'id,account,date,amount,kind,note,by,time,rule',   // kind deposit / withdraw / transfer / allowance / interest; amount signed dollars; rule: the rule that paid it (or the other half of a transfer)
   BankRules: 'id,account,kind,amount,rate,min,basis,every,day,start,next,last,active,note,created,createdBy',   // kind allowance (amount) or interest (rate % when the balance is more than min; basis all or above)
@@ -546,6 +548,7 @@ function doPost(e) {
   if (b.action === 'source_post') return json_(sourceRoute_(b));   // outside sources (the school scraper) use their own key
   if (b.action === 'homa_gateway') return json_(homa2Gateway_(b));   // Homa 2.0 bridge: signed, read-only and dry-run (HomaGateway.gs)
   if (b.action === 'homa2_eval_token') return json_(homa2EvalToken_(b));   // Homa 2.0 test runs: one-time code from the Settings tab
+  if (b.action === 'share_get' || b.action === 'share_op') { try { return json_(b.action === 'share_get' ? shareGet_(b) : shareOp_(b)); } catch (err) { return json_({ ok: false, error: 'Something went wrong. Try again.' }); } }   // 4.17 shared list links: the link's token opens one list, nothing else (Shares.gs)
   if (b.action === 'account_config') return json_(acctConfig_());   // password sign-in screen: public Supabase address and key only (Accounts.gs)
   var me = acctAuth_(b);   // a password sign-in, or the personal link unless LINKS_OFF (Accounts.gs)
   if (!me) return json_({ ok: false, error: b.session ? 'Signed out: please sign in again.' : acctLinksOff_() ? 'Personal links are off. Sign in with your email and password.' : 'Wrong passcode' });
@@ -666,6 +669,8 @@ function boot_(b, me) {
 
 function route_(b, me) {
   switch (b.action) {
+    case 'list_share': return listShare_(b, me);   // 4.17 shared list links (Shares.gs)
+    case 'list_unshare': return listUnshare_(b);
     case 'money_account': return moneyAccountSave_(b, me);   // 4.14 Allowance (Allowance.gs)
     case 'money_kids': return moneyKidAccounts_(b, me);
     case 'money_account_delete': return moneyAccountDelete_(b);
@@ -820,7 +825,8 @@ function write_(b, me) {
   mailDateRows_(b.ops);
   (b.ops || []).forEach(function (op) {
     if (!T[op.t] || homaInternalTable_(op.t)) throw new Error('Unknown or restricted table ' + op.t);
-    if (moneyTable_(op.t)) throw new Error('Allowance changes go through the Allowance page.');   // 4.14: amounts are checked in Allowance.gs
+    if (moneyTable_(op.t)) throw new Error('Allowance changes go through the Allowance page.');
+    if (op.t === 'ListShares') throw new Error('Use Share link on the list.');   // 4.17: links are made and stopped only by list_share / list_unshare   // 4.14: amounts are checked in Allowance.gs
     // Only Homa writes Homa's messages (the gateway, HomaGateway.gs): the app cannot post or edit as Homa (4.07).
     if (op.t === 'Messages' && ((op.row && (op.row.from === 'Homa' || op.row.kind === 'homa')) || (op.row && homaFamilyRow_(get_('Messages', op.row.id))))) throw new Error('Only Homa can post as Homa.');
     // A message is always from the person signed in (4.09): new rows cannot name another sender, an existing row keeps its

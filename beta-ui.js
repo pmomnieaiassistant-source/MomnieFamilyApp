@@ -742,7 +742,7 @@
   const nativeCardHTML=cardHTML,nativeOpenCard=openCard,nativeListCard=CARD.Lists;
   CARD.Lists=r=>{
     const items=listLeaves(r),done=items.filter(x=>x.d).length;
-    return '<div class="b32-detail-kicker">SHARED LIST</div><h2>'+esc(r.title)+'</h2><div class="b32-listprogress"><span>'+done+' of '+items.length+' complete</span><b>'+(items.length-done)+' open</b><div class="b2-progress"><i style="width:'+(items.length?100*done/items.length:0)+'%"></i></div></div><div class="b32-checklist">'+listBox(r,true)+'</div><div class="row b32-listadd"><input placeholder="Add an item" aria-label="Add an item" onkeydown="if(event.key===\'Enter\')this.nextElementSibling.click()"><button class="btn sm" data-a="listAdd">'+ic('plus',17)+' Add</button></div>'+std();
+    return '<div class="b32-detail-kicker">SHARED LIST</div><h2>'+esc(r.title)+'</h2><div class="b32-listprogress"><span>'+done+' of '+items.length+' complete</span><b>'+(items.length-done)+' open</b><div class="b2-progress"><i style="width:'+(items.length?100*done/items.length:0)+'%"></i></div></div><div class="b32-checklist">'+listBox(r,true)+'</div><div class="row b32-listadd"><input placeholder="Add an item" aria-label="Add an item" onkeydown="if(event.key===\'Enter\')this.nextElementSibling.click()"><button class="btn sm" data-a="listAdd">'+ic('plus',17)+' Add</button></div>'+listShareHTML(r)+std();
   };
   cardHTML=(t,id,date)=>{
     const raw=nativeCardHTML(t,id,date);if(raw===null)return null;
