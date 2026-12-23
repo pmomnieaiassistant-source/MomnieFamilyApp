@@ -41,7 +41,7 @@ function homaToolPack_(t,x,fields){
     if(k==='items'&&t==='Lists'){
       // Stable keys and actual parent relationships; preserve exact structure.
       var items=checklistNormalize(jsonList_(v));if(JSON.stringify(items).length>24000){o.items_omitted=true;clipped.push(k);return;}
-      o.items=items.map(function(y){var z={k:y.k,t:homaCell_(y.t,300),d:y.d?1:0};if(y.p)z.p=y.p;if(y.by)z.by=homaCell_(y.by,80);return z;});return;
+      o.items=items.map(function(y){var z={k:y.k,t:homaCell_(y.t,300),d:y.d?1:0};if(y.p)z.p=y.p;if(y.by)z.by=homaCell_(y.by,80);if(y.g)z.guest_wrote=homaCell_(y.g,40);return z;});return;
     }
     var max= k==='steps'||k==='body'||k==='notes'?4000:2000;if(v.length>max)clipped.push(k);
     o[k]=homaCell_(v,max);
