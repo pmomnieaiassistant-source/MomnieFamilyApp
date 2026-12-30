@@ -1,6 +1,6 @@
 /**
  * Momnie Family app backend
- * Version 4.18 (2026-12-30)
+ * Version 4.19 (2026-12-30)
  *   4.17: Shared list links (Shares.gs): a parent makes a secret link to one list; anyone with it can add, tick, rename and remove that list's items, until a parent stops sharing.
  *   4.16: Allowance accounts are fixed at one per kid (Clara, Conrad, Charlie): the server refuses new accounts (Paul's call).
  *   4.15: "An account for each kid" is one server step, so a double tap can't make duplicate accounts.
@@ -575,6 +575,7 @@ function doPost(e) {
     return json_({ok:true,accepted:!!receipt&&receipt.who===me});
   }
   if (b.action === 'homa_thread_title') {try{return json_(homaThreadTitle_(b,me));}catch(err){return json_({ok:false,error:'Could not generate title.'});}}
+  if (b.action === 'benefits_scan') return json_(benefitsScan_(b,me));
   if (b.action === 'contact_parse') { var cp; try { cp = contactParse_(b); } catch (err) { cp = { ok: false, error: String(err && err.message || err) }; } if (cp.ok !== false) cp.ok = true; return json_(cp); }   // reads only (the app matches and saves)
   if (b.action === 'beta_conversation') return json_({ ok: true, items: [], retired: true });   // Close the Loop's AI review is retired (Paul, Dec 10 2026)
   if (b.action === 'beta_conversation') { var bc; try { bc = betaConvo_(b, me); } catch (err) { console.error(err); bc = { ok: false, error: 'Conversation review could not be completed.' }; } if (bc.ok !== false) bc.ok = true; return json_(bc); }   // reads only; the beta app saves the results
@@ -670,6 +671,7 @@ function boot_(b, me) {
 
 function route_(b, me) {
   switch (b.action) {
+    case 'benefits': return benefitsRequest_(b,me);
     case 'credit_save': return creditSave_(b,me);
     case 'credit_used': return creditUsed_(b,me);
     case 'list_share': return listShare_(b, me);   // 4.17 shared list links (Shares.gs)
@@ -1495,6 +1497,7 @@ function jobs_(fromTrigger) {
   if (dow === 'Sun' && hour >= 10 && once_('weekcard', t)) weekCard_(t);
   if (t.slice(8) === '01' && once_('monthcard', t)) monthCard_(t);
   if (!fromTrigger) return;
+  try { benefitsRun_(); } catch (_) { console.error('Benefits reminders deferred.'); }
   try { moneyRun_(t); } catch (e) { console.error('Allowance rules deferred: ' + e.message); }   // 4.14: allowances and interest due today
   flushQueues_();
   if (setting_('app|ai.on', '') === '1') aiReview_(t, hour);   // hourly tick only: never slows down opening the app
@@ -1740,7 +1743,8 @@ function aiContext_(t) {
   return c;
 }
 /** One structured call to Claude. Returns { data } (the parsed JSON), { refused: true } or { error }. */
-function claude_(system, content, schema, effort, maxTokens) {
+function claude_(system, content, schema, effort, maxTokens, privateScan) {
+  var failure = privateScan ? function () { return {error:true}; } : claudeErr_;
   var key = PropertiesService.getScriptProperties().getProperty('ANTHROPIC_API_KEY');
   if (!key) return { error: 'No API key yet. In Apps Script: Project Settings, Script properties, add ANTHROPIC_API_KEY.', nokey: true };
   var model = PropertiesService.getScriptProperties().getProperty('AI_MODEL') || 'claude-opus-5-5';
@@ -1756,21 +1760,21 @@ function claude_(system, content, schema, effort, maxTokens) {
   var strict = true, res, code, j;
   for (var tries = 0; tries < 3; tries++) {
     res = send(strict); j = {};
-    if (res.err) { code = 0; if (tries === 0) { Utilities.sleep(1500); continue; } return claudeErr_(res.err); }
+    if (res.err) { code = 0; if (tries === 0) { Utilities.sleep(1500); continue; } return failure(res.err); }
     code = res.getResponseCode();
     try { j = JSON.parse(res.getContentText()); } catch (e) {}
     var msg = j.error && j.error.message ? j.error.message : '';
     if (code === 200) break;
     if (code === 400 && strict && /schema|grammar|format|output_config|too (many|complex|large)/i.test(msg)) { strict = false; continue; }   // the form was refused: ask for plain JSON instead
     if ((code === 429 || code >= 500) && tries === 0) { Utilities.sleep(2000); continue; }   // busy: one more try
-    return claudeErr_('Claude API error ' + code + (msg ? ': ' + msg : ''));
+    return failure('Claude API error ' + code + (msg ? ': ' + msg : ''));
   }
-  if (code !== 200) return claudeErr_('Claude API error ' + code);
+  if (code !== 200) return failure('Claude API error ' + code);
   if (j.stop_reason === 'refusal') return { refused: true };
-  if (j.stop_reason === 'max_tokens') return claudeErr_('The answer was too long and got cut off.');
+  if (j.stop_reason === 'max_tokens') return failure('The answer was too long and got cut off.');
   var text = (j.content || []).filter(function (b) { return b.type === 'text'; }).map(function (b) { return b.text; }).join('');
   if (!strict) { var i0 = text.indexOf('{'), i1 = text.lastIndexOf('}'); if (i0 >= 0 && i1 > i0) text = text.slice(i0, i1 + 1); }
-  try { return { data: JSON.parse(text) }; } catch (e) { return claudeErr_('Could not read the answer.'); }
+  try { return { data: JSON.parse(text) }; } catch (e) { return failure('Could not read the answer.'); }
 }
 /** Keeps the latest Claude problem in Settings (app|ai.error) so it can be seen from the Sheet and the app. */
 function claudeErr_(msg) {

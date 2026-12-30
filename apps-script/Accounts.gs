@@ -4,7 +4,7 @@
 // Script properties (Paul enters them; never in the repo, the Sheet or chat):
 //   SUPABASE_URL           the project address, https://<ref>.supabase.co
 //   SUPABASE_KEY           the publishable key (public by design; the app is given it to talk to Supabase sign-in)
-//   SUPABASE_SERVICE_KEY   the secret key, only used here to send invitations; never sent to the app
+//   SUPABASE_SERVICE_KEY   the secret key, used server-side for invitations and Benefits; never sent to the app
 //   ACCOUNTS               {"email":"Paul",...}: which sign-in email is which person. Kept here so emails stay out of the Sheet.
 //   LINKS_OFF              '1' turns the old personal links off; password sign-in only.
 // Until SUPABASE_URL and SUPABASE_KEY exist, nothing here is used and the personal links work exactly as before.
