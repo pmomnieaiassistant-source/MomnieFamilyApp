@@ -1120,6 +1120,7 @@ async function api(action, data = {}) {
   if((action==='boot'||action==='sync')&&'homa2' in j&&window.HOMA2)HOMA2.config(j.homa2);   // Homa 2.0 (testing): where the bridge is, and a short-lived token
   if (action === 'boot' && !ME) throw new Error('Could not identify your account. Please retry.');
   if (action === 'sync' && j.tables) { Object.keys(j.tables).forEach(t => { if (JSON.stringify(S[t]) === JSON.stringify(j.tables[t])) delete j.tables[t]; }); }   // our own writes come back too: only what is really new counts
+  if (j.notePrivacy) NOTE_PRIVACY = true;
   if (j.ver !== undefined && (action === 'boot' || action === 'sync')) VER = j.ver;
   if (j.tables) { Object.assign(S, j.tables); reapply(sent); } if(homaChatHidden())homaChatPurgeCache(); if (j.weather !== undefined) WX = j.weather; if (j.seen) SEEN = j.seen;
   if (j.cal) { const seen = new Set(j.cal.map(c => c.id + '@' + c.start)); CAL = (action === 'cal' ? CAL.filter(c => !seen.has(c.id + '@' + c.start)) : []).concat(j.cal); }
@@ -4906,7 +4907,9 @@ const notepadHTML = () => `<h2>Notepad</h2><div class="small muted">Quick notes,
 A.notepadOpen = () => sheet(() => notepadHTML());
 const noteHist = id => S.NoteEdits.filter(e => e.note === id).sort((a, b) => String(b.time).localeCompare(String(a.time))).slice(0, 30);
 // Who can see a note (17.95): both parents, or only the person who started it. The server enforces it (noteWrite_, noteResponse_).
-const noteSeeHTML = (n, cur) => { const own = !cur || cur.createdBy === ME, o = ADULTS.find(x => x !== ME) || 'the family';
+// The choice appears only once the server says it can keep a note private (an older server would save it as shared).
+let NOTE_PRIVACY = false;
+const noteSeeHTML = (n, cur) => { const own = NOTE_PRIVACY && (!cur || cur.createdBy === ME), o = ADULTS.find(x => x !== ME) || 'the family';
   return own ? `<label for="npSee">Who can see this</label><select id="npSee"><option value="">You and ${esc(o)}</option><option value="${esc(ME)}" ${n.visibleTo ? 'selected' : ''}>Only you</option></select>`
     : `<div class="kv small"><span>Who can see this</span>You and ${esc(o)}</div>`; };
 const noteEditHTML = () => { const n = NOTE, cur = n.id && byId('Notepad', n.id);

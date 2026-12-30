@@ -27,6 +27,7 @@ ok(!('notes' in p) && !run('APP_TABLES()').includes('notes'), 'the old list is n
 run(`_cache={};PropertiesService.getScriptProperties().setProperty('NOTES_TO_NOTEPAD_V1','');noteMigrationOnce_();`);
 ok(run(`_cache={};rows_('Notepad').length`) === 4 && run(`rows_('notes').length`) === 3, 'moving twice adds nothing, and the old tab is untouched');
 
+ok(run(`noteResponse_({tables:{}},'Paul').notePrivacy`) === 1, 'the server says it supports private notes');
 // Writing a private note
 write([{ t: 'Notepad', row: { id: 'P1', title: 'Surprise trip', body: 'hidden words', createdBy: 'Shana', visibleTo: 'Paul' } }, { t: 'NoteEdits', row: { id: 'E1', note: 'P1', who: 'Paul', what: 'created' } }], 'Paul');
 run(`put_('Activity',{id:'X1',table:'Notepad',ref:'P1',text:'Surprise trip',who:'Paul',type:'homa_edit'});put_('Links',{id:'L1',aTable:'Notepad',aRef:'P1',bTable:'Todos',bRef:'t'});`);

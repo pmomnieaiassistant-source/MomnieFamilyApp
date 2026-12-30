@@ -544,6 +544,7 @@ function noteWrite_(op, me) {
 /** Takes other people's private notes, their history and anything pointing at them out of one response. */
 function noteResponse_(res, me) {
   var t = res && res.tables; if (!t) return res;
+  res.notePrivacy = 1;   // tells the app this server keeps private notes private, so it may offer the choice
   delete t.notes;
   var hidden = null, isHidden = function (table, id) {
     if (table !== 'Notepad' || !id) return false;
