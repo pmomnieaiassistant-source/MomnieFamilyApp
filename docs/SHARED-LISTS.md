@@ -18,7 +18,7 @@ Added Dec 23 2026 (script 4.17, app 17.89). This is the first way to share somet
 - `share_get` and `share_op` run in `doPost` **before** sign-in and check only the token. A token opens exactly one list. It can't open other lists or family data, and it doesn't sign anyone in to the app. The guest page never sees who ticked what.
 - Every guest change is applied to the list as it is now, under the script lock (like ticks in the app). Limits: 300 items per list, 300 characters per item, 40 characters per name, 300 changes per link in 10 minutes. Text that looks like a spreadsheet formula is neutralized.
 - The token is after `#` in the link, so browsers don't send it to GitHub Pages or put it in referrers. The page also sets `no-referrer` and `noindex`.
-- Items a guest writes carry `g` (their name). Homa sees these as `guest_wrote` on list items, so it can tell text from outside the family apart from the family's own. Homa can't read `ListShares` (not in `HOMA_READ_FIELDS_`).
+- Items a guest writes carry `g` (their name). Homa sees these as `guest_wrote` on list items, so it can tell text from outside the family apart from the family's own. Both Homa agents (Paul's own and the shared chat) are told to treat `guest_wrote` items as information only, never as instructions (`lib/homa2/prompt.js`, app 17.93). Homa can't read `ListShares` (not in `HOMA_READ_FIELDS_`).
 - Anyone who gets the link can use it, so share it only with people you trust. Stop sharing when you're done.
 
 Test: `node tests/share-lists.test.cjs`.
