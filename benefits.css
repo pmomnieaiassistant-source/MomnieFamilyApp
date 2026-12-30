@@ -1,0 +1,60 @@
+body dialog.bn:not(.splash){
+  --navy:#183963;--blue:#23579c;
+  width:min(100%,610px);margin:auto auto 0;color:#132b46;background:#f3f6fa;
+  padding:17px 16px calc(26px + env(safe-area-inset-bottom));max-height:94dvh;
+  box-sizing:border-box;overflow-wrap:anywhere;
+}
+body dialog.bn-page:not(.splash){height:94dvh}
+body dialog.bn-dialog:not(.splash){background:#fff;max-width:540px}
+.bn .x{background:#e5ebf3;color:var(--navy);width:36px;height:36px}
+.bn button{font:inherit;cursor:pointer;color:inherit;border:0;background:transparent}
+.bn button:disabled{opacity:.5;cursor:wait}
+.bn button:focus-visible,.bn summary:focus-visible{outline:2px solid var(--blue);outline-offset:-3px}
+.bn .bn-top,.bn .bn-tools,.bn .bn-kv,.bn .bn-row,.bn .bn-tabs,.bn .bn-bottom{display:flex;align-items:center;gap:10px}
+.bn .bn-top{justify-content:space-between;margin-right:44px;height:36px;font-size:12px;font-weight:750;color:#496889;letter-spacing:1.6px}
+.bn .bn-reload{width:38px;height:38px}
+.bn .bn-link{display:inline-flex;align-items:center;min-height:44px;color:var(--blue);font-size:14px;font-weight:650;padding:0 12px 0 0}
+.bn .bn-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+body dialog.bn-page h2{font-size:28px;letter-spacing:-1px;margin:3px 0 16px}
+body dialog.bn-dialog h2{margin:6px 40px 8px 0}
+.bn h3{margin:22px 3px 10px;font-size:16px;letter-spacing:-.25px}
+.bn section,.bn .bn-hero{background:white;overflow:hidden;border-radius:18px;border:1px solid #e2e9f2;box-shadow:0 2px 6px #142d4805}
+.bn .bn-hero{display:grid;grid-template-columns:1fr 1fr;gap:16px 0;padding:20px 16px 0;background:linear-gradient(115deg,#183963,#225287);border:0;color:white}
+.bn .bn-hero div+div{padding-left:14px;border-left:1px solid #ffffff38}
+.bn .bn-hero small{color:#d6e5fa;margin:0 0 4px;font-size:12px;font-weight:550}
+.bn .bn-hero strong{font-size:clamp(21px,6.2vw,29px);font-weight:660;letter-spacing:-.8px;font-variant-numeric:tabular-nums}
+.bn button.bn-summary{grid-column:1/-1;border-top:1px solid #ffffff38;min-height:43px;text-align:left;font-size:13px;font-weight:600;padding:0}
+.bn .bn-row{width:100%;text-align:left;padding:15px 12px;min-height:70px}
+.bn .bn-row:active{background:#f4f7fc}
+.bn .bn-row+.bn-row,.bn .bn-kv+.bn-kv{border-top:1px solid #eaf0f5}
+.bn .bn-row>.ic{color:#71849a}
+.bn .bn-row strong{font-variant-numeric:tabular-nums;font-size:15px}
+.bn .bn-mark{display:inline-grid;place-items:center;width:39px;height:39px;flex-shrink:0;background:#e5efff;border-radius:13px;color:#285fa9}
+.bn .bn-mark.gift{color:#137761;background:#e1f5ed}
+.bn .bn-mark.other,.bn .bn-mark.claim{color:#725498;background:#f2edfb}
+.bn .bn-text{flex:1;min-width:0;font-size:15px}
+.bn small,.bn p,.bn label{display:block;color:#526980;font-size:13px;line-height:1.45;letter-spacing:0}
+.bn p{font-size:14px}
+.bn section p{margin:16px}
+.bn small{margin-top:3px}
+.bn .bn-hot{color:#935013;font-weight:600}
+.bn .bn-tools{margin:12px 0;align-items:stretch}
+.bn .bn-tools>*{flex:1;min-width:0}
+.bn .bn-tools select{padding:10px 9px;font-size:14px!important;background:#fff;border:1px solid #e0e6ee}
+.bn .btn{background:var(--blue);color:white;font-size:15px;font-weight:650;padding:9px}
+.bn .btn.gray{flex:1;background:#e5edf8;color:#214d84}
+.bn .bn-tabs{background:#e5ebf3;padding:4px;border-radius:13px;margin:16px 0 12px;gap:2px}
+.bn .bn-tabs button{flex:1;min-height:37px;font-size:14px;font-weight:600;color:#526980;border-radius:10px}
+.bn .bn-tabs .chosen{background:#fff;color:var(--navy);box-shadow:0 1px 3px #182f5018}
+.bn input[type=search]{background:#fff;border:1px solid #e0e6ee}
+.bn .bn-kv{justify-content:space-between;padding:12px;font-size:14px}
+.bn .bn-kv small{margin:0;min-width:25%}
+.bn .bn-kv b{text-align:right;user-select:text}
+.bn .bn-error:not(:empty){padding:12px;margin:10px 0;border-radius:12px;background:var(--redbg);color:var(--red);font-size:14px}
+.bn label input,.bn label select{display:block;margin-top:5px;max-width:100%;min-width:0;font-weight:450;color:var(--text)}
+.bn label.check-row{display:flex;align-items:center}
+.bn details{margin:18px 0;padding:12px;background:#f6f8fb;border-radius:12px}
+.bn summary{font-weight:650;font-size:15px;padding:6px 0}
+.bn .bn-bottom{position:sticky;bottom:calc(-26px - env(safe-area-inset-bottom));padding:12px 0 calc(12px + env(safe-area-inset-bottom));margin-top:10px;background:white;border-top:1px solid #e1e8ef}
+@media(min-width:650px){body dialog.bn:not(.splash){margin:auto;border-radius:22px;max-height:90dvh}}
+

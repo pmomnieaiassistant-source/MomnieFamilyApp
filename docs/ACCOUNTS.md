@@ -26,7 +26,7 @@ project from The Press, because Supabase's email sender is set per project.
 |---|---|---|
 | `SUPABASE_URL` | `https://<project-ref>.supabase.co` | no |
 | `SUPABASE_KEY` | the **publishable** key (`sb_publishable_...`) | no (the app gets it) |
-| `SUPABASE_SERVICE_KEY` | the **secret** key (`sb_secret_...`), only used to send invitations | **yes**: never in the repo, Sheet or chat |
+| `SUPABASE_SERVICE_KEY` | the **secret** key (`sb_secret_...`), used server-side for invitations and Benefits | **yes**: never in the repo, Sheet or chat |
 | `ACCOUNTS` | written by the Accounts page: `{"email":"Paul",...}` | private (emails) |
 | `LINKS_OFF` | `1` = personal links off | no |
 

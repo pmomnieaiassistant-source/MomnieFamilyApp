@@ -13,6 +13,7 @@
 <link rel="icon" href="icons/icon-192.png">
 <title>Momnie Family</title>
 <link rel="stylesheet" href="beta-ui.css">
+<link rel="stylesheet" href="benefits.css">
 <script src="config.js"></script>
 <style>
   /* Day: light background, deep blue. Night (phone in Dark Mode): dark navy, very light blue. */
@@ -719,7 +720,7 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.93 · Dec 30, 2026';
+const APP_VERSION = '17.94 · Dec 30, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'ListShares', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
   'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Notepad', 'NoteEdits', 'BankAccounts', 'BankTxns', 'BankRules', 'CreditBenefits', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
@@ -4822,7 +4823,7 @@ function vHome() {
     hrow('homeOpen', 'contacts', 'users', 'Contacts', S.Households.length ? `${S.Households.length} households · ${S.Contacts.length} people` : 'Addresses, birthdays and kids, by household') +
     hrow('homeOpen', 'vacations', 'sun', 'Vacations', (() => { const v = S.Vacations.filter(x => (x.to || x.from) >= TODAY).sort((a, b) => a.from.localeCompare(b.from))[0]; return v ? (v.from <= TODAY ? 'Away now: ' : 'Next: ') + vacPlace(v) + ', ' + fmtDate(v.from) : 'Time away: usual plans pause'; })()) +
     hrow('notepadOpen', '', 'note', 'Notepad', S.Notepad.length ? S.Notepad.length + ' note' + (S.Notepad.length === 1 ? '' : 's') + ' · last ' + esc(fmtDay((S.Notepad.slice().sort((a, b) => String(b.updated || '').localeCompare(String(a.updated || '')))[0].updated || '').slice(0, 10))) : 'Quick notes, ideas and Homa’s research') +
-    hrow('creditOpen', '', 'wallet', 'Credit card benefits', creditSub()) +
+    hrow('creditOpen', '', 'wallet', 'Benefits', 'Card credits, gift cards &amp; reimbursements') +
     hrow('moneyOpen', '', 'wallet', 'Allowance', moneySub()) +
     hrow('homeOpen', 'lists', 'check', 'Lists', S.Lists.length ? S.Lists.filter(r => listDone(r) < listCount(r)).length + ' open of ' + S.Lists.length : 'Checklists to share and tick off') +
     hrow('homeOpen', 'annuals', 'sun', 'Annual traditions', annSub()) +
@@ -4941,12 +4942,9 @@ const CREDIT_REPEATS = [['once','One-time'],['month','Monthly'],['quarter','Quar
 const creditRows = () => (S.CreditBenefits || []).slice().sort((a,b) => ((b.active === '1') - (a.active === '1')) || String(a.nextDue).localeCompare(String(b.nextDue)) || String(a.card).localeCompare(String(b.card)));
 const creditTodo = r => S.Todos.find(t => t.source === 'credit:'+r.id+':'+r.nextDue);
 const creditUsed = r => {const t=creditTodo(r);return !!t && t.status === 'Done' && t.doneBy !== 'System';};
-const creditSub = () => {const a=creditRows().filter(r=>r.active==='1'&&!creditUsed(r));return a.length ? a.length+' open · next '+fmtDate(a[0].nextDue) : 'Track credits, expiration dates and reminders';};
-const creditHTML = () => {
-  const rows=creditRows(),active=rows.filter(r=>r.active==='1');
-  return `<h2>Credit card benefits</h2><div class="small muted">Keep track of use-it-or-lose-it credits. Reminders appear in Tasks before expiration. No card numbers or account credentials.</div>
-  <div class="actions"><button class="btn" data-a="creditEdit" data-v="">${ic('plus',16)}Add benefit</button></div>
-  ${active.length ? '<h3>Upcoming</h3>' : '<div class="empty">No active benefits. Add a credit and its expiration date to get a reminder.</div>'}
+const creditHTML = id => {
+  const rows=creditRows().filter(r=>r.id===id);
+  return `<h2>Credit card benefit</h2>
   ${rows.map(r=>{const t=creditTodo(r), used=creditUsed(r), status=r.active!=='1'?'Inactive':used?'Used':r.nextDue<TODAY?'Expired':t?'Reminder in Tasks':'Scheduled';
   return `<div class="box" style="margin:10px 0;padding:12px"><div class="row"><div class="grow"><div class="ti">${esc(r.name)}</div><div class="small muted">${esc(r.card)} · ${esc(r.owner||'')} · ${esc((CREDIT_REPEATS.find(x=>x[0]===r.repeat)||[])[1]||'One-time')}</div></div>${r.amount?'<b>$'+esc(r.amount)+'</b>':''}</div>
   <div class="kv"><span>Expires</span><b>${esc(fmtDay(r.nextDue))}</b></div><div class="kv"><span>Status</span><span class="${used?'green':'muted'}">${esc(status)}</span></div>
@@ -4955,7 +4953,6 @@ const creditHTML = () => {
   <div class="actions"><button class="btn gray sm" data-a="creditEdit" data-v="${esc(r.id)}">${ic('pen',14)}Edit</button>
   ${r.active==='1'&&r.nextDue>=TODAY?'<button class="btn '+(used?'gray':'')+' sm" data-a="creditToggle" data-v="'+esc(r.id)+'">'+(used?'Undo used':'Mark used')+'</button>':''}</div></div>`;}).join('')}`;
 };
-A.creditOpen = () => sheet(() => creditHTML());
 A.creditEdit = id => {
   const old=id&&byId('CreditBenefits',id), r=old||{id:'c'+nid().slice(0,7),card:'',name:'',amount:'',nextDue:TODAY,repeat:'once',leadDays:'30',owner:ME,active:'1',ends:'',notes:'',link:''};
   form(old?'Edit credit benefit':'Add credit benefit',[
@@ -5624,6 +5621,7 @@ $('hdrAsk').innerHTML = ic('spark', 21); $('hdrReload').innerHTML = ic('refresh'
 <script src="greeter.js"></script>
 <script src="beta-ui.js"></script>
 <script src="homa2.js"></script>
+<script src="benefits.js"></script>
 <script>boot();</script>
 </body>
 </html>
