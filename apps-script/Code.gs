@@ -1,6 +1,6 @@
 /**
  * Momnie Family app backend
- * Version 4.17 (2026-12-23)
+ * Version 4.18 (2026-12-30)
  *   4.17: Shared list links (Shares.gs): a parent makes a secret link to one list; anyone with it can add, tick, rename and remove that list's items, until a parent stops sharing.
  *   4.16: Allowance accounts are fixed at one per kid (Clara, Conrad, Charlie): the server refuses new accounts (Paul's call).
  *   4.15: "An account for each kid" is one server step, so a double tap can't make duplicate accounts.
@@ -169,6 +169,7 @@ var T = {
   Birthdays: 'id,name,date,notes,personTable,personId',
   Lists: 'id,time,by,title,items',
   ListShares: 'id,list,token,created,by,revoked,lastUsed,lastName',   // 4.17 shared list links (Shares.gs): token = the secret in the link; revoked = when sharing stopped
+  CreditBenefits: 'id,card,name,amount,nextDue,repeat,anchor,leadDays,owner,active,ends,notes,link,created', // credit expirations, not account/payment data
   BankAccounts: 'id,name,owner,notes,closed,created,createdBy',   // 4.14 Allowance (Allowance.gs): kids' accounts; a balance is the sum of its BankTxns
   BankTxns: 'id,account,date,amount,kind,note,by,time,rule',   // kind deposit / withdraw / transfer / allowance / interest; amount signed dollars; rule: the rule that paid it (or the other half of a transfer)
   BankRules: 'id,account,kind,amount,rate,min,basis,every,day,start,next,last,active,note,created,createdBy',   // kind allowance (amount) or interest (rate % when the balance is more than min; basis all or above)
@@ -669,6 +670,8 @@ function boot_(b, me) {
 
 function route_(b, me) {
   switch (b.action) {
+    case 'credit_save': return creditSave_(b,me);
+    case 'credit_used': return creditUsed_(b,me);
     case 'list_share': return listShare_(b, me);   // 4.17 shared list links (Shares.gs)
     case 'list_unshare': return listUnshare_(b);
     case 'money_account': return moneyAccountSave_(b, me);   // 4.14 Allowance (Allowance.gs)
@@ -825,6 +828,7 @@ function write_(b, me) {
   mailDateRows_(b.ops);
   (b.ops || []).forEach(function (op) {
     if (!T[op.t] || homaInternalTable_(op.t)) throw new Error('Unknown or restricted table ' + op.t);
+    if (op.t === 'CreditBenefits') throw new Error('Use the credit benefit tracker.');
     if (moneyTable_(op.t)) throw new Error('Allowance changes go through the Allowance page.');
     if (op.t === 'ListShares') throw new Error('Use Share link on the list.');   // 4.17: links are made and stopped only by list_share / list_unshare   // 4.14: amounts are checked in Allowance.gs
     // Only Homa writes Homa's messages (the gateway, HomaGateway.gs): the app cannot post or edit as Homa (4.07).
@@ -1483,6 +1487,7 @@ function jobs_(fromTrigger) {
   if (once_('daily', t)) daily_(t);
   if (once_('groceries', t)) groceryRoll_(t);
   if (once_('upkeep', t)) upkeep_(t);
+  try { creditRun_(t); } catch (e) { console.error('Credit reminders deferred: ' + e.message); }
   mailTodos_();   // catches up when households are added or tagged after a mailing was made
   if (once_('pay', t)) payCare_(t);
   weeklyPay_(t);   // each weekly caretaker once, on their pay day
