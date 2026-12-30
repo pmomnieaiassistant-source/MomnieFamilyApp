@@ -1,10 +1,12 @@
 // Benefits is kept out of the offline outbox and general app cache.
 (() => {
-  const sections = {card:'Credit card benefits',gift:'Gift cards',other:'Other benefits'};
-  const kinds = {...sections,claim:'Reimbursement'};
-  const icons = {card:'wallet',gift:'gift',other:'spark',claim:'clock'};
+  // Three areas (17.95): Promotions = anything you get for having something, plus money to claim back; Gift cards; Memberships.
+  // Stored kinds are unchanged: a membership is kind 'other' in the Membership category.
+  const sections = {promo:'Promotions',gift:'Gift cards',member:'Memberships'};
+  const kinds = {card:'Credit card benefits',gift:'Gift cards',other:'Promotions',claim:'Reimbursement'};
+  const icons = {card:'wallet',gift:'gift',other:'spark',claim:'clock',promo:'wallet',member:'users'};
   const cycles = {0:'One time',1:'Monthly',3:'Quarterly',6:'Every six months',12:'Yearly'};
-  const categories = ['Restaurants','Retail','Travel','Entertainment','Groceries','Services','Other'];
+  const categories = ['Restaurants','Retail','Travel','Entertainment','Groceries','Clothing','Beauty & Wellness','Services','Other'];
   const dollars = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
   const money = n => n==null?'Unknown':dollars.format(n);
   const date = s => s?new Date(s+'T12:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'}):'';
@@ -12,9 +14,11 @@
   const sum = (arr,k) => arr.reduce((s,x)=>s+Math.round(100*(x[k]||0)),0)/100;
   const active = r => !r.paused && ['open','submitted'].includes(r.status);
   const deadline = r => r.status==='submitted'?r.follow_up:r.due;
-  const section = r => r.kind==='claim'?'other':r.kind;
+  const member = r => r.kind==='other'&&r.category==='Membership';
+  const section = r => r.kind==='gift'?'gift':member(r)?'member':'promo';
+  const badgeOf = r => member(r)?'member':r.kind;
   const labels = {submitted:'Awaiting payment',received:'Received',used:'Used',denied:'Denied',expired:'Expired'};
-  const status = r => r.paused?'Paused':labels[r.status]||({gift:'Available',claim:'To submit'}[r.kind]||'Available');
+  const status = r => r.paused?'Paused':labels[r.status]||(member(r)?'Active':{gift:'Available',claim:'To submit'}[r.kind]||'Available');
   const button = (key,label,cls='',id='') => `<button type="button" class="${cls}" data-bn="${key}" data-id="${esc(id)}">${label}</button>`;
   const opts = (pairs,v) => pairs.map(([k,l])=>`<option value="${esc(k)}" ${String(k)===String(v)?'selected':''}>${esc(l)}</option>`).join('');
   const field = (key,label,v='',extra='') => `<label>${label}<input name="${key}" value="${esc(v)}" autocomplete="off" ${extra}></label>`;
@@ -35,13 +39,13 @@
     function hint(r){
       if(!active(r))return status(r)+(r.closed?' · '+date(r.closed):'');
       if(!deadline(r))return r.no_expiry?'No expiration':'Expiration unknown';
-      const label=r.status==='submitted'?'Follow up':r.kind==='claim'?'Submit by':'Expires';
+      const label=r.status==='submitted'?'Follow up':r.kind==='claim'?'Submit by':member(r)?'Renews or ends':'Expires';
       return label+' '+date(deadline(r));
     }
     function line(r){
       const hot=active(r)&&deadline(r)&&deadline(r)<=shift(today,30);
       const sub=r.kind==='gift'?[r.category,r.tail?'•••• '+r.tail:'',r.stored]:[r.provider,r.owner_name];
-      return button('show',`${badge(r.kind)}<span class="bn-text"><b>${esc(r.title)}</b>
+      return button('show',`${badge(badgeOf(r))}<span class="bn-text"><b>${esc(r.title)}</b>
         <small>${esc(sub.filter(Boolean).join(' · '))}</small><small class="${hot?'bn-hot':''}">${esc(hint(r))}</small></span>
         <strong>${r.status==='received'||r.status==='used'&&r.kind!=='gift'&&!r.legacy?money(r.recovered):r.amount==null&&r.kind!=='gift'?'':money(r.amount)}</strong>${ic('chev',15)}`,'bn-row',r.id);
     }
@@ -49,14 +53,15 @@
       const a=all().filter(active), cards=a.filter(r=>r.kind==='gift'), unknown=cards.filter(r=>r.amount==null).length;
       const due=a.filter(r=>deadline(r)&&deadline(r)<=shift(today,30)).sort(order);
       const paid=rows.filter(r=>r.kind!=='gift');
-      const totals={card:a.filter(r=>r.kind==='card').length+' open credits',
+      const waiting=a.filter(r=>r.kind==='claim'&&r.status==='submitted').length;
+      const totals={promo:a.filter(r=>section(r)==='promo').length+' open'+(waiting?' · '+waiting+' awaiting payment':''),
         gift:cards.length+' active'+(unknown?' · '+unknown+' unchecked':''),
-        other:a.filter(r=>r.kind==='claim'&&r.status==='submitted').length+' awaiting payment'};
+        member:a.filter(member).length+' active'};
       return `<div class="bn-hero"><div><small>Gift card balance</small><strong>${busy||problem?'—':money(sum(cards,'amount'))}</strong></div>
         <div><small>Benefits collected</small><strong>${busy||problem?'—':money(sum(paid,'recovered'))}</strong></div>
         ${button('summary','View breakdown '+ic('chev',14),'bn-summary')}</div>
-        <h3>Your benefits</h3><section>${Object.keys(sections).map(k=>button(k,`${badge(k)}<span class="bn-text"><b>${sections[k]}</b>
-          <small>${busy||problem?({card:'Credits and deadlines',gift:'Balances and locations',other:'Memberships and reimbursements'}[k]):totals[k]}</small></span>${ic('chev',17)}`,'bn-row')).join('')}</section>
+        <h3>Cards and perks</h3><section>${Object.keys(sections).map(k=>button(k,`${badge(k)}<span class="bn-text"><b>${sections[k]}</b>
+          <small>${busy||problem?({promo:'Card credits, perks and reimbursements',gift:'Balances and locations',member:'Renewals and benefits'}[k]):totals[k]}</small></span>${ic('chev',17)}`,'bn-row')).join('')}</section>
         <h3>Due within 30 days${due.length?' · '+due.length:''}</h3>
         <section>${due.map(line).join('')||`<p>${busy?'Checking dates…':problem?'Some dates are unavailable.':'No upcoming deadlines or overdue claims.'}</p>`}</section>`;
     }
@@ -64,10 +69,10 @@
       const group=all().filter(r=>section(r)===tab);
       const gifts=tab==='gift', cats=[...new Set(group.map(r=>r.category))].sort();
       const count=group.filter(active).length;
-      return `<div class="bn-tools">${button('new',ic('plus',17)+(gifts?'Add card':tab==='card'?'Add credit':'Add benefit'),'btn')}
-        ${gifts?button('scan',ic('camera',17)+'Scan','btn gray'):tab==='other'?button('claim','Add claim','btn gray'):''}</div>
+      return `<div class="bn-tools">${button('new',ic('plus',17)+(gifts?'Add card':tab==='member'?'Add membership':'Add promotion'),'btn')}
+        ${gifts?button('scan',ic('camera',17)+'Scan','btn gray'):''}</div>${tab==='promo'?`<div class="bn-tools">${button('credit','Add card credit','btn gray')}${button('claim','Add claim','btn gray')}</div>`:''}
         <div class="bn-tabs">${button('active','Active · '+count,archive?'':'chosen')}${button('archive','Archive · '+(group.length-count),archive?'chosen':'')}</div>
-        <input type="search" name="search" aria-label="Search benefits" placeholder="${gifts?'Search stores or locations':'Search benefits'}" value="${esc(query)}">
+        <input type="search" name="search" aria-label="Search" placeholder="${gifts?'Search stores or locations':tab==='member'?'Search memberships':'Search promotions'}" value="${esc(query)}">
         <div class="bn-tools"><select aria-label="Category" name="category">${opts([['','All categories'],...cats.map(c=>[c,c])],filter)}</select>
         <select aria-label="Sort" name="order">${opts([['due','By date'],['name','By name'],['amount','By value']],sort)}</select></div>
         <div class="bn-list"></div>
@@ -81,11 +86,11 @@
     }
     function draw(){
       if(!current())return;
-      main.innerHTML=`<div class="bn-top">${tab?button('home','‹ Benefits','bn-link'):'<span>FAMILY</span>'}${button('refresh',ic('refresh',18)+'<span class="bn-sr">Refresh</span>','bn-reload')}</div>
-        <h2>${sections[tab]||'Benefits'}</h2>${notice}${warning?'<p>Reminders will retry on the next hourly check.</p>':''}${tab?list():home()}`;
+      main.innerHTML=`<div class="bn-top">${tab?button('home','‹ All cards and perks','bn-link'):'<span>FAMILY</span>'}${button('refresh',ic('refresh',18)+'<span class="bn-sr">Refresh</span>','bn-reload')}</div>
+        <h2>${sections[tab]||'Cards and perks'}</h2>${notice}${warning?'<p>Reminders will retry on the next hourly check.</p>':''}${tab?list():home()}`;
       if(problem) report(d,problem);
       if(tab)results();
-      main.querySelectorAll('[data-bn="new"],[data-bn="claim"],[data-bn="scan"],[data-bn="csv"],[data-bn="import"],[data-bn="summary"]').forEach(el=>el.disabled=busy||!!problem);
+      main.querySelectorAll('[data-bn="new"],[data-bn="credit"],[data-bn="claim"],[data-bn="scan"],[data-bn="csv"],[data-bn="import"],[data-bn="summary"]').forEach(el=>el.disabled=busy||!!problem);
     }
     function accept(j){
       if(!Array.isArray(j.benefits))throw Error('Benefits is waiting for the server update.');
@@ -126,17 +131,18 @@
       else toast('Saved');
     }
     function editor(kind,r,detail,draft={}){
-      const gift=kind==='gift', claim=kind==='claim', v=r||draft, id=r?.id||crypto.randomUUID();
+      const gift=kind==='gift', claim=kind==='claim', v=r||draft, id=r?.id||crypto.randomUUID(), other=kind==='other', joined=other&&member({kind,category:v.category||'Membership'});
       const fields=`${draft.provider?'<p>Review the scan. Enter the current balance only if you know it.</p>':''}
-        ${field('provider',gift?'Store or restaurant':kind==='card'?'Card name only':'Provider',v.provider,'required maxlength="90"')}
-        ${gift?'':field('title',claim?'Reimbursement for':'Benefit',v.title,'required maxlength="120"')}
+        ${field('provider',gift?'Store or restaurant':kind==='card'?'Card name only':joined?'Who it is with':'Provider',v.provider,'required maxlength="90"')}
+        ${gift?'':field('title',claim?'Reimbursement for':joined?'Membership':other?'Promotion':'Benefit',v.title,'required maxlength="120"')}
         ${gift?dropdown('category','Category',categories.map(x=>[x,x]),categories.includes(v.category)?v.category:'Other'):
-          field('category','Category',v.category||(claim?'Insurance':kind==='card'?'Card credit':'Membership'),'required maxlength="50"')}
-        ${gift&&r?'':cash(gift?'Current balance · leave blank if unknown':claim?'Expected reimbursement':'Available value',v.amount)}
+          other?dropdown('category','Goes under',[...(v.category&&!['Membership','Promotion'].includes(v.category)?[[v.category,'Promotions · '+v.category]]:[]),['Promotion','Promotions'],['Membership','Memberships']],v.category||'Membership'):
+          field('category','Category',v.category||(claim?'Insurance':'Card credit'),'required maxlength="50"')}
+        ${gift&&r?'':cash(gift?'Current balance · leave blank if unknown':claim?'Expected reimbursement':joined?'Yearly value · optional':'Available value',v.amount)}
         ${gift?field('stored','Where is the card?',v.stored,'placeholder="Wallet, kitchen drawer, email…" maxlength="100"')+
           field('locations','Where you can use it',v.locations,'maxlength="240"')+
           dropdown('expiry','Expiration',[['unknown','Unknown'],['none','No expiration'],['date','Specific date']],v.due?'date':v.no_expiry?'none':'unknown'):''}
-        <div data-dates>${field('due',claim?'Submit by':'Expiration date',v.due,'type="date" required')}
+        <div data-dates>${field('due',claim?'Submit by':joined?'Renews or ends on':'Expiration date',v.due,'type="date" required')}
         ${field('lead_days','Remind me this many days before',v.lead_days??30,'type="number" min="0" max="365" required')}</div>
         ${gift?'':dropdown('months','Repeat',Object.entries(cycles),v.months||0)+field('ends','Stop repeating after · optional',v.ends,'type="date"')}
         ${dropdown('owner_name','Remind',['Paul','Shana'].map(x=>[x,x]),v.owner_name||ME)}
@@ -146,7 +152,7 @@
           <small>Gift cards only. ${v.protected?'Enter all three fields to replace the saved set. Blank fields in a replacement are cleared.':''}</small>
           ${['number','pin','code'].map((x,i)=>field(x,['Gift card number','PIN','Redemption code'][i],draft[x],'type="password" spellcheck="false" autocapitalize="off" maxlength="'+[128,40,200][i]+'"')).join('')}
           ${button('mask','Show details','bn-link')}</details>`:'<p>Sign in with a password to store gift card codes.</p>':'<small>Keep payment details and account numbers out of this form.</small>'}`;
-      const p=form(r?'Edit details':gift?'Add gift card':claim?'Add reimbursement':kind==='card'?'Add card credit':'Add benefit',fields,async data=>{
+      const p=form(r?'Edit details':gift?'Add gift card':claim?'Add reimbursement':kind==='card'?'Add card credit':joined?'Add membership':'Add promotion',fields,async data=>{
         if(gift){
           const {number,pin,code}=data;
           if(number||pin||code){
@@ -179,13 +185,13 @@
       const gift=r.kind==='gift', claim=r.kind==='claim', done=!active(r), submitted=r.status==='submitted';
       const ref={id:r.id,revision:r.revision};
       const kv=(key,value)=>value?`<div class="bn-kv"><small>${esc(key)}</small><b>${esc(value)}</b></div>`:'';
-      const canPay=!r.paused && (!done || gift);
+      const canPay=!r.paused && (!done || gift) && !member(r);   // a membership is not used up
       const cta=gift?'Update balance':claim?(submitted?'Record payment':'Mark submitted'):'Mark used';
-      const p=popup(`${badge(r.kind)}<h2>${esc(r.title)}</h2><p>${esc([gift?'':r.provider,r.category,status(r)].filter(Boolean).join(' · '))}</p>
-        <section>${kv(gift?'Balance':claim?'Expected':'Available',money(r.amount))}
+      const p=popup(`${badge(badgeOf(r))}<h2>${esc(r.title)}</h2><p>${esc([gift?'':r.provider,r.category,status(r)].filter(Boolean).join(' · '))}</p>
+        <section>${kv(gift?'Balance':claim?'Expected':member(r)?'Yearly value':'Available',member(r)&&r.amount==null?'':money(r.amount))}
         ${kv(gift?'Spent':'Collected',r.recovered||r.status==='received'?money(r.recovered):'')}
         ${kv('Last checked',date(r.checked))}${kv('Stored in',r.stored)}${kv('Valid at',r.locations)}
-        ${kv('Number',r.tail?'•••• '+r.tail:'')}${kv(claim?'Submit by':'Expires',date(r.due)||(r.no_expiry?'Never':'Unknown'))}
+        ${kv('Number',r.tail?'•••• '+r.tail:'')}${kv(claim?'Submit by':member(r)?'Renews or ends':'Expires',date(r.due)||(r.no_expiry?'Never':'Unknown'))}
         ${kv('Submitted',date(r.submitted))}${kv('Follow up',submitted?date(r.follow_up):'')}
         ${kv('Reminder',r.due?r.owner_name+' · '+r.lead_days+' days before':'')}
         ${kv('Repeats',r.months?cycles[r.months]+(r.ends?' until '+date(r.ends):''):'')}
@@ -239,7 +245,7 @@
       const groups=new Map();
       for(const r of rows){
         if(!r.recovered)continue;
-        const key=(r.kind==='gift'?'Gift cards spent':r.kind==='claim'?'Reimbursements':kinds[r.kind])+' · '+r.category;
+        const key=(r.kind==='gift'?'Gift cards spent':r.kind==='claim'?'Reimbursements':member(r)?'Memberships':kinds[r.kind])+' · '+r.category;
         groups.set(key,(groups.get(key)||0)+Math.round(100*r.recovered));
       }
       popup(`<h2>Value by category</h2><p>All time · New Benefits records only. Gift card spending is separate from credits and reimbursements.</p>
@@ -314,7 +320,9 @@
       if(k==='refresh')return load();
       if(k==='summary')return summary();
       if(k==='scan')return scanCard();
-      if(k==='new'||k==='claim')return editor(k==='claim'?'claim':tab);
+      if(k==='claim')return editor('claim');
+      if(k==='credit')return editor('card');
+      if(k==='new')return tab==='gift'?editor('gift'):editor('other',null,null,{category:tab==='member'?'Membership':'Promotion'});
       if(k==='csv')return exportBalances();
       if(k==='import')return importBalances();
       if(k==='show'){
@@ -335,6 +343,6 @@
     d.addEventListener('close',()=>{window.removeEventListener('focus',onFocus);rows=[];});
     load().then(()=>{if(current()&&scan&&!problem)scanCard();});
   }
-  A.creditOpen=()=>open();
+  A.creditOpen=k=>open(sections[k]?k:'');
   A.giftScan=()=>open('gift',true);
 })();

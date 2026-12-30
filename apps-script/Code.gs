@@ -1,6 +1,7 @@
 /**
  * Momnie Family app backend
- * Version 4.19 (2026-12-30)
+ * Version 4.20 (2026-12-30)
+ *   4.20: Notepad notes can be private (visibleTo): the server keeps a private note, and its history, from the other parent's phone and from Homa. The old Notes list moves into Notepad, each note private to its writer.
  *   4.17: Shared list links (Shares.gs): a parent makes a secret link to one list; anyone with it can add, tick, rename and remove that list's items, until a parent stops sharing.
  *   4.16: Allowance accounts are fixed at one per kid (Clara, Conrad, Charlie): the server refuses new accounts (Paul's call).
  *   4.15: "An account for each kid" is one server step, so a double tap can't make duplicate accounts.
@@ -195,7 +196,7 @@ var T = {
   Quotes: 'id,quote,author,lastShown',
   Memories: 'id,date,note,photo',
   Updates: 'id,date,title,message,hiddenFrom,label',   // label: optional heading over a splash screen, e.g. "A bit from Paul"
-  Notepad: 'id,title,date,body,createdBy,created,updatedBy,updated,source',   // 3.96 the family Notepad: quick notes, research and brainstorms (people or Homa); source 'Homa' when Homa wrote it
+  Notepad: 'id,title,date,body,createdBy,created,updatedBy,updated,source,visibleTo',   // visibleTo (4.20): blank = both parents, else the one parent who can see it; 3.96 the family Notepad: quick notes, research and brainstorms (people or Homa); source 'Homa' when Homa wrote it
   NoteEdits: 'id,note,time,who,what',   // who changed a note and when (created / edited / renamed)
   PrivateMessages: 'id,time,from,text',   // private mode (3.95): only Paul and Shana see these; never in Homa's readable tables, so Homa cannot see them
   Messages: 'id,time,from,text,tags,visibility,pinUntil,urgent,resolved,resolvedBy,kind,answerType,options,stack,stackIdx,ref',   // kind 'question': answerType yesno / time / choice / text; stack: posts that share a stack id show as one pile of cards (stackIdx = card order)
@@ -209,7 +210,7 @@ var T = {
   gifts: 'id,recipient,added_by,name,description,url,photo,assigned_to,created_at',
   ai_rules: 'id,text,audience,area,active,created_by,created_at',   // plain-English rules the assistant follows
   ai_requests: 'id,time,who,text,source,status,summary,question,answer,refs,job,jobUpdated,jobRounds,jobCalls,threadTitle,topic',   // everything asked of the Assistant, and what it made
-  notes: 'id,time,who,text',   // shared notes at the bottom of Home
+  notes: 'id,time,who,text',   // retired (4.20): the old private notes, copied into Notepad by noteMigrationOnce_; no longer sent to the app or Homa
   places: 'id,name,lat,lon,radius,added_by,created_at',   // known locations (Home, work, school) for "last seen at"
   daily_items: 'id,title,days,time_of_day,for_person,visible_to,created_by,active',
   daily_completions: 'id,item_id,date,completed_by,completed_at',   // id = item_id|date, so each item is checked once per day
@@ -315,7 +316,7 @@ function out_(t) {
 // Each tab's rows (as sent to the app) and recent calendar reads are kept in the script cache.
 // Values over ~90 KB are split into pieces: the main key then holds "#<count>".
 var TB_TTL = 7200, CAL_TTL = 300, PIECE = 30000;
-var APP_TABLES = function () { return Object.keys(T).filter(function (t) { return t !== 'NeedsReview' && t !== 'ideas' && !homaInternalTable_(t); }); };
+var APP_TABLES = function () { return Object.keys(T).filter(function (t) { return t !== 'NeedsReview' && t !== 'ideas' && t !== 'notes' && !homaInternalTable_(t); }); };
 function cachePut_(key, obj, ttl) {
   try {
     var c = CacheService.getScriptCache(), js = JSON.stringify(obj), m = {};
@@ -516,8 +517,68 @@ function homaChatMessage_(m){return m&&['Assistant','Homa','AI assistant'].index
 // Homa's replies in the shared family chat (4.07): rows from Homa with kind homa and an h2f id. Only the gateway writes them.
 function homaFamilyRow_(m){return !!m&&m.from==='Homa'&&m.kind==='homa'&&/^h2f[A-Za-z0-9]+$/.test(String(m.id||''));}
 function homaSoloThread_(id){var m=String(id||'').match(/^solo_([a-zA-Z0-9]{12})_/);return m?m[1]:'';}
+// ---------- Notepad privacy (4.20) ----------
+// A note with visibleTo set belongs to that one parent. It is enforced here, on the server, not just hidden on screen:
+// every response is filtered per person (never the shared cache), writes are checked, and Homa sees shared notes only.
+function noteVisible_(n, me) { return !!n && (!n.visibleTo || n.visibleTo === me); }
+function noteShared_(n) { return !!n && !n.visibleTo; }
+/** Checks one Notepad / NoteEdits write. Returns the row to save. */
+function noteWrite_(op, me) {
+  var id = op.del || (op.row || {}).id;
+  if (op.t === 'NoteEdits') {
+    var old = id && get_('NoteEdits', id), refs = [old && old.note, op.row && op.row.note].filter(Boolean);
+    if (refs.some(function (r) { var n = get_('Notepad', r); return n && !noteVisible_(n, me); })) throw new Error('That note is gone.');
+    return op.row;
+  }
+  var prev = id && get_('Notepad', id);
+  if (prev && !noteVisible_(prev, me)) throw new Error('That note is gone.');
+  if (op.del) return null;
+  var row = Object.assign({}, op.row);
+  if (row.visibleTo === undefined) return row;
+  row.visibleTo = String(row.visibleTo || '');
+  if (row.visibleTo && row.visibleTo !== me) throw new Error('You can only keep a note private to yourself.');
+  if (prev && row.visibleTo !== (prev.visibleTo || '') && prev.createdBy !== me) throw new Error('Only the person who started a note can change who sees it.');
+  if (!prev && row.visibleTo) row.createdBy = me;
+  return row;
+}
+/** Takes other people's private notes, their history and anything pointing at them out of one response. */
+function noteResponse_(res, me) {
+  var t = res && res.tables; if (!t) return res;
+  res.notePrivacy = 1;   // tells the app this server keeps private notes private, so it may offer the choice
+  delete t.notes;
+  var hidden = null, isHidden = function (table, id) {
+    if (table !== 'Notepad' || !id) return false;
+    if (!hidden) { hidden = Object.create(null); (all || cacheGetAll_(['tb|Notepad'])['tb|Notepad'] || out_('Notepad')).forEach(function (n) { if (!noteVisible_(n, me)) hidden[n.id] = true; }); }
+    return !!hidden[id];
+  }, all = t.Notepad;
+  if (all) t.Notepad = all.filter(function (n) { return noteVisible_(n, me); });
+  if (t.NoteEdits) t.NoteEdits = t.NoteEdits.filter(function (e) { return !isHidden('Notepad', e.note); });
+  ['Comments', 'Photos', 'Reactions', 'Activity'].forEach(function (k) { if (t[k]) t[k] = t[k].filter(function (x) { return !isHidden(x.table, x.ref); }); });
+  if (t.Links) t.Links = t.Links.filter(function (x) { return !isHidden(x.aTable, x.aRef) && !isHidden(x.bTable, x.bRef); });
+  return res;
+}
+/** Once: copies the old Notes list into Notepad, each note private to whoever wrote it. The old tab is left as it was. */
+function noteMigrationOnce_() {
+  var prop = PropertiesService.getScriptProperties(), key = 'NOTES_TO_NOTEPAD_V1';
+  if (prop.getProperty(key) === '1') return;
+  var lock = LockService.getScriptLock(); lock.waitLock(25000);
+  try {
+    if (prop.getProperty(key) === '1') return;
+    delete _cache.notes; delete _cache.Notepad;
+    rows_('notes').slice().forEach(function (n) {
+      if (!n.text || n.who && ADULTS.indexOf(n.who) < 0) return;   // a note nobody could see stays where it is
+      var id = 'old' + n.id, time = n.time || now_(), first = n.text.replace(/\s+/g, ' ').trim();
+      if (get_('Notepad', id)) return;
+      put_('Notepad', { id: id, title: first.length > 40 ? first.slice(0, 40).trim() + '…' : first, date: isDate_(time.slice(0, 10)) ? time.slice(0, 10) : today_(), body: n.text,
+        createdBy: n.who || '', created: time, updatedBy: n.who || '', updated: time, source: '', visibleTo: n.who || '' });
+    });
+    rows_('Notepad');   // adds the visibleTo column even when there was nothing to move
+    SpreadsheetApp.flush(); bumpVer_(); prop.setProperty(key, '1');
+  } finally { lock.releaseLock(); }
+}
 function homaChatResponse_(res,me,b){
   if(!res||res.ok===false)return res;
+  noteResponse_(res,me);
   if(b&&(b.action==='boot'||b.action==='sync'))res.homa2=homa2ClientConfig_(me);
   var testing=homaChatTesting_();res.homaTesting=testing;
   if(!res.tables)return res;
@@ -567,6 +628,7 @@ function doPost(e) {
   if (b.action === 'ping') return json_({ ok: true, me: me, tables: {}, seen: seenAll_() });
   if (b.action === 'cal') return json_({ ok: true, me: me, tables: {}, seen: seenAll_(), cal: calCached_(b.start, b.days), calStart: b.start });
   if (b.action === 'boot' || b.action === 'sync' || b.action === 'write') { try { birthdayMigrationOnce_(); } catch(err) { return json_({ok:false,error:'Birthday migration could not finish. Please retry; existing dates are preserved.'}); } }
+  if (b.action === 'boot' || b.action === 'sync' || b.action === 'write') { try { noteMigrationOnce_(); } catch (err) { console.error('Moving the old notes will retry on the next sync.'); } }
   if (b.action === 'boot') return json_(homaChatResponse_(boot_(b, me),me,b));
   if (b.action === 'sync') { try { return json_(homaChatResponse_(syncRoute_(b, me),me,b)); } catch (err) { return json_({ ok: false, error: String(err && err.message || err) }); } }   // read only, no lock: runs every few seconds
   if(b.action==='homa_job_receipt'){
@@ -831,6 +893,8 @@ function write_(b, me) {
   (b.ops || []).forEach(function (op) {
     if (!T[op.t] || homaInternalTable_(op.t)) throw new Error('Unknown or restricted table ' + op.t);
     if (op.t === 'CreditBenefits') throw new Error('Use the credit benefit tracker.');
+    if (op.t === 'notes') throw new Error('Notes moved to Notepad. Close and reopen the app.');   // 4.20
+    if (op.t === 'Notepad' || op.t === 'NoteEdits') { var checked = noteWrite_(op, me); if (!op.del) op.row = checked; }   // 4.20: private notes
     if (moneyTable_(op.t)) throw new Error('Allowance changes go through the Allowance page.');
     if (op.t === 'ListShares') throw new Error('Use Share link on the list.');   // 4.17: links are made and stopped only by list_share / list_unshare   // 4.14: amounts are checked in Allowance.gs
     // Only Homa writes Homa's messages (the gateway, HomaGateway.gs): the app cannot post or edit as Homa (4.07).
@@ -2220,7 +2284,7 @@ var HOMA_READ_FIELDS_ = {
   Photos:'id,time,who,table,ref,caption,name,mime',
   ai_rules:'id,text,audience,area,active,created_by,created_at',
   ai_requests:'id,time,who,text,source,status,summary,question,answer,refs',
-  notes:'id,time,who,text', places:'id,name,radius',
+  places:'id,name,radius',
   daily_items:'id,title,days,time_of_day,for_person,visible_to,created_by,active',
   daily_completions:'id,item_id,date,completed_by,completed_at',
   Mailings:'id,title,tags,created,status,notes,included,excluded', MailItems:'id,mailing,household,status,at,snap,by,mailedOn',
@@ -2261,9 +2325,10 @@ function homaContext_(request, me, today) {
   var messages={};rows_('Messages').forEach(function(m){if(consent(m.from,m.time))messages[m.id]=1;});
   var daily={};rows_('daily_items').forEach(function(x){if(homaShared_(x.visible_to))daily[x.id]=1;});
   var visibleActivity=function(a){return a.type==='ai' ? homaShared_(a.audience||setting_('app|ai.who','Paul')) : homaShared_(a.audience);};
-  var allowedRef=function(t,id){if(!t)return true;if(t==='Settings')return false;if(t==='Messages')return !!messages[id];if(t==='daily_items')return !!daily[id];if(t==='Activity'||t==='ai_rules')return false;return Object.prototype.hasOwnProperty.call(HOMA_READ_FIELDS_,t);};
+  var allowedRef=function(t,id){if(!t)return true;if(t==='Settings')return false;if(t==='Messages')return !!messages[id];if(t==='daily_items')return !!daily[id];if(t==='Activity'||t==='ai_rules')return false;if(t==='Notepad')return noteShared_(get_('Notepad',id));return Object.prototype.hasOwnProperty.call(HOMA_READ_FIELDS_,t);};
   var include=function(t,x){
     if(t==='Activity'&&x.table==='PrivateMessages')return false;   // private mode: Homa never sees even that one was sent
+    if(t==='Notepad')return noteShared_(x);   // 4.20: a private note is never given to Homa
     if(t==='Messages')return !!messages[x.id];
     if(t==='Activity')return visibleActivity(x)&&allowedRef(x.table,x.ref);
     if(t==='Comments'||t==='Photos'||t==='Reactions')return allowedRef(x.table,x.ref)&&(t!=='Comments'||consent(x.who,x.time));

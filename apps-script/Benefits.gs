@@ -35,7 +35,7 @@ function benefitsTasks_(result) {
   });
   result.tasks.forEach(function(r){
     var follow=r.status==='submitted', id='bn-'+r.id+'-'+r.status+'-'+r.due;
-    var label=follow?'Check reimbursement':r.kind==='claim'?'Submit reimbursement':r.kind==='gift'?'Use gift card · '+r.label:'Use benefit · '+r.label;
+    var label=follow?'Check reimbursement':r.kind==='claim'?'Submit reimbursement':r.kind==='gift'?'Use gift card · '+r.label:r.kind==='other'?'Check benefit · '+r.label:'Use benefit · '+r.label;   // 'other' is also memberships, where the date is a renewal
     var task={id:id,source:'benefits:'+id,type:'task',title:label,due:r.remind,assignee:r.owner_name,
       notes:(follow?'Follow up on payment':(r.kind==='claim'?'Submit by ':'Expires ')+r.due)+' · Family → Benefits'};
     wanted[id]=true;

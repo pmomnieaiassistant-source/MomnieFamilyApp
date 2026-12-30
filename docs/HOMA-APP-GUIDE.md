@@ -99,7 +99,7 @@ School runs are worked out by the app each weekday rather than stored as events:
 ## House, notes and the notepad
 
 - `HouseCards` are house information and upkeep cards per house: `kind`, `title`, `body`, and for recurring maintenance `everyMonths` and `nextDue`.
-- `Notepad` holds shared notes with a `title`, `body` and edit history; Homa used to save research there. `notes` are older short notes on the Family tab.
+- `Notepad` holds shared notes with a `title`, `body` and edit history; Homa used to save research there. A parent can keep a note private; Homa never sees those, so if someone mentions a note Homa cannot find, it may be private.
 - `WeatherRules` produce weather notes on Today (for example a reminder about boots when snow is forecast). `Quotes` (wedding quotes) and `Memories` are small extras the app shows.
 
 ## Family chat, comments and photos

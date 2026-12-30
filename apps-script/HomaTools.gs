@@ -11,9 +11,10 @@ function homaToolPolicy_(me) {
   rows_('Messages').forEach(function(m){if(consent(m.from,m.time)&&(!m.visibility||m.visibility==='adults'||m.visibility==='all'||homaShared_(m.visibility)))messages[m.id]=1;});
   rows_('daily_items').forEach(function(x){if(homaShared_(x.visible_to))daily[x.id]=1;});
   rows_('ai_rules').forEach(function(x){if(homaShared_(x.audience))privRules[x.id]=1;});
-  var ref=function(t,id){if(!t)return false;if(t==='Messages')return !!messages[id];if(t==='daily_items')return !!daily[id];if(t==='ai_rules')return !!privRules[id];if(t==='Activity')return false;if(t==='ai_requests'){var q=get_('ai_requests',id);return !!q&&(!homaSoloThread_(id)||q.who===me);}return Object.prototype.hasOwnProperty.call(HOMA_READ_FIELDS_,t);};
+  var ref=function(t,id){if(!t)return false;if(t==='Messages')return !!messages[id];if(t==='daily_items')return !!daily[id];if(t==='ai_rules')return !!privRules[id];if(t==='Activity')return false;if(t==='Notepad')return noteShared_(get_('Notepad',id));if(t==='ai_requests'){var q=get_('ai_requests',id);return !!q&&(!homaSoloThread_(id)||q.who===me);}return Object.prototype.hasOwnProperty.call(HOMA_READ_FIELDS_,t);};
   return function(t,x){
     if(t==='Activity'&&x.table==='PrivateMessages')return false;   // private mode (3.95)
+    if(t==='Notepad')return noteShared_(x);   // 4.20: a private note is never given to Homa, not even in its owner's own chat
     if(t==='Messages')return !!messages[x.id];
     if(t==='ai_requests')return !homaSoloThread_(x.id)||x.who===me;
     if(t==='Activity')return (x.type==='ai'?homaShared_(x.audience||setting_('app|ai.who','Paul')):homaShared_(x.audience))&&(!x.table||ref(x.table,x.ref))&&x.type!=='message'&&x.type!=='answer'&&x.type!=='comment';
