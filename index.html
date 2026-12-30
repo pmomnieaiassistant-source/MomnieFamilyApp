@@ -720,9 +720,9 @@ dialog.mt-task-sheet button:focus-visible,dialog.mt-task-sheet summary:focus-vis
 // Momnie Family app v6.0
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'], DAYN = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'], ADULTS = ['Paul', 'Shana'];
 // Shown at the bottom of Home. Bump it together with VERSION in sw.js on every release.
-const APP_VERSION = '17.94 · Dec 30, 2026';
+const APP_VERSION = '17.95 · Dec 30, 2026';
 const TABLES = ['People', 'Schools', 'SchoolCal', 'Activities', 'Overrides', 'Events', 'Caretakers', 'Childcare', 'Birthdays', 'Annuals', 'Lists', 'ListShares', 'Vacations', 'Camps', 'Households', 'Contacts', 'Mailings', 'MailItems', 'Todos', 'TodoTypes', 'Recipes', 'DinnerRules', 'Weeks', 'Menus',
-  'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Notepad', 'NoteEdits', 'BankAccounts', 'BankTxns', 'BankRules', 'CreditBenefits', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'notes', 'places', 'daily_items', 'daily_completions'];
+  'Groceries', 'GroceryList', 'HouseCards', 'Houses', 'WeatherRules', 'Quotes', 'Memories', 'Updates', 'Messages', 'PrivateMessages', 'Notepad', 'NoteEdits', 'BankAccounts', 'BankTxns', 'BankRules', 'CreditBenefits', 'Activity', 'Comments', 'Reactions', 'Links', 'Settings', 'Photos', 'gifts', 'ai_rules', 'ai_requests', 'places', 'daily_items', 'daily_completions'];
 const CAT = { School: '#3f6fb5', Kids: '#4f7cc2', Work: '#64748b', Family: '#5b6fa8', Medical: '#c2566f', Camp: '#2e9e4f', Dinner: '#b08a4f', Caretaker: '#3e9aa6', Shared: '#94a3b8', Birthday: '#c9806a' }, SCHOOL_C = ['#5a72b8', '#7a8597', '#4a6fb0'];
 // Muted person colors (Outlook-style): Clara pink, Conrad green, Charlie blue, Shana purple, Paul grey.
 const PCOL = { Clara: '#c8578f', Conrad: '#3d9a62', Charlie: '#3a7fd5', Shana: '#8b62c7', Paul: '#6b7280' }, PCOL_X = ['#b07a3c', '#3e9aa6', '#a65f5f'];
@@ -1130,7 +1130,7 @@ async function api(action, data = {}) {
 function homaChatPurgeCache(){if(!homaChatHidden())return;const hidden=new Set((S.Messages||[]).filter(m=>['Assistant','Homa','AI assistant'].includes(m.from)&&!(m.from==='Homa'&&m.kind==='homa'&&/^h2f[A-Za-z0-9]+$/.test(String(m.id||'')))).map(m=>m.id));const hide=(t,id)=>t==='ai_requests'||t==='Messages'&&hidden.has(id);S.ai_requests=[];S.Messages=(S.Messages||[]).filter(m=>!hidden.has(m.id));for(const k of ['Comments','Photos','Reactions','Activity'])if(S[k])S[k]=S[k].filter(x=>!hide(x.table,x.ref)&&!(k==='Activity'&&(x.type==='ai'||['Assistant','Homa','AI assistant'].includes(x.who))));if(S.Links)S.Links=S.Links.filter(x=>!hide(x.aTable,x.aRef)&&!hide(x.bTable,x.bRef));}
 let cacheT = 0;
 function saveCache() { clearTimeout(cacheT); cacheT = setTimeout(() => { try { localStorage.setItem('cache', JSON.stringify({ me: ME, homaTesting:HOMA_CHAT_TESTING, tables: S, cal: CAL, wx: WX, seen: SEEN, at: Date.now() })); } catch (e) {} }, 300); }
-function readCache() { try { const c = JSON.parse(store.get('cache') || 'null'); if (!c || !c.me) return false; ME = c.me; HOMA_CHAT_TESTING=c.homaTesting!==false;document.documentElement.classList.toggle('homa-chat-hidden',homaChatHidden()); Object.assign(S, c.tables || {}); homaChatPurgeCache(); CAL = c.cal || []; WX = c.wx || null; SEEN = c.seen || {}; return true; } catch (e) { return false; } }
+function readCache() { try { const c = JSON.parse(store.get('cache') || 'null'); if (!c || !c.me) return false; ME = c.me; HOMA_CHAT_TESTING=c.homaTesting!==false;document.documentElement.classList.toggle('homa-chat-hidden',homaChatHidden()); Object.assign(S, c.tables || {}); delete S.notes; homaChatPurgeCache(); CAL = c.cal || []; WX = c.wx || null; SEEN = c.seen || {}; return true; } catch (e) { return false; } }
 // ----- Saving -----
 // Changes show on screen right away and are sent to the Sheet in the background, one at a time and in order.
 // If a save fails, the app says so and re-reads everything from the Sheet.
@@ -4830,7 +4830,6 @@ function vHome() {
     hrow('homeOpen', 'houses', 'house', 'House', 'Info and upkeep · ' + houses) +
     hrow('homeOpen', 'work', 'briefcase', 'Work schedule', 'Office, home, working late, days off') +
     hrow('openSettings', '', 'gear', 'Settings', 'Meals, assistant rules, caretakers, birthdays, notifications and more') +
-    notesHTML() +
     `<div class="giftwrap"><div class="li giftrow" data-a="homeOpen" data-v="gifts"><span class="muted">${ic('gift', 16)}</span><span class="grow small">Gift ideas</span><span class="small muted">${S.gifts.length || ''}</span><span class="chev">›</span></div></div>` +
     `<div class="hfoot"><div class="ver">Version ${APP_VERSION} · <a data-a="homeOpen" data-v="whatsnew">What's new</a></div>Made with love by your husband Paul.<br><a data-a="feedback">Click here to provide constructive feedback</a></div>`;
 }
@@ -4840,17 +4839,6 @@ A.feedback = () => form('Constructive feedback', [F('idea', 'What would make the
 A.openSettings = () => { const d = sheet(() => '<h2>Settings</h2><div style="clear:both"></div>' + [['ai', 'spark', 'Homa', [ME === 'Paul' ? (aiOn() ? 'On' : 'Off') : '', S.ai_rules.length ? (n => `${n} rule${n === 1 ? '' : 's'} on`)(S.ai_rules.filter(r => r.active !== '0').length) : 'Rules in plain English'].filter(Boolean).join(' · ')],
     ['mealsHome', 'book', 'Meals', 'Dinner rules and the instructions for importing recipes']].concat(SETTINGS)
   .map(([k, icon, l, sub]) => k === 'mealsHome' ? hrow('mealsHome', '', icon, l, sub) : hrow('homeOpen', k, icon, l, sub)).join('')); d._settings = true; };
-// ---------- Notes: a private scratch pad at the bottom of Home. Only the person who wrote a note sees it (to share something, make a post) ----------
-const notesHTML = () => { const ns = S.notes.filter(n => n.text && (!n.who || n.who === ME)).sort((a, b) => (b.time || '').localeCompare(a.time || ''));
-  return `<div class="sect row" style="justify-content:space-between;align-items:center;padding-right:16px"><span>Notes</span><button class="lnk" style="text-transform:none;letter-spacing:0" data-a="noteEdit" aria-label="Add a note">${ic('plus', 15)}Note</button></div>` +
-    (ns.length ? ns.map(n => `<div class="li note" data-a="noteEdit" data-v="${n.id}"><div class="grow"><div style="white-space:pre-wrap">${withMentions(n.text)}</div><div class="small muted" style="margin-top:2px">${esc(n.who || '')} · ${ago(n.time)}</div></div></div>`).join('')
-      : '<div class="pad small muted">Anything worth jotting down. Only you see these; to share with the family, make a post.</div>'); };
-A.noteEdit = id => { const n = id ? byId('notes', id) : null;
-  form(n ? 'Note' : 'New note', [F('text', 'Note', 'area', null, { ph: 'e.g. Wifi password for the Cape is on the fridge' })], { id: n ? n.id : '', text: n ? n.text : '' },
-    (x, mode) => { if (mode === 'del') { if (!confirm('Delete this note?')) return false; return write({ t: 'notes', del: x.id }); }
-      need(x.text && x.text.trim(), 'Write the note first.');
-      return write({ t: 'notes', row: Object.assign({ id: x.id || nid(), text: x.text.trim() }, x.id ? {} : { time: stamp(), who: ME }) }); },
-    n ? [['Save', ''], ['Delete', 'del']] : [['Save', '']]); };
 const rowLi = (t, id, title, sub) => `<div class="li" style="padding:12px 0" data-a="open" data-t="${t}" data-id="${esc(id)}"><div class="grow"><div class="ti">${esc(title)}</div>${sub ? `<div class="small muted">${esc(sub)}</div>` : ''}</div><span class="chev">›</span></div>`;
 const addBtn = (t, l) => `<div class="actions"><button class="btn" data-a="add" data-v="${t}">＋ ${l}</button></div>`;
 const PAGES = {
@@ -4912,30 +4900,37 @@ A.homaLevel = (v, el) => { write([{ t: 'Settings', row: { id: 'app|homa.' + el.d
 let NOTE = null;   // the note being edited: { id, title, date, body, base }
 const notesSorted = () => S.Notepad.slice().sort((a, b) => String(b.updated || b.created || '').localeCompare(String(a.updated || a.created || '')));
 const noteSnippet = b => String(b || '').replace(/\s+/g, ' ').trim().slice(0, 110);
-const notepadHTML = () => `<h2>Notepad</h2><div class="small muted">Quick notes, ideas and anything Homa researches for you. Both of you can edit every note.</div>
+const notepadHTML = () => `<h2>Notepad</h2><div class="small muted">Quick notes, ideas and anything Homa researches for you. Choose who can see each note. Homa only sees the ones you share.</div>
   <div class="actions"><button class="btn" data-a="noteNew">${ic('plus', 16)}New note</button></div>` +
-  (notesSorted().map(n => `<div class="li" data-a="noteOpen" data-v="${esc(n.id)}"><div class="hicon" style="--hc:${n.source === 'Homa' ? 'var(--accent)' : '#7a6aa8'}">${ic(n.source === 'Homa' ? 'spark' : 'note')}</div><div class="grow"><div class="ti">${esc(n.title || 'Untitled')}</div><div class="small muted">${esc(fmtDay(n.date || ''))}${n.updatedBy ? ' · ' + esc(n.updatedBy) + ' ' + esc(ago(n.updated || n.created)) : ''}</div>${n.body ? `<div class="small muted np-snip">${esc(noteSnippet(n.body))}</div>` : ''}</div><span class="chev">›</span></div>`).join('') || '<div class="empty">No notes yet. Start one, or ask Homa to research something and save it here.</div>');
+  (notesSorted().map(n => `<div class="li" data-a="noteOpen" data-v="${esc(n.id)}"><div class="hicon" style="--hc:${n.source === 'Homa' ? 'var(--accent)' : '#7a6aa8'}">${ic(n.source === 'Homa' ? 'spark' : 'note')}</div><div class="grow"><div class="ti">${esc(n.title || 'Untitled')}</div><div class="small muted">${n.visibleTo ? `<span class="np-only">${ic('lock', 12)} Only you</span> · ` : ''}${esc(fmtDay(n.date || ''))}${n.updatedBy ? ' · ' + esc(n.updatedBy) + ' ' + esc(ago(n.updated || n.created)) : ''}</div>${n.body ? `<div class="small muted np-snip">${esc(noteSnippet(n.body))}</div>` : ''}</div><span class="chev">›</span></div>`).join('') || '<div class="empty">No notes yet. Start one, or ask Homa to research something and save it here.</div>');
 A.notepadOpen = () => sheet(() => notepadHTML());
 const noteHist = id => S.NoteEdits.filter(e => e.note === id).sort((a, b) => String(b.time).localeCompare(String(a.time))).slice(0, 30);
+// Who can see a note (17.95): both parents, or only the person who started it. The server enforces it (noteWrite_, noteResponse_).
+const noteSeeHTML = (n, cur) => { const own = !cur || cur.createdBy === ME, o = ADULTS.find(x => x !== ME) || 'the family';
+  return own ? `<label for="npSee">Who can see this</label><select id="npSee"><option value="">You and ${esc(o)}</option><option value="${esc(ME)}" ${n.visibleTo ? 'selected' : ''}>Only you</option></select>`
+    : `<div class="kv small"><span>Who can see this</span>You and ${esc(o)}</div>`; };
 const noteEditHTML = () => { const n = NOTE, cur = n.id && byId('Notepad', n.id);
   return `<h2>${n.id ? 'Note' : 'New note'}</h2>${cur && cur.source === 'Homa' ? `<div class="small muted">${ic('spark', 13)} Started by Homa</div>` : ''}
     <label>Title</label><input id="npTitle" value="${esc(n.title)}" placeholder="e.g. Kitchen paint colors">
     <label>Date</label><input id="npDate" type="date" value="${esc(n.date)}">
+    ${noteSeeHTML(n, cur)}
     <label>Notes</label><textarea id="npBody" class="np-body" rows="12" placeholder="Write anything…">${esc(n.body)}</textarea>
     <div class="actions"><button class="btn" data-a="noteSave">Save</button>${n.id ? `<button class="btn gray" data-a="noteDel">${ic('trash', 16)}Delete</button>` : ''}</div>
     ${n.id ? `<h3>History</h3>` + (noteHist(n.id).map(e => `<div class="kv small"><span>${esc(whoName(e.who))} ${esc(e.what || 'edited')}</span>${esc(fmtDay(String(e.time).slice(0, 10)))}, ${esc(fmtT(String(e.time).slice(11, 16)))}</div>`).join('') || '<div class="small muted">No edits yet.</div>') : ''}`; };
 const noteEdit = n => { NOTE = n; const d = sheet(noteEditHTML(), 'np-sheet'); const b = d.querySelector('#npBody'); const grow = () => { b.style.height = 'auto'; b.style.height = Math.max(220, b.scrollHeight + 4) + 'px'; }; b.addEventListener('input', grow); setTimeout(grow, 0); if (!n.id) setTimeout(() => d.querySelector('#npTitle').focus(), 50); };
-A.noteNew = () => noteEdit({ id: '', title: '', date: TODAY, body: '' });
-A.noteOpen = id => { const n = byId('Notepad', id); if (!n) return toast('That note is gone.'); noteEdit({ id: n.id, title: n.title || '', date: n.date || TODAY, body: n.body || '', base: n.updated || '' }); };
-A.noteSave = async (v, el) => { const d = el.closest('dialog'), title = d.querySelector('#npTitle').value.trim(), date = d.querySelector('#npDate').value || TODAY, body = d.querySelector('#npBody').value;
+A.noteNew = () => noteEdit({ id: '', title: '', date: TODAY, body: '', visibleTo: '' });
+A.noteOpen = id => { const n = byId('Notepad', id); if (!n) return toast('That note is gone.'); noteEdit({ id: n.id, title: n.title || '', date: n.date || TODAY, body: n.body || '', visibleTo: n.visibleTo || '', base: n.updated || '' }); };
+A.noteSave = async (v, el) => { const d = el.closest('dialog'), title = d.querySelector('#npTitle').value.trim(), date = d.querySelector('#npDate').value || TODAY, body = d.querySelector('#npBody').value, see = d.querySelector('#npSee'), visibleTo = see ? see.value : (NOTE.visibleTo || '');
   if (!title && !body.trim()) return toast('Write a title or some notes first.');
   const now = stamp(), cur = NOTE.id && byId('Notepad', NOTE.id), id = NOTE.id || nid(), t = title || noteSnippet(body).slice(0, 40) || 'Untitled';
   if (cur && cur.updated && NOTE.base && cur.updated !== NOTE.base && cur.updatedBy !== ME && !confirm(cur.updatedBy + ' changed this note while you had it open. Save yours over it?')) return;
-  if (cur && cur.title === t && (cur.date || '') === date && (cur.body || '') === body) { d.close(); return; }
-  const what = !cur ? 'created' : cur.title !== t && (cur.body || '') === body ? 'renamed' : 'edited';
+  if (cur && cur.title === t && (cur.date || '') === date && (cur.body || '') === body && (cur.visibleTo || '') === visibleTo) { d.close(); return; }
+  const seeing = cur && (cur.visibleTo || '') !== visibleTo;
+  const what = !cur ? 'created' : seeing ? (visibleTo ? 'made private' : 'shared') : cur.title !== t && (cur.body || '') === body ? 'renamed' : 'edited';
   const row = cur ? { id, title: t, date, body, updatedBy: ME, updated: now } : { id, title: t, date, body, createdBy: ME, created: now, updatedBy: ME, updated: now, source: '' };
+  if (!cur || seeing) row.visibleTo = visibleTo;
   await write([{ t: 'Notepad', row }, { t: 'NoteEdits', row: { id: nid(), note: id, time: now, who: ME, what } }]); NOTE = null; d.close(); toast('Saved'); refresh(); };
-A.noteDel = async (v, el) => { if (!NOTE || !NOTE.id || !confirm('Delete this note for both of you?')) return; await write([{ t: 'Notepad', del: NOTE.id }].concat(S.NoteEdits.filter(e => e.note === NOTE.id).map(e => ({ t: 'NoteEdits', del: e.id })))); NOTE = null; el.closest('dialog').close(); toast('Deleted'); refresh(); };
+A.noteDel = async (v, el) => { if (!NOTE || !NOTE.id || !confirm(NOTE.visibleTo ? 'Delete this note?' : 'Delete this note for both of you?')) return; await write([{ t: 'Notepad', del: NOTE.id }].concat(S.NoteEdits.filter(e => e.note === NOTE.id).map(e => ({ t: 'NoteEdits', del: e.id })))); NOTE = null; el.closest('dialog').close(); toast('Deleted'); refresh(); };
 // ---------- Credit card benefits ----------
 // Only names, amounts, expiry dates and notes. Never store card/account numbers.
 const CREDIT_REPEATS = [['once','One-time'],['month','Monthly'],['quarter','Quarterly'],['halfyear','Every six months'],['year','Annually']];

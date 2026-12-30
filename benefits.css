@@ -29,9 +29,10 @@ body dialog.bn-dialog h2{margin:6px 40px 8px 0}
 .bn .bn-row+.bn-row,.bn .bn-kv+.bn-kv{border-top:1px solid #eaf0f5}
 .bn .bn-row>.ic{color:#71849a}
 .bn .bn-row strong{font-variant-numeric:tabular-nums;font-size:15px}
-.bn .bn-mark{display:inline-grid;place-items:center;width:39px;height:39px;flex-shrink:0;background:#e5efff;border-radius:13px;color:#285fa9}
+.bn .bn-mark{display:inline-grid;place-items:center;width:39px;height:39px;flex-shrink:0;margin:0;padding:0;box-sizing:border-box;background:#e5efff;border-radius:13px;color:#285fa9}
 .bn .bn-mark.gift{color:#137761;background:#e1f5ed}
 .bn .bn-mark.other,.bn .bn-mark.claim{color:#725498;background:#f2edfb}
+.bn .bn-mark.member{color:#8a5a12;background:#fbf0dd}
 .bn .bn-text{flex:1;min-width:0;font-size:15px}
 .bn small,.bn p,.bn label{display:block;color:#526980;font-size:13px;line-height:1.45;letter-spacing:0}
 .bn p{font-size:14px}
